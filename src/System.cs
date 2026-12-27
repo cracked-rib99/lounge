@@ -92,6 +92,11 @@ namespace Lounge
         static void Send(params Input[] i) { SendInput((uint)i.Length, i, Marshal.SizeOf(typeof(Input))); }
         static Input Stroke(int vk, int scan, int flags) { return new Input { Type = 1, Dx = vk | scan << 16, Dy = flags }; }      // for keys the same bytes are: code and scan, then flags
         public static void Type(char c) { Send(Stroke(0, c, 4), Stroke(0, c, 6)); }
+        // Held for a moment, for programs that look at the keyboard now and then instead of listening.
+        public static void Hold(int[] keys)
+        {
+            foreach (var v in keys.Reverse()) { Send(Stroke(v, (int)MapVirtualKey((uint)v, 0), 0)); Thread.Sleep(25); } Thread.Sleep(90); foreach (var v in keys) Send(Stroke(v, (int)MapVirtualKey((uint)v, 0), 2));
+        }
         public static void Key(int vk, params int[] with)
         {
             Func<int, int, Input> k = (v, up) => Stroke(v, (int)MapVirtualKey((uint)v, 0), up | (v >= 0x25 && v <= 0x28 ? 1 : 0));
@@ -237,9 +242,14 @@ namespace Lounge
             new Thread(() => Watch(g, mine)) { IsBackground = true, Name = "watch" }.Start();
         }
 
+        Stopwatch clock; long since, lastAlive, began;
+        void Count(Game g) { long s = Math.Max(0, (lastAlive - since) / 1000 - Pause.Seconds); g.State.Seconds += s; Store.SaveStates(); History.Add(g, began, s); }
+        // Lounge closes while the game goes on: what was played so far still counts.
+        public void Finish() { var g = Current; if (g == null || !Seen || DryRun || clock == null) return; session++; Count(g); }
+
         void Watch(Game g, int mine)
         {
-            var clock = Stopwatch.StartNew(); long since = 0, lastAlive = 0; int missing = 0;
+            clock = Stopwatch.StartNew(); since = lastAlive = 0; int missing = 0;
             while (session == mine)
             {
                 bool alive = Find(g).Count > 0;
@@ -247,12 +257,11 @@ namespace Lounge
                 if (alive)
                 {
                     missing = 0; lastAlive = clock.ElapsedMilliseconds;
-                    if (!Seen) { Seen = true; since = clock.ElapsedMilliseconds; Started(); }
+                    if (!Seen) { Seen = true; since = clock.ElapsedMilliseconds; began = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Started(); }
                 }
                 else if (Seen && ++missing >= 3)               // a few misses in a row: launchers hand over between processes
                 {
-                    g.State.Seconds += Math.Max(0, (lastAlive - since) / 1000 - Pause.Seconds); Pause.Wake();
-                    Store.SaveStates();
+                    Count(g); Pause.Wake();
                     Current = null; Ended(g);
                     return;
                 }
@@ -375,7 +384,7 @@ namespace Lounge
                 double t = (double)i / n; if (square) { ph += 2 * Math.PI * (t < .4 ? f0 : f1) / rate; w.Write((short)(Math.Sign(Math.Sin(ph)) * vol * 32767 * Math.Min(1, (1 - t) * 1.6))); continue; } ph += 2 * Math.PI * (f0 + (f1 - f0) * t) / rate;
                 w.Write((short)((Math.Sin(ph) + .4 * Math.Sin(ph * 2.76) * (1 - t) + .2 * Math.Sin(ph * 5.4) * (1 - t) * (1 - t)) / 1.6 * vol * 32767 * Math.Min(1, i / 80.0) * (1 - t) * (1 - t)));
             }
-            return m.ToArray();
+            var b = m.ToArray(); GCHandle.Alloc(b, GCHandleType.Pinned); return b;      // Windows reads it while it plays, so it must stay put
         }
     }
 }

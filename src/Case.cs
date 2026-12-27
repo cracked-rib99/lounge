@@ -16,6 +16,7 @@ namespace Lounge
     {
         const double Rest = 35; double W = 1, H = 1.42, R = .035;      // resting angle and case size
         public static int Edition; int edition;                          // goes up when pictures or details change
+        public bool Bare { set { name.Visibility = facts.Visibility = value ? Visibility.Collapsed : Visibility.Visible; } }
         public static bool Force;                                        // test runs: move although the window is not active
         readonly TextBlock name = Ui.T("", 30, null, true), facts = Ui.T("", 22, Ui.Body); Game shown;
         readonly GeometryModel3D front = new GeometryModel3D(), sides = new GeometryModel3D(), spine = new GeometryModel3D(), art = new GeometryModel3D(), back = new GeometryModel3D(), under = new GeometryModel3D(), gloss = new GeometryModel3D();

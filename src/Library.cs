@@ -28,7 +28,7 @@ namespace Lounge
         public long LastPlayed { get { return Math.Max(BaseLast, State.Last); } }
     }
 
-    public class GameState { public bool Fav, Hidden, NoPause; public long Last, Seconds; }
+    public class GameState { public bool Fav, Hidden, NoPause; public string SaveDir; public long Last, Seconds; }
 
     public class ConsoleConfig
     {
@@ -45,7 +45,7 @@ namespace Lounge
         public bool UsePlayniteArt = true;
     }
 
-    public class Settings { public bool Sounds = true, ShowHidden = false, DbFronts = false, Discord = true; public int Ambience = 2; public string Sort = "Name", DiscordId = null; }
+    public class Settings { public bool Sounds = true, ShowHidden = false, DbFronts = false, Discord = true, Intro = true, Stings = true, Music = true, Backups = true; public int Ambience = 2, Saver = 5; public string Sort = "Name", DiscordId = null; }
 
     public static class Store
     {

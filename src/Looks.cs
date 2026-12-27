@@ -242,6 +242,7 @@ namespace Lounge
         const double Size = 200; readonly Image face = new Image { Width = Size, Height = Size }; readonly TranslateTransform move = new TranslateTransform(); readonly ScaleTransform zoom = new ScaleTransform(1, 1);
         public Badge() { IsHitTestVisible = false; Opacity = 0; RenderOptions.SetBitmapScalingMode(face, BitmapScalingMode.HighQuality); Children.Add(Ui.At(face, -Size / 2, -Size / 2)); var g = new TransformGroup(); g.Children.Add(zoom); g.Children.Add(move); RenderTransform = g; }
         public void Show(Look l) { bool on = l != Look.Xbox; if (on) { face.Source = l.Face(); Ui.From(face, OpacityProperty, 0, 1, 240); } Ui.To(this, OpacityProperty, on ? 1 : 0, 220); }
+        public void Pop() { if (Ui.NoAnim) return; var z = new ScaleTransform(1, 1); face.RenderTransform = z; face.RenderTransformOrigin = new Point(.5, .5); var a = new DoubleAnimation(.2, 1, TimeSpan.FromMilliseconds(620)) { EasingFunction = new BackEase { Amplitude = .6, EasingMode = EasingMode.EaseOut } }; z.BeginAnimation(ScaleTransform.ScaleXProperty, a); z.BeginAnimation(ScaleTransform.ScaleYProperty, a); }
         public void MoveTo(double x, double y, double size, int ms) { Ui.To(move, TranslateTransform.XProperty, x, ms); Ui.To(move, TranslateTransform.YProperty, y, ms); Ui.To(zoom, ScaleTransform.ScaleXProperty, size / Size, ms); Ui.To(zoom, ScaleTransform.ScaleYProperty, size / Size, ms); }
     }
 

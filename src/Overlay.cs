@@ -57,10 +57,10 @@ namespace Lounge
 
         public void Show(Game g, long started)
         {
-            if (open) return; open = true; had = false; game = g; since = started; behind = Native.GetForegroundWindow(); at = 0; panel.Quiet = Quiet; opened = DateTime.UtcNow; told = null;
+            if (open) return; open = true; had = false; game = g; since = started; behind = Native.GetForegroundWindow(); at = 0; panel.Quiet = Quiet; opened = DateTime.UtcNow; told = null; keys = Emulator.StateKeys(g.Platform); if (keys != null && keys.Why != null && !Emulator.CanSetUp(g.Platform)) keys = null;
             title.Text = g.Title; platform.Text = g.Platform; cover.Source = null; cover.Visibility = Visibility.Collapsed;
             if (g.Cover != null) Images.Load(g.Cover, () => open && game == g, p => { if (p == null) return; cover.Source = p; cover.Visibility = Visibility.Visible; });
-            double s = Scale(); root.LayoutTransform = new ScaleTransform(s, s); Ui.Corners(box, 38); Say(""); Ask(false); Hint(); Tick();
+            double s = Scale(); root.LayoutTransform = new ScaleTransform(s, s); Ui.Corners(box, 38); Say(""); Ask(0); Hint(); Tick();
             root.BeginAnimation(OpacityProperty, null); root.Opacity = 1; Ui.From(shade, OpacityProperty, 0, 1, 200); Ui.From(slide, TranslateTransform.XProperty, -760, 0, 320); Ui.From(clock, OpacityProperty, 0, 1, 260, 120); Ui.From(hints, OpacityProperty, 0, 1, 260, 160);
             ShowActivated = !Quiet; base.Show(); clock.Run(true); Sound.Ok(); if (!Quiet) { Native.Float(me); had = Native.Focus(me); if (!had) Store.Log("Overlay: Windows kept the focus on the game"); } watch.Start();
         }
@@ -98,21 +98,36 @@ namespace Lounge
         }
         void Say(string s) { note.Text = s; note.Visibility = s == "" ? Visibility.Collapsed : Visibility.Visible; }
 
-        void Ask(bool quit)
+        Emulator.Keys keys; int last;
+        bool Front() { string path = Native.PathOf(Native.PidOf(Native.GetForegroundWindow())); return path != "" && game.Dirs.Any(d => Runner.Under(path, d)); }
+        // The emulator does the work: back to the game, then its own keys.
+        void State(bool save) { var k = save ? keys.Save : keys.Load; Leave(ToGame); if (!Quiet) System.Threading.Tasks.Task.Run(() => { if (!Emulator.Press(k, Front)) Store.Log("Save state: the game was not in front"); }); }
+        async void Picture()
         {
-            asking = quit; at = 0; if (quit) Say("Quit " + game.Title + "? Anything not saved will be lost."); else Say("");
-            rows = quit ? new List<Row> { new Row { Text = "Cancel", Run = () => { Ask(false); at = rows.Count - 1; Light(); } }, new Row { Text = "Quit", Run = Quit }, new Row { Text = "Force quit", Value = () => "If it is stuck", Run = () => { bool did = runner.Quit(true); if (did) ToLounge(); else Say("It could not be closed."); } } }
+            // The overlay steps aside for the picture. A paused game still shows its last frame.
+            Say(""); root.BeginAnimation(OpacityProperty, null); root.Opacity = 0; await System.Threading.Tasks.Task.Delay(160); System.Windows.Media.Imaging.BitmapSource b = null; try { b = Shots.Grab(); } catch (Exception e) { Store.Log("Picture: " + e.Message); }
+            Ui.From(root, OpacityProperty, 0, 1, 260); if (b == null) { Say("The picture could not be taken."); return; } string title = game.Title;
+            try { await System.Threading.Tasks.Task.Run(() => Shots.Save(b, title)); Say("Picture saved. It is under Extras in Lounge."); } catch (Exception e) { Store.Log("Picture: " + e.Message); Say("The picture could not be saved."); }
+        }
+        void Return() { Ask(0); at = Math.Min(last, rows.Count - 1); Light(); }
+
+        // 0: the menu, 1: quitting, 2: loading a state
+        void Ask(int page)
+        {
+            if (page != 0) last = at; asking = page != 0; at = 0; Say(page == 1 ? "Quit " + game.Title + "? Anything not saved will be lost." : page == 2 ? "Load the saved state? What you did since then is lost." : "");
+            rows = page == 2 ? new List<Row> { new Row { Text = "Cancel", Run = Return }, new Row { Text = "Load state", Run = () => State(false) } } : page == 1 ? new List<Row> { new Row { Text = "Cancel", Run = Return }, new Row { Text = "Quit", Run = Quit }, new Row { Text = "Force quit", Value = () => "If it is stuck", Run = () => { bool did = runner.Quit(true); if (did) ToLounge(); else Say("It could not be closed."); } } }
                 : new List<Row> {
                     new Row { Text = "Resume game", Run = Resume },
                     new Row { Text = "Volume", Value = () => { int v = Volume.Level; return v < 0 ? "No sound device" : Volume.Muted ? "Muted" : "◄  " + v + "%  ►"; }, Run = () => { Volume.Muted = !Volume.Muted; Fill(); }, Turn = d => { Volume.Muted = false; Volume.Level = Math.Max(0, Math.Min(100, (int)Math.Round(Volume.Level / 5.0) * 5 + d * 5)); Fill(); } },
                     new Row { Text = "Pause game", Value = () => game.State.NoPause ? "Off" : Pause.Why ?? "On", Run = () => { game.State.NoPause = !game.State.NoPause; Store.SaveStates(); if (game.State.NoPause) Pause.Wake(); else Pause.Freeze(game); Fill(); Tick(); } },
                     new Row { Text = "Discord", Value = () => PadMode() ? "View" : "F5", Run = OpenDiscord },
                     new Row { Text = "Go to Lounge", Value = () => Pause.On ? "Game stays paused" : "Game keeps running", Run = ToLounge },
-                    new Row { Text = "Quit game", Run = () => Ask(true) } };
+                    new Row { Text = "Quit game", Run = () => Ask(1) } };
+            if (page == 0) { rows.Insert(1, new Row { Text = "Take a picture", Run = Picture }); if (keys != null && keys.Why == null) { rows.Insert(1, new Row { Text = "Save state", Run = () => State(true) }); rows.Insert(2, new Row { Text = "Load state", Run = () => Ask(2) }); } else if (keys != null) rows.Insert(1, new Row { Text = "Save states", Value = () => "Off", Run = () => Say("Turn them on in Lounge: open Systems, pick " + game.Platform + " and press " + (PadMode() ? "Y" : "O") + ".") }); }
             list.Children.Clear(); caps.Clear();
             for (int i = 0; i < rows.Count; i++)
             {
-                int n = i; var c = new Capsule(62, 28, true); caps.Add(c); list.Children.Add(c); Ui.SlideIn(c, -50, 220, (quit ? 0 : 120) + i * 25);
+                int n = i; var c = new Capsule(62, 28, true); caps.Add(c); list.Children.Add(c); Ui.SlideIn(c, -50, 220, (page != 0 ? 0 : 120) + i * 25);
                 c.MouseMove += (s, e) => { if (Moved(e) && at != n) { at = n; Light(); } }; c.MouseLeftButtonUp += (s, e) => { e.Handled = true; at = n; Choose(); };
             }
             Fill(); Light();
@@ -133,7 +148,7 @@ namespace Lounge
             if (a == Act.Up || a == Act.Down) { at = (at + (a == Act.Up ? rows.Count - 1 : 1)) % rows.Count; Sound.Move(); Light(); }
             else if (a == Act.Left || a == Act.Right) { var turn = rows.FirstOrDefault(r => r.Turn != null); if (turn != null) { turn.Turn(a == Act.Left ? -1 : 1); Sound.Move(); } }     // the volume, from any line
             else if (a == Act.Accept) Choose();
-            else if (a == Act.Back && asking) { Sound.Back(); Ask(false); at = rows.Count - 1; Light(); }
+            else if (a == Act.Back && asking) { Sound.Back(); Return(); }
             else if (a == Act.Back || a == Act.Menu) Resume();
             else if (a == Act.Discord) { Sound.Ok(); OpenDiscord(); }
         }

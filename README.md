@@ -12,7 +12,7 @@ A fullscreen, controller-first game launcher for this PC, styled after the origi
 | Xbox | Disc images in `F:\XBOX`, played with xemu |
 | NES, Super Nintendo, Sega Genesis | `F:\NES`, `F:\SNES`, `F:\Sega Genesis`, played with Mednafen |
 | GameCube | `F:\GC`, played with Dolphin |
-| PlayStation | `F:\PSX`, played with DuckStation, which needs a PlayStation BIOS |
+| PlayStation | `F:\PSX`, played with DuckStation, which needs a BIOS (one from a PlayStation 2 works too) |
 | Nintendo 64, PSP | `F:\N64`, `F:\PSP`. No emulator chosen yet |
 | Added by hand | **Settings > Add games**, or the last tile in Systems |
 
@@ -24,7 +24,7 @@ Covers come from Steam's local files and your Playnite library (read only, copie
 For the rest, **Settings > Find missing covers** looks online: GOG games by ID, others by title in the Steam store.
 The selected game is shown as a 3D case, styled by platform. PC games get a box with their shop's banner (logos come from the installed shop apps), or a PC DVD-ROM one. PlayStation 2 games use the box scans in PCSX2's own `covers` folder (read only), matched by disc serial; to replace one, save `data\art\<id>-box.jpg`.
 
-The orb holds a sign for the choice that is lit: the last game with its cover, a disc, a gamepad, a clock that tells the time, a star, a magnifier or a gear.
+The orb holds a sign for the choice that is lit: the last game with its cover, a disc, a gamepad, a clock that tells the time, a star, a spark, a magnifier or a gear.
 
 The clock is a solid object too, and every console has its own: a flip clock for the NES, a ring of glass rods for the PlayStation 2, rolling cubes for the Nintendo 64, a ringed planet for the Saturn, keyboard keys for PC shops, and so on. Moving to another console shrinks one away and grows the next. It follows the 12 or 24 hour setting in Windows.
 
@@ -53,7 +53,7 @@ Controllers must be Xbox-compatible (XInput). PlayStation pads need DS4Windows o
 
 ## Overlay
 
-While a game you started from Lounge is running, the overlay opens on top of it in the colours of its console: the clock, how long you have played, the volume, **Pause game**, Discord, **Go to Lounge** (the game keeps running) and **Quit game**. Left and right change the volume from any line; B or Esc goes back to the game.
+While a game you started from Lounge is running, the overlay opens on top of it in the colours of its console: the clock, how long you have played, the volume, **Save state** and **Load state**, **Take a picture**, **Pause game**, Discord, **Go to Lounge** (the game keeps running) and **Quit game**. Left and right change the volume from any line; B or Esc goes back to the game.
 
 - It is a window over the game; nothing is put into the game. Use borderless or windowed mode: a game in exclusive full screen may be minimised while the overlay is open.
 - The game is paused while the overlay is open, and stays paused if you go on to Lounge. It wakes when you return to it or switch to any other program, and by itself if Lounge crashes. Needs Windows 11.
@@ -61,12 +61,25 @@ While a game you started from Lounge is running, the overlay opens on top of it 
 - Which games have anti-cheat comes from the public [AreWeAntiCheatYet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet) list (MIT licence), matched by Steam ID or title, and from anti-cheat files beside the game. A copy is built in, and Lounge fetches a newer one once a week, or whenever you choose **Settings > Update anti-cheat list**. It fetches the whole list, so nothing about your games is sent.
 - Ctrl+Shift+L is only taken while a game is running. It cannot open over a game that runs as administrator.
 
+- Save states work with Mednafen, Dolphin, DuckStation, PPSSPP, RMG and PCSX2. Lounge goes back to the game and presses the emulator's own keys. Where the emulator has slots, a high one is used (8 for Dolphin, 9 for Mednafen, RMG and PCSX2), so your own low slots are left alone; DuckStation and PPSSPP use whichever slot is chosen in them. If you changed an emulator's keys, the choice is not offered. PCSX2 needs two keys added first: Systems, PlayStation 2, options, **Save states in the overlay**.
+
+## Extras
+
+- **Surprise me** picks a game that can start, more often one you never played.
+- **Collections** are your own shelves, shown beside the platforms. Add a game from its options.
+- **Pictures** taken from the overlay are kept in `Pictures\Lounge\<game>`. Any of them can become a cover.
+- **Play history**: the last 7 days, this month, this year with a short review, and all time. Counted since version 2.0; all time also includes what Steam and Playnite counted.
+- **Ready to play** lists what each console still needs before its games can start.
+- **Saved games** (in a game's options) are copied after you play, to `data\saves`, keeping the last five versions. Putting one back first copies what is there now. For PlayStation 2 a copy is the whole memory card, so putting it back affects every game on it. For PC games, choose the folder first. Not for xemu.
+- **Game music** (in a game's options) plays a file of yours while the game is picked.
+- The start-up animation, console intros and screensaver are set in **Settings > Start-up and screensaver**. Any button skips the animation.
+
 ## Files
 
 - `config.example.json`: copy it to `config.json` on a new PC, or start without one and use **Add games**. `config.json` and `data\` are personal and not kept in git.
 - `config.json`: shortcut folders, emulators, ignored titles, renames. Rescan after editing.
 - `data\mine.json`: games added by hand. `config.json.bak`: the settings before the last change made from the menus.
-- `data\`: favourites, play time, art, `log.txt`. Delete it to start over.
+- `data\`: favourites, play time, history, collections, save copies, art, `log.txt`. Delete it to start over (this also deletes the save copies).
 - **Settings > TheGamesDB** (optional): real box backs, missing fronts and details from thegamesdb.net, using your own free API key. The key is stored encrypted in `data\gamesdb.key`; answers are kept in `data\gamesdb.json`. Nothing is sent unless you start a lookup.
 - **Settings > Discord** (optional): shows the game you started from Lounge on your Discord profile, with its platform, cover and time. Needs an application ID from discord.com/developers. Hidden games are never shown. **Open Discord** (or View / F5) shows your own Discord app in a panel inside Lounge: left stick moves the pointer, A clicks, X right-clicks, right stick scrolls, LB / RB change channel, LT / RT change server, Y opens a keyboard, B closes. Its window goes back to where it was afterwards.
 - `build.ps1`: rebuilds `Lounge.exe` from `src\` using Visual Studio Build Tools, then signs it with a self-made certificate kept in your Windows account (`CN=Lounge (personal build)`). Windows does not trust that certificate, so the signature shows the file is unaltered but does not stop Defender from flagging a build. A bought certificate can be set with `$thumb` in the script.

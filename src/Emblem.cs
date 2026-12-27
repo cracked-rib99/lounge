@@ -15,7 +15,7 @@ namespace Lounge
     // What the orb holds: a solid sign for the choice that is lit, turning slowly inside the glass.
     class Emblem : Canvas
     {
-        public const string Play = "Continue", Games = "Games", Systems = "Systems", Recent = "Recent", Favs = "Favourites", Search = "Search", Settings = "Settings";
+        public const string Play = "Continue", Games = "Games", Systems = "Systems", Recent = "Recent", Favs = "Favourites", Search = "Search", Settings = "Settings", Extras = "Extras", Pictures = "Pictures", History = "Play history";
         const double D = 400;                               // the orb's core at scale 1
         readonly Ellipse lens, picture; readonly Viewport3D view; readonly ModelVisual3D holder = new ModelVisual3D();
         readonly AxisAngleRotation3D turn = new AxisAngleRotation3D(new Vector3D(0, 1, 0), 0), tilt = new AxisAngleRotation3D(new Vector3D(1, 0, 0), 0), roll = new AxisAngleRotation3D(new Vector3D(0, 0, 1), 0), flip = new AxisAngleRotation3D(new Vector3D(0, 1, 0), 0);
@@ -85,6 +85,9 @@ namespace Lounge
                     var now = DateTime.Now; var parts = new List<Geometry> { Ring(0, 0, 96, 80), Dot(0, 0, 10), Bar(-6, -46, 12, 52, 6, now.Hour % 12 * 30 + now.Minute * .5), Bar(-4.5, -68, 9, 74, 4.5, now.Minute * 6) };
                     for (int i = 0; i < 12; i++) parts.Add(Bar(i % 3 == 0 ? -4 : -2.5, -82, i % 3 == 0 ? 8 : 5, i % 3 == 0 ? 15 : 9, 1, i * 30)); return Join(parts.ToArray());
                 case Favs: return Soft("M " + string.Join(" L ", Enumerable.Range(0, 10).Select(i => { double a = i * Math.PI / 5, r = i % 2 == 0 ? 88 : 41; return FormattableString.Invariant($"{r * Math.Sin(a):0.##},{5 - r * Math.Cos(a):0.##}"); })) + " Z", 15);
+                case Extras: Func<double, double, double, Geometry> twinkle = (x, y, r) => Geometry.Parse(FormattableString.Invariant($"M {x},{y - r} Q {x + r * .12},{y - r * .12} {x + r},{y} Q {x + r * .12},{y + r * .12} {x},{y + r} Q {x - r * .12},{y + r * .12} {x - r},{y} Q {x - r * .12},{y - r * .12} {x},{y - r} Z")); return Join(twinkle(-18, 14, 86), twinkle(58, -54, 44), twinkle(56, 60, 30));
+                case Pictures: return Less(Join(Bar(-96, -52, 192, 124, 18), Bar(-38, -74, 76, 40, 10)), Ring(0, 10, 47, 34), Dot(72, -30, 7));
+                case History: return Join(Bar(-88, 20, 36, 62, 7), Bar(-41, -22, 36, 104, 7), Bar(6, -52, 36, 134, 7), Bar(53, -84, 36, 166, 7));
                 case Search: return Join(Ring(-20, -20, 62, 43), Bar(24, -11.5, 78, 23, 11, 45));
                 default:
                     var g = new List<Geometry> { Dot(0, 0, 68) }; for (int i = 0; i < 8; i++) { var tooth = Geometry.Parse("M -19,-60 L -13,-95 L 13,-95 L 19,-60 Z").Clone(); tooth.Transform = new RotateTransform(i * 45); g.Add(tooth); } return Less(Join(g.ToArray()), Dot(0, 0, 30));
