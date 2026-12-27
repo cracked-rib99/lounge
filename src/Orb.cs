@@ -42,12 +42,14 @@ namespace Lounge
             var fl = new RadialGradientBrush(Color.FromArgb(255, 255, 255, 214), Color.FromArgb(0, 226, 236, 60)); fl.Freeze();
             var light = new Ellipse { Width = Size * 1.15, Height = Size * 1.15, Fill = fl }; flare = new Image();
             var core = new Canvas(); core.Children.Add(Pic(DrawCore(), Size)); core.RenderTransform = sway; glow = light; light.Opacity = 0; core.Children.Add(Ui.At(light, -light.Width / 2, -light.Height / 2));
-            Children.Add(Ui.At(ring, -ring.Width / 2, -ring.Height / 2)); Children.Add(Ui.At(halo, -halo.Width / 2, -halo.Height / 2)); Children.Add(core); Children.Add(Pic(shell, Size * Extent));
+            Children.Add(Ui.At(ring, -ring.Width / 2, -ring.Height / 2)); Children.Add(Ui.At(halo, -halo.Width / 2, -halo.Height / 2)); Children.Add(core); sign.RenderTransform = sway; Children.Add(sign); Children.Add(Pic(shell, Size * Extent));
             var tg = new TransformGroup(); tg.Children.Add(beat); tg.Children.Add(zoom); tg.Children.Add(move); RenderTransform = tg;
-            frames[0] = DrawShell(0); ready = 1; Show(); timer.Tick += (s, e) => { t += .033; Show(); };
+            frames[0] = DrawShell(0); ready = 1; Show(); timer.Tick += (s, e) => { t += .033; sign.Step(.033); Show(); };
             if (!Ui.NoAnim) Task.Run(() => { Parallel.For(1, Frames, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, i => frames[i] = DrawShell(i * 2 * Math.PI / Frames)); ready = Frames; });
         }
-        readonly Ellipse glow;
+        readonly Ellipse glow; readonly Emblem sign = new Emblem();
+        // Shows the sign for a choice inside the orb. Null: just the orb.
+        public void Hold(string what, string picture = null) { sign.Show(what, picture); }
         static Image Pic(ImageSource s, double w) { var i = new Image { Source = s, Width = w, Height = w, Stretch = Stretch.Fill }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); return Ui.At(i, -w / 2, -w / 2); }
 
         public void MoveTo(double x, double y, double size, int ms = 620)

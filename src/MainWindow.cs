@@ -21,7 +21,7 @@ using Path = System.IO.Path;
 [assembly: AssemblyProduct("Lounge")]
 [assembly: AssemblyDescription("Fullscreen game launcher")]
 [assembly: AssemblyCompany("Personal build")]
-[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
 
 namespace Lounge
 {
@@ -75,7 +75,9 @@ namespace Lounge
             for (int i = 0; i < rows.Count; i++) { double dy = (i - (items.Count - 1) / 2.0) * Pitch; body.Children.Add(Ui.At(rows[i], CX + Math.Sqrt(490 * 490 - dy * dy), CY + dy - H / 2)); }
             Paint();
         }
-        void Paint() { for (int i = 0; i < rows.Count; i++) { rows[i].Light(i == index); pods[i].Light(i == index); } }
+        void Paint() { for (int i = 0; i < rows.Count; i++) { rows[i].Light(i == index); pods[i].Light(i == index); } Host.HoldSign(); }
+        public string Lit { get { return index < items.Count ? items[index].Text : null; } }
+        public string LitCover { get { return index < items.Count && items[index].Game != null ? items[index].Game.Cover : null; } }
         public override void Arrive()
         {
             Ui.From(body, OpacityProperty, 0, 1, 220, 120);
@@ -125,7 +127,7 @@ namespace Lounge
             string f = filters[filter], s = Store.Settings.Sort; IEnumerable<Game> l = Host.Visible;
             if (f == Recent) l = l.Where(g => g.LastPlayed > 0).OrderByDescending(g => g.LastPlayed).Take(40);
             else { l = l.Where(g => f == All || (f == Favs ? g.State.Fav : g.Platform == f)); if (s == Sorts[1]) l = l.OrderByDescending(g => g.LastPlayed); else if (s == Sorts[2]) l = l.OrderByDescending(g => g.Minutes); }
-            if (Showing) Host.Wear(Worn); title.Set(f, Worn); tabs.Children.Clear();
+            if (Showing) { Host.Wear(Worn); Host.HoldSign(); } title.Set(f, Worn); tabs.Children.Clear();
             for (int i = 0; i < filters.Count; i++)
             {
                 int at = i; bool on = i == filter; var b = new Border { Child = Ui.T(filters[i], 21, on ? Ui.Ink : Ui.Dim, on), CornerRadius = new CornerRadius(3 + 16 * Worn.Round), Height = 38, Padding = new Thickness(18, 6, 18, 0), Margin = new Thickness(0, 0, 4, 0), Background = on ? Ui.Lit : Brushes.Transparent, Cursor = Cursors.Hand };
@@ -133,6 +135,7 @@ namespace Lounge
             }
             Centre(); list.SetItems(l.ToList(), keep, f == Favs ? "No favourites yet. Pick a game and press " + (Host.PadMode ? "X" : "F") + "." : f == Recent ? "Nothing played yet." : "No games found. Use Add games in Settings.");
         }
+        public string Sign { get { return filters[filter] == Recent ? Emblem.Recent : filters[filter] == Favs ? Emblem.Favs : Emblem.Games; } }
         public bool Showing; public Look Worn { get { return filter > 2 ? Look.For(filters[filter]) : Look.Xbox; } }
         // One line of categories, moved so that the open one is in the middle.
         void Centre()
@@ -260,7 +263,7 @@ namespace Lounge
 
             SizeChanged += (s, e) => Fit(); Loaded += (s, e) => { Fit(); Orb.MoveTo(Mid, 440, test ? 460 : 8, 1); if (!test) { Orb.MoveTo(Mid, 440, 460, 1000); Orb.Kick(true); Ui.From(splash, OpacityProperty, 0, 1, 600, 450); Fade(1, 0, 500); } Rescan(false); };
             SourceInitialized += (s, e) => handle = new WindowInteropHelper(this).Handle;
-            Activated += async (s, e) => { front = true; Orb.Run(Look.Now == Look.Xbox); scenery.Run(true); if (panel.Open) { await Task.Delay(250); if (front) panel.Raise(); } }; Deactivated += (s, e) => { front = false; Orb.Run(false); scenery.Run(false); };   // no drawing behind a game
+            Activated += async (s, e) => { front = true; Hear(); Orb.Run(Look.Now == Look.Xbox); scenery.Run(true); if (panel.Open) { await Task.Delay(250); if (front) panel.Raise(); } }; Deactivated += (s, e) => { front = false; Hear(); Orb.Run(false); scenery.Run(false); };   // no drawing behind a game
             menu.Chose = () => Orb.Kick();
             PreviewKeyDown += OnKey; PreviewTextInput += (s, e) => { if (!Blocked && page[tab].Typed(e.Text)) e.Handled = true; };
             MouseWheel += (s, e) => { SetMode(false); Handle(e.Delta > 0 ? Act.Up : Act.Down); };
@@ -287,7 +290,15 @@ namespace Lounge
             if (l == Look.Now) return; Look.Wear(l); scenery.Show(l); badge.Show(l); bool own = l == Look.Xbox; Ui.To(Orb, OpacityProperty, own ? 1 : 0, 220); if (front) Orb.Run(own); if (Loaded_) ShowHints();
         }
         void MoveOrb(double x, double y, double size, int ms) { Orb.MoveTo(x, y, size, ms); badge.MoveTo(x, y, Math.Min(size * 1.55, 420), ms); }
-        long playingSince;
+        // The orb holds the sign of the lit choice, or of the open page. Starting a game empties it.
+        public void HoldSign()
+        {
+            if (page == null || !Loaded_) return; var hub = (HubPage)page[0];
+            if (starting.Visibility == Visibility.Visible) Orb.Hold(null); else if (tab == 0) Orb.Hold(hub.Lit, hub.LitCover); else Orb.Hold(tab == 1 ? ((ListPage)page[1]).Sign : tab == 2 ? Emblem.Search : Emblem.Systems);
+        }
+        // Night sounds play while Lounge is what you are looking at: not over a game, another program or a Discord call.
+        void Hear() { Night.Play(front && !leaving && starting.Visibility != Visibility.Visible); }
+        bool leaving; long playingSince;
         Vector? testStick;
         void Stick() { if (!Blocked && tab == 1) ((ListPage)page[1]).Spin(() => Blocked || tab != 1 ? new Vector() : testStick ?? new Vector(pads.StickX, pads.StickY)); }
         public void ToFront() { Native.Focus(handle); }
@@ -298,7 +309,7 @@ namespace Lounge
         void Fit() { double s = Scale; if (s > 0) root.LayoutTransform = new ScaleTransform(s, s); }
         bool Blocked { get { return panel.Open || naming.Open || menu.Open || starting.Visibility == Visibility.Visible || !Loaded_; } }
         void PlaceOrb(int ms = 620) { if (tab == 0) MoveOrb(480, 540, 470, ms); else MoveOrb(156, 118, 80, ms); }
-        void EndStarting() { if (starting.Visibility != Visibility.Visible) return; starting.Visibility = Visibility.Collapsed; pages.Visibility = hints.Visibility = Visibility.Visible; Wear(tab == 1 ? ((ListPage)page[1]).Worn : Look.Xbox); PlaceOrb(); page[tab].Arrive(); }
+        void EndStarting() { if (starting.Visibility != Visibility.Visible) return; starting.Visibility = Visibility.Collapsed; pages.Visibility = hints.Visibility = Visibility.Visible; Wear(tab == 1 ? ((ListPage)page[1]).Worn : Look.Xbox); PlaceOrb(); HoldSign(); Hear(); page[tab].Arrive(); }
 
         void Status()
         {
@@ -331,11 +342,11 @@ namespace Lounge
         }
         // The whole screen to or from black.
         void Fade(double from, double to, int ms) { black.Visibility = Visibility.Visible; Ui.From(black, OpacityProperty, from, to, ms); }
-        void Leave() { if (test || Ui.NoAnim) { Close(); return; } Sound.Back(); Orb.MoveTo(Mid, 540, 4, 420); Fade(0, 1, 380); var d = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(430) }; d.Tick += (s, e) => { d.Stop(); Close(); }; d.Start(); }
+        void Leave() { if (test || Ui.NoAnim) { Close(); return; } leaving = true; Hear(); Sound.Back(); Orb.MoveTo(Mid, 540, 4, 420); Fade(0, 1, 380); var d = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(430) }; d.Tick += (s, e) => { d.Stop(); Close(); }; d.Start(); }
         public void OpenList(string filter, int from = 0) { var l = (ListPage)page[1]; l.From = from; l.Showing = true; l.Open(filter); Go(1); }
         public void Go(int n)
         {
-            bool moved = page[n].Visibility != Visibility.Visible || n != tab; tab = n; menu.CloseAll(); var list = (ListPage)page[1]; list.Showing = n == 1; Wear(n == 1 ? list.Worn : Look.Xbox); PlaceOrb();
+            bool moved = page[n].Visibility != Visibility.Visible || n != tab; tab = n; menu.CloseAll(); var list = (ListPage)page[1]; list.Showing = n == 1; Wear(n == 1 ? list.Worn : Look.Xbox); PlaceOrb(); HoldSign();
             for (int i = 0; i < page.Length; i++) if (i == n) { page[i].BeginAnimation(OpacityProperty, null); page[i].Visibility = Visibility.Visible; } else Leave(page[i]);
             page[n].Entered(); if (moved) page[n].Arrive(); ShowHints(); if (moved) Ui.From(hints, OpacityProperty, 0, 1, 300, 260);
         }
@@ -380,7 +391,7 @@ namespace Lounge
             Sound.Ok();
             try { runner.Launch(g); } catch (Exception e) { Store.Log("Launch " + g.Title + ": " + e.Message); Toast("Could not start " + g.Title + ": " + e.Message); return; }
             toastTimer.Stop(); Ui.To(toast, OpacityProperty, 0, 80); startText.Text = g.Title.ToUpperInvariant(); startNote.Text = PadMode ? "Starting. Press B to go back. In the game, hold View + Menu to return here." : "Starting. Press Esc to go back.";
-            starting.Visibility = Visibility.Visible; pages.Visibility = hints.Visibility = Visibility.Hidden; Wear(Look.For(g.Platform)); Orb.Kick(true); MoveOrb(Mid, 430, 500, 620); Ui.SlideIn(startText, 0, 400, 200); Ui.SlideIn(startNote, 0, 400, 420);
+            starting.Visibility = Visibility.Visible; pages.Visibility = hints.Visibility = Visibility.Hidden; Wear(Look.For(g.Platform)); HoldSign(); Hear(); Orb.Kick(true); MoveOrb(Mid, 430, 500, 620); Ui.SlideIn(startText, 0, 400, 200); Ui.SlideIn(startNote, 0, 400, 420);
         }
         public void ToggleFav(Game g)
         {
@@ -460,13 +471,19 @@ namespace Lounge
                 m.Add(I("TheGamesDB", GamesDbMenu, GamesDb.Busy ? "Working" : !GamesDb.Ready ? "Not set up" : "On", true));
                 m.Add(I("Discord", DiscordMenu, !Discord.Ready ? "Not set up" : Store.Settings.Discord ? "On" : "Off", true));
                 m.Add(I("Hidden games", () => { Store.Settings.ShowHidden = !Store.Settings.ShowHidden; Store.SaveSettings(); Changed(); }, Store.Settings.ShowHidden ? "Shown" : "Not shown", true));
-                m.Add(I("Sounds", () => { Store.Settings.Sounds = !Store.Settings.Sounds; Store.SaveSettings(); }, Store.Settings.Sounds ? "On" : "Off", true));
+                m.Add(I("Sounds", SoundMenu, null, true));
                 m.Add(I("Start with Windows", ToggleStartup, File.Exists(StartupLink) ? "On" : "Off", true));
                 m.Add(I("Power", () => menu.Show("Power", "", () => new List<MenuItemDef> {
                     I("Sleep", () => { if (!test) Native.SetSuspendState(false, false, false); }),
                     I("Restart", () => Confirm("Restart the PC?", "", "Restart", () => Shutdown("/r")), null, true), I("Shut down", () => Confirm("Shut down the PC?", "", "Shut down", () => Shutdown("/s")), null, true) }), null, true));
                 m.Add(I("Exit to desktop", Leave)); return m;
             });
+        }
+        void SoundMenu()
+        {
+            menu.Show("Sounds", "Night ambience is mixed live and never repeats. It stops while you are in a game or another program.", () => new List<MenuItemDef> {
+                I("Night ambience", () => { Store.Settings.Ambience = (Math.Max(0, Math.Min(3, Store.Settings.Ambience)) + 1) % 4; Store.SaveSettings(); Hear(); }, Night.Levels[Math.Max(0, Math.Min(3, Store.Settings.Ambience))], true),
+                I("Menu sounds", () => { Store.Settings.Sounds = !Store.Settings.Sounds; Store.SaveSettings(); }, Store.Settings.Sounds ? "On" : "Off", true) });
         }
         void DiscordMenu()
         {
@@ -614,8 +631,11 @@ namespace Lounge
                 else if (s.StartsWith("list:")) OpenList(s.Substring(5));
                 else if (s.StartsWith("pick:")) { menu.CloseAll(); Picked(s.Substring(5)); }
                 else if (s.StartsWith("name:")) naming.Set(s.Substring(5));
-                else if (s.StartsWith("find:")) { reveal = All.First(g => g.Title == s.Substring(5)).Id; Rescan(false); while (scanning) await Task.Delay(30); }
+                else if (s.StartsWith("find:")) { reveal = All.First(g => g.Title == s.Substring(5) || g.Id == s.Substring(5)).Id; Rescan(false); while (scanning) await Task.Delay(30); }
                 else if (s == "scanned") while (scanning) await Task.Delay(30);
+                else if (s.StartsWith("night:")) { var v = s.Split(':'); Store.Log(await Task.Run(() => Night.Save(Path.Combine(dir, "night" + v[2] + ".wav"), int.Parse(v[1]), int.Parse(v[2])))); }
+                else if (s == "hear") { Sound.Mute = false; Hear(); } else if (s == "hush") { Sound.Mute = true; Night.Play(false); } else if (s == "heard") Store.Log("night: " + Night.Played + " buffers played");
+                else if (s == "fetched") while (GamesDb.Busy) await Task.Delay(300);
                 else if (s.StartsWith("keys:")) { var v = (FrameworkElement)panel.Keys.Content; var r = new RenderTargetBitmap((int)(v.ActualWidth * v.LayoutTransform.Value.M11) + 40, (int)(v.ActualHeight * v.LayoutTransform.Value.M22) + 40, 96, 96, PixelFormats.Pbgra32); r.Render(v); var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(5) + ".png"))) enc.Save(f); }
                 else if (s.StartsWith("stick:")) { var v = s.Split(':'); float x, y; PadReader.Ease(int.Parse(v[1]), int.Parse(v[2]), out x, out y); testStick = new Vector(x, y); if (x != 0 || y != 0) Stick(); }
                 else if (s == "real") runner.DryRun = false;

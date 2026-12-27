@@ -31,7 +31,9 @@ if (-not $cert) {
     if ($thumb) { throw "No usable code-signing certificate with thumbprint $thumb." }
     $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject $name -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy NonExportable -NotAfter (Get-Date).AddYears(5)
 }
-$null = Set-AuthenticodeSignature -FilePath "$PSScriptRoot\Lounge.exe" -Certificate $cert -HashAlgorithm SHA256
+foreach ($try in 1..6) {   # a virus scan can hold the new file for a moment
+    try { $null = Set-AuthenticodeSignature -FilePath "$PSScriptRoot\Lounge.exe" -Certificate $cert -HashAlgorithm SHA256; break } catch { if ($try -eq 6) { throw }; Start-Sleep 1 }
+}
 $sig = Get-AuthenticodeSignature "$PSScriptRoot\Lounge.exe"
 if ($sig.SignerCertificate.Thumbprint -ne $cert.Thumbprint -or $sig.Status -in 'HashMismatch', 'NotSigned') { throw "Signing failed: $($sig.StatusMessage)" }
 "Signed by $($cert.Subject), certificate $($cert.Thumbprint)"
