@@ -508,6 +508,7 @@ namespace Lounge
                 m.Add(I("Home button", () => { Store.Settings.Home = !Store.Settings.Home; Store.SaveSettings(); }, Store.Settings.Home ? "Opens the overlay" : "Left alone", true));
                 int bare = All.Count(g => g.Cover == null && Consoles.Of(g.Platform) == null);
                 if (bare > 0) m.Add(I("Find missing covers", () => Confirm("Find " + bare + " missing covers?", "This looks them up online: GOG games by their ID on GOG, the rest by title in the Steam store search.", "Search online", FindCovers), bare.ToString(), true));
+                m.Add(I("Emulators", EmulatorsMenu, null, true));
                 m.Add(I("TheGamesDB", GamesDbMenu, GamesDb.Busy ? "Working" : !GamesDb.Ready ? "Not set up" : "On", true));
                 m.Add(I("RetroAchievements", RetroMenu, Retro.Ready ? "On" : "Not set up", true));
                 m.Add(I("Update anti-cheat list", UpdateAntiCheat, AntiCheat.Busy ? "Updating" : AntiCheat.When == 0 ? "Built-in copy" : Ui.Ago(AntiCheat.When)));
@@ -736,6 +737,7 @@ namespace Lounge
             if (arg("--test") != null) DiscordPanel.App = arg("--discordapp");
             if (arg("--test") != null) Discord.Pipe = arg("--discord");             // a test never touches the real Discord
             if (arg("--retro") != null && arg("--retro").StartsWith("http://localhost:")) Retro.Server = Retro.Media = arg("--retro");   // tests only
+            if (arg("--test") != null && arg("--config") != null) Store.ConfigFile = arg("--config");
             if (arg("--steam") != null) SteamMedals.Root = arg("--steam");           // tests only
             if (arg("--shots") != null) Shots.Root = arg("--shots");                 // tests only
             if (arg("--anticheat") != null && arg("--anticheat").StartsWith("http://localhost:")) AntiCheat.Source = arg("--anticheat");   // tests only

@@ -49,10 +49,11 @@ namespace Lounge
             if (Name(exe) == "xemu" && XboxFiles(exe).Count > 0) return "Needs Xbox files";
             return Name(exe) == "duckstation" && !HasBios(Path.Combine(Home(exe), "bios")) ? "Needs a BIOS" : null;
         }
+        public static string XboxToml(string exe) { string own = Path.Combine(Path.GetDirectoryName(exe), "xemu.toml"); return File.Exists(own) ? own : Path.Combine(Roaming, "xemu", "xemu", "xemu.toml"); }
         // The files from an Xbox that xemu is set to use, but which are not there.
         public static List<string> XboxFiles(string exe)
         {
-            string own = Path.Combine(Path.GetDirectoryName(exe), "xemu.toml"), toml = File.Exists(own) ? own : Path.Combine(Roaming, "xemu", "xemu", "xemu.toml"); var l = new List<string>();
+            string toml = XboxToml(exe); var l = new List<string>();
             foreach (var k in new[] { "bootrom_path|MCPX boot ROM", "flashrom_path|BIOS", "hdd_path|Hard disk" }) { var p = k.Split('|'); string f = (Ini(toml, "sys.files", p[0]) ?? "").Trim('\'', '"'); if (f == "" || !File.Exists(f)) l.Add(p[1] + "|" + (f == "" ? "not chosen" : f)); }
             return l;
         }

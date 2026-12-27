@@ -80,7 +80,7 @@ namespace Lounge
         }
         void XboxMenu()
         {
-            string exe = Emulator.Exe(Store.Console("Xbox")); menu.Show("Xbox files", "xemu needs these from your own Xbox. Put them back where they were, or open xemu and choose them under Settings, System.", () => Emulator.XboxFiles(exe).Select(f => f.Split('|')).Select(p => I(p[0], () => Toast(p[1]), p[1] == "not chosen" ? "Not chosen" : "Missing", true)).Concat(new[] { I("Open xemu", () => { if (!test) Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = System.IO.Path.GetDirectoryName(exe) }); }) }).ToList());
+            FirmMenu(new List<string> { "Xbox" });
         }
         void BiosMenu()
         {

@@ -150,7 +150,7 @@ namespace Lounge
             Sound.Ok(); menu.Show(k.Name, note, () =>
             {
                 var c = Store.Console(k.Name); var m = new List<MenuItemDef> { I(Player(c) == null ? "Choose the emulator" : "Emulator", () => PickEmulator(k), Player(c) ?? "None yet", true), I("Add a folder of games", () => AddFolder(k), null, true) };
-                var states = StatesItem(k); if (states != null) m.Insert(1, states);
+                var states = StatesItem(k); if (states != null) m.Insert(1, states); string prog = Emulator.Exe(c); if (File.Exists(prog) && EmuSettings.Known.Contains(Emulator.Name(prog))) m.Insert(1, I("Settings of " + EmuSettings.Title(Emulator.Name(prog)), () => EmuMenu(prog), null, true));
                 foreach (var f in c.Folders) { string dir = f; m.Add(I(dir, () => Confirm("Stop using this folder?", dir + "\nIts games leave the list. No files are deleted.", "Stop using it", () => { var x = Store.Console(k.Name); x.Folders.Remove(dir); if (SaveConsole(x)) Rescan(true); }), "Remove", true)); }
                 return m;
             });
