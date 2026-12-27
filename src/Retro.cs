@@ -34,7 +34,13 @@ namespace Lounge
         // ---- the key: encrypted for this Windows account, never logged
         static string KeyFile { get { return Path.Combine(Store.DataDir, "retro.key"); } }
         public static bool Ready { get { return File.Exists(KeyFile); } }
-        public static bool LooksLikeKey(string s) { return s != null && Regex.IsMatch(s.Trim(), "^[A-Za-z0-9]{20,64}$"); }
+        public static string Clean(string s) { return Regex.Replace(s ?? "", "[\\s\u200B-\u200F\u2060\uFEFF\"']", ""); }
+        // What is wrong with the pasted text, or null. The site shows a key as "abc123...xyz789" on a button; only pressing the button copies all 32 characters.
+        public static string Wrong(string s)
+        {
+            if (s == "") return "There is no text on the clipboard."; if (Regex.IsMatch(s, "^[A-Za-z0-9]{1,8}(\\.{2,}|\u2026)[A-Za-z0-9]{1,8}$")) return "That is the shortened key the site shows, with dots in the middle. Press the button with the key on it instead of selecting the text; that copies the whole key.";
+            return Regex.IsMatch(s, "^[A-Za-z0-9]{32}$") ? null : "The copied text is not a web API key: it has " + s.Length + " characters, and a key has 32 letters and numbers. On the site, press the button with the key on it under API Access, Web API Key.";
+        }
         static string Key() { try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(KeyFile), null, DataProtectionScope.CurrentUser)); } catch (Exception) { throw new Failure("The saved RetroAchievements key cannot be read. Add it again."); } }
         public static string User { get { lock (gate) return Kept.User ?? ""; } }
         public static int Points { get { lock (gate) return Kept.Points; } }
@@ -159,13 +165,13 @@ namespace Lounge
     {
         bool retroBusy, retroAsking; DateTime retroRest; long retroPolled;
         // Runs off the UI thread and reports back. Quiet work only leaves a line in the log.
-        void RetroWork(Action work, Action done, bool quiet = false, Action failed = null)
+        void RetroWork(Action work, Action done, bool quiet = false, Action<string> failed = null)
         {
             if (retroBusy) { if (!quiet) Toast("RetroAchievements is busy, try again in a moment"); return; } retroBusy = true;
             Task.Run(work).ContinueWith(t => Post(() =>
             {
                 retroBusy = false; var e = t.IsFaulted ? t.Exception.GetBaseException() : null; if (e == null) { if (done != null) done(); return; }
-                if (failed != null) failed(); string s = e is Retro.Failure ? e.Message : "RetroAchievements failed. See data\\log.txt."; if (quiet || !(e is Retro.Failure)) Store.Log("RetroAchievements: " + (e is Retro.Failure ? e.Message : e.GetType().Name + ": " + e.Message)); if (!quiet) Toast(s);
+                string s = e is Retro.Failure ? e.Message : "RetroAchievements failed. See data\\log.txt."; if (quiet || failed != null || !(e is Retro.Failure)) Store.Log("RetroAchievements: " + (e is Retro.Failure ? e.Message : e.GetType().Name + ": " + e.Message)); if (failed != null) failed(s); else if (!quiet) Toast(s);
             }));
         }
         public void RetroSync() { if (Retro.Ready && Retro.Old && !retroBusy) RetroWork(Retro.Sync, () => { page[6].Reload(); CheckMedals(); }, true); }
@@ -199,7 +205,7 @@ namespace Lounge
 
         void RetroMenu()
         {
-            bool on = Retro.Ready; menu.Show("RetroAchievements", on ? "Connected as " + Retro.User + ". " + Retro.Total.ToString("N0") + " unlocked." : "Achievements for old games, from retroachievements.org. It needs your own web key: sign in on the site, open Settings, copy the web API key, then choose Paste key.", () =>
+            bool on = Retro.Ready; menu.Show("RetroAchievements", on ? "Connected as " + Retro.User + ". " + Retro.Total.ToString("N0") + " unlocked." : "Achievements for old games, from retroachievements.org. It needs your own web key: sign in on the site, open Settings, and under API Access press the button with the Web API Key on it, which copies it. Then choose Paste key.", () =>
             {
                 if (!Retro.Ready) return new List<MenuItemDef> { I("Open the site's settings", () => { if (!test) System.Diagnostics.Process.Start(Retro.KeyPage); }, null, true), I("Paste key", PasteRetro) };
                 return new List<MenuItemDef> {
@@ -210,9 +216,10 @@ namespace Lounge
         }
         void PasteRetro()
         {
-            string s = null; try { s = test ? fakeKey : System.Windows.Clipboard.GetText(); } catch (Exception) { } if (!Retro.LooksLikeKey(s)) { Toast("There is no key on the clipboard. Copy it from the site first."); return; }
-            naming.Ask("Your user name there", "", name => { Toast("Checking the key"); RetroWork(() => Retro.Connect(s, name), () => { Toast("RetroAchievements is ready, " + Retro.Total.ToString("N0") + " unlocked"); CheckMedals(); if (tab == 6) page[6].Reload(); }); });
+            string s = null; try { s = test ? fakeKey : System.Windows.Clipboard.GetText(); } catch (Exception) { } s = Retro.Clean(s); string wrong = Retro.Wrong(s); if (wrong != null) { Store.Log("RetroAchievements: no key in the pasted text, " + s.Length + " characters"); RetroWrong(wrong); return; }
+            naming.Ask("Your user name there", "", name => { Toast("Checking the key"); RetroWork(() => Retro.Connect(s, name), () => { Toast("RetroAchievements is ready, " + Retro.Total.ToString("N0") + " unlocked"); CheckMedals(); if (tab == 6) page[6].Reload(); }, false, why => RetroWrong(why + (why.EndsWith("refused the key.") ? " It may be an old one: press the button on the site again to copy the present one." : why.Contains("nobody") ? " Check the user name; it is the one on your profile there." : ""))); });
         }
+        void RetroWrong(string why) { menu.CloseAll(); menu.Show("That did not work", why, () => new List<MenuItemDef> { I("Paste key again", PasteRetro), I("Open the site's settings", () => { if (!test) System.Diagnostics.Process.Start(Retro.KeyPage); }, null, true), I("Close", () => { }) }); }
         string fakeKey;
     }
 }
