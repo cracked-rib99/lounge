@@ -66,6 +66,7 @@ namespace Lounge
         {
             e.Margin = new Thickness(l, t, r, b); e.HorizontalAlignment = h; e.VerticalAlignment = v; return e;
         }
+        public const double HintsUp = 84;     // the button hints sit between the panels and the lines some backdrops draw near the bottom
         // A glowing frame. The glow is its own element, so changing the content does not redraw it.
         public static Grid Panel(UIElement content, double radius = 30)
         {

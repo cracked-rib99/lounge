@@ -176,9 +176,18 @@ namespace Lounge
         public void Dots(double pitch, Color c) { var g = new GeometryGroup(); g.Children.Add(new RectangleGeometry(new Rect(0, 0, pitch - 2, pitch - 2))); var b = new DrawingBrush(new GeometryDrawing(S(c), null, g)) { TileMode = TileMode.Tile, Viewport = new Rect(0, 0, pitch, pitch), ViewportUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, pitch, pitch), ViewboxUnits = BrushMappingMode.Absolute }; d.DrawRectangle(b, null, new Rect(0, 0, 1920, 1080)); }
         public void Tiles(double pitch, Color c) { for (double x = pitch / 2; x < 1920; x += pitch) Bar(x, 0, 2, 1080, c); for (double y = pitch / 2; y < 1080; y += pitch) Bar(0, y, 1920, 2, c); }
         // A floor running to the horizon
+        // Thins the lines out around the button hints, bottom right.
+        static ImageBrush quiet;
+        static Brush Quiet()
+        {
+            if (quiet != null) return quiet; const int w = 192, h = 108; var p = new byte[w * h * 4]; Func<double, double> soft = t => { t = Math.Max(0, Math.Min(1, t)); return t * t * (3 - 2 * t); };
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) p[(y * w + x) * 4 + 3] = (byte)(255 * (1 - soft((x * 10 - 640) / 260.0) * soft(1 - (Math.Abs(y * 10 - 960) - 34) / 46.0)));
+            quiet = new ImageBrush(BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, p, w * 4)) { ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 1920, 1080), Stretch = Stretch.Fill }; quiet.Freeze(); return quiet;
+        }
         public void Floor(double horizon, double gap, Color c, double spread)
         {
-            for (int i = -26; i <= 26; i++) d.DrawLine(P(Fade(c, .8), 2), new Point(960 + i * spread * .32, horizon), new Point(960 + i * spread * 3.4, 1080)); for (int k = 0; k < 16; k++) { double t = k / 15.0, y = horizon + (1080 - horizon) * t * t; d.DrawLine(P(Fade(c, .35 + .65 * t), 1.5 + 2 * t), new Point(0, y), new Point(1920, y)); }
+            d.PushOpacityMask(Quiet());
+            for (int i = -26; i <= 26; i++) d.DrawLine(P(Fade(c, .8), 2), new Point(960 + i * spread * .32, horizon), new Point(960 + i * spread * 3.4, 1080)); for (int k = 0; k < 16; k++) { double t = k / 15.0, y = horizon + (1080 - horizon) * t * t; d.DrawLine(P(Fade(c, .35 + .65 * t), 1.5 + 2 * t), new Point(0, y), new Point(1920, y)); } d.Pop();
         }
         public void Glow(double y, Color c) { var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) }; g.GradientStops.Add(new GradientStop(Fade(c, 0), 0)); g.GradientStops.Add(new GradientStop(c, .5)); g.GradientStops.Add(new GradientStop(Fade(c, 0), 1)); g.Freeze(); d.DrawRectangle(g, null, new Rect(0, y - 46, 1920, 92)); }
         public void Sky(double y, Color c) { d.DrawRectangle(new LinearGradientBrush(Fade(c, 0), c, 90), null, new Rect(0, y - 300, 1920, 300)); }
@@ -191,7 +200,7 @@ namespace Lounge
         public void Ribbon(double y, double high, double waves, double phase, Color c, double w) { var g = new StreamGeometry(); using (var s = g.Open()) { s.BeginFigure(At(y, high, waves, phase, -20), false, false); for (int x = 0; x <= 1940; x += 20) s.LineTo(At(y, high, waves, phase, x), true, true); } d.DrawGeometry(null, P(Fade(c, .25), w * 5), g); d.DrawGeometry(null, P(c, w), g); }
         public void Stars(int n, double size, int seed = 1) { var r = new Random(seed); for (int i = 0; i < n; i++) { double q = r.NextDouble(); Round(r.Next(1920), r.Next(1080), size * (.25 + q * q * .6), Color.FromArgb((byte)(60 + 180 * r.NextDouble()), 226, 236, 255)); } }
         public void Stripes(Color c, double pitch) { for (double x = -1100; x < 1920; x += pitch) { var g = new StreamGeometry(); using (var s = g.Open()) { s.BeginFigure(new Point(x, 1080), true, true); s.LineTo(new Point(x + 1080, 0), true, false); s.LineTo(new Point(x + 1080 + pitch / 2, 0), true, false); s.LineTo(new Point(x + pitch / 2, 1080), true, false); } d.DrawGeometry(S(c), null, g); } }
-        public void Towers(int n, Color c) { var r = new Random(5); for (int i = 0; i < n; i++) { double x = i * 1960.0 / n - 20 + r.Next(12), w = 9 + r.Next(15), h = 120 + r.NextDouble() * r.NextDouble() * 900; d.DrawRectangle(new LinearGradientBrush(c, Fade(c, .05), 90), null, new Rect(x, 1080 - h, w, h)); Bar(x, 1080 - h, w, 2.5, Color.FromArgb(200, 200, 224, 255)); } }
+        public void Towers(int n, Color c) { d.PushOpacityMask(Quiet()); var r = new Random(5); for (int i = 0; i < n; i++) { double x = i * 1960.0 / n - 20 + r.Next(12), w = 9 + r.Next(15), h = 120 + r.NextDouble() * r.NextDouble() * 900; d.DrawRectangle(new LinearGradientBrush(c, Fade(c, .05), 90), null, new Rect(x, 1080 - h, w, h)); Bar(x, 1080 - h, w, 2.5, Color.FromArgb(200, 200, 224, 255)); } d.Pop(); }
         public void Wood() { var r = new Random(8); for (int i = 0; i < 150; i++) { double y = r.Next(1080), h = 5 + r.Next(26); var g = new StreamGeometry(); using (var s = g.Open()) { s.BeginFigure(new Point(0, y), false, false); for (int x = 0; x <= 1920; x += 60) s.LineTo(new Point(x, y + Math.Sin(x / 310.0 + y / 90) * h), true, true); } d.DrawGeometry(null, P(Color.FromArgb((byte)(20 + r.Next(46)), 20, 8, 0), 1 + r.Next(5)), g); } }
         public void Swirl(double x, double y, double r, Color c, double w) { var g = new StreamGeometry(); using (var s = g.Open()) { s.BeginFigure(new Point(x, y), false, false); for (double a = 0; a < Math.PI * 5.4; a += .08) { double q = r * a / (Math.PI * 5.4); s.LineTo(new Point(x + q * Math.Cos(a), y + q * Math.Sin(a)), true, true); } } d.DrawGeometry(null, P(c, w), g); }
         public void Planet(double x, double y, double r)
