@@ -11,14 +11,14 @@ using System.Web.Script.Serialization;
 
 namespace Lounge
 {
-    public enum Act { None, Up, Down, Left, Right, Accept, Back, Options, Fav, Menu, PrevTab, NextTab, PrevFilter, NextFilter, Summon, Spin, Discord }
+    public enum Act { None, Up, Down, Left, Right, Accept, Back, Options, Fav, Menu, PrevTab, NextTab, PrevFilter, NextFilter, Summon, Spin, Discord, Home }
 
     static class Native
     {
         [StructLayout(LayoutKind.Sequential)]
         public struct Pad { public uint Packet; public ushort Buttons; public byte LT, RT; public short LX, LY, RX, RY; public uint Reserved; }
         [StructLayout(LayoutKind.Sequential)] public struct Battery { public byte Type, Level; }
-        [DllImport("xinput1_4.dll")] public static extern int XInputGetState(int i, out Pad s);
+        [DllImport("xinput1_4.dll", EntryPoint = "#100")] public static extern int XInputGetState(int i, out Pad s);     // the unnamed twin of XInputGetState, which also tells of the Home button (0x400)
         [DllImport("xinput1_4.dll")] public static extern int XInputGetBatteryInformation(int i, byte dev, out Battery b);
         [DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);
         [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
@@ -67,6 +67,8 @@ namespace Lounge
         [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h, int id);
         [StructLayout(LayoutKind.Sequential)] struct ScreenPoint { public int X, Y; }
         [DllImport("user32.dll")] static extern bool GetCursorPos(out ScreenPoint p);
+        public static int KeyAt(int scan) { return (int)MapVirtualKey((uint)scan, 1); }      // the key in that place, whatever the layout
+        public static void PutAway(IntPtr h) { ShowWindow(h, 7); }       // minimised, without the focus going anywhere
         public static int ScreenHeight { get { return GetSystemMetrics(1); } }
         public static int PidOf(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return (int)p; }
         public static bool IsMainWindow(IntPtr h) { return (GetWindowLong(h, -16) & 0x40000) != 0; }
@@ -181,6 +183,7 @@ namespace Lounge
                     uint down = was ? btn & ~prev[i] : 0;     // ignore what is already held when a pad connects
                     prev[i] = btn;
                     if ((btn & 0x30) == 0x30) combo = true;
+                    if ((down & 0x400) != 0) OnAct(Act.Home);
                     if (!front) continue;
                     float px, py; Ease(p.RX, p.RY, out px, out py); if (px * px + py * py > sx * sx + sy * sy) { sx = px; sy = py; }
                     if (point)

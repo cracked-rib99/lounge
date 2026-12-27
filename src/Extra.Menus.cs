@@ -91,8 +91,8 @@ namespace Lounge
         // The save state line in a console's menu.
         MenuItemDef StatesItem(Kind k)
         {
-            var s = Emulator.StateKeys(k.Name); if (s == null) return null; bool fix = s.Why != null && Emulator.CanSetUp(k.Name);
-            return I("Save states in the overlay", () => { if (!fix) return; Confirm("Turn on save states?", "Lounge adds two keys for slot 9 to PCSX2's settings: Ctrl+F7 saves and Ctrl+F11 loads. The old settings are kept in PCSX2.ini.before-lounge.", "Turn on", () => { string e; try { e = Emulator.SetUp(k.Name); } catch (Exception x) { e = "PCSX2's settings could not be changed: " + x.Message; } Toast(e ?? "Save states are on"); }); }, s.Why == null ? "On" : fix ? "Off" : s.Why, true);
+            var s = Emulator.KitOf(k.Name); if (s == null) return null; bool fix = Emulator.CanSetUp(k.Name); string what = s.Name == "Mednafen" ? "Lounge makes its fast forward key switch on and off, instead of working only while held." : s.Name == "PPSSPP" ? "Lounge stops the Home button from opening PPSSPP's menu, as it opens the overlay. The menu is in the overlay." : "Lounge adds the keys F13 to F22 to " + s.Name + "'s settings, for save states, fast forward and more, and takes the Home button out of them.";
+            return I("Emulator options in the overlay", () => { if (!fix) return; Confirm("Set up " + s.Name + "?", what + " The old settings are kept beside the new ones.", "Set up", () => { string e; try { e = Emulator.SetUp(k.Name); } catch (Exception x) { e = s.Name + "'s settings could not be changed: " + x.Message; } Toast(e ?? s.Name + " is set up"); }); }, fix ? "Set up" : s.Why ?? "On", true);
         }
 
         void LibraryMenu()

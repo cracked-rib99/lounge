@@ -285,7 +285,7 @@ namespace Lounge
             if (!test)
             {
                 pads.IsForeground = () => front || panel.Live || over.Live; pads.Pointing = () => panel.Pointing || over.Pointing;
-                pads.OnAct = a => Post(() => { if (a == Act.Summon) { if (OpenOver()) return; panel.Close(); Native.Focus(handle); SystemMenu(); return; } Native.SetThreadExecutionState(3); if (Stir()) return; SetMode(true); Handle(a); });
+                pads.OnAct = a => Post(() => { if (a == Act.Home) { HomeButton(); return; } if (a == Act.Summon) { if (OpenOver()) return; panel.Close(); Native.Focus(handle); SystemMenu(); return; } Native.SetThreadExecutionState(3); if (Stir()) return; SetMode(true); Handle(a); });
                 pads.OnStick = () => Post(() => { Native.SetThreadExecutionState(3); if (Stir()) return; SetMode(true); Stick(); });
                 pads.Start(); AntiCheat.Update();
             }
@@ -297,6 +297,12 @@ namespace Lounge
         {
             if (test && !OnScreen) return; Native.UnregisterHotKey(handle, OverKey);
             if (on && !Native.RegisterHotKey(handle, OverKey, 0x4000 | 2 | 4, 0x4C)) Store.Log("Overlay: another program already uses Ctrl + Shift + L");
+        }
+        // The Home button opens and closes the overlay. Steam wants that button too and jumps in front, so for a moment it is put away again. In Steam's own games the button stays Steam's.
+        void HomeButton()
+        {
+            var g = runner.Current; if (!Store.Settings.Home || g == null || !runner.Seen || g.SteamId != null) return; Native.SetThreadExecutionState(3); Steam.Guard(() => { if (over.Open) over.Regain(); else runner.Resume(); });
+            SetMode(true); if (over.Open) over.Resume(); else if (front) runner.Resume(); else OpenOver();
         }
         bool OpenOver()
         {
@@ -422,7 +428,7 @@ namespace Lounge
             if (!runner.DryRun) { var need = Emulator.Needs(g.Platform); if (need == "Needs a BIOS") { Sound.Ok(); BiosMenu(); return; } if (need == "Needs Xbox files") { Sound.Ok(); XboxMenu(); return; } }
             Sound.Ok();
             try { runner.Launch(g); } catch (Exception e) { Store.Log("Launch " + g.Title + ": " + e.Message); Toast("Could not start " + g.Title + ": " + e.Message); return; }
-            toastTimer.Stop(); Ui.To(toast, OpacityProperty, 0, 80); startText.Text = g.Title.ToUpperInvariant(); startNote.Text = PadMode ? "Starting. Press B to go back. In the game, hold View + Menu for the overlay." : "Starting. Press Esc to go back. In the game, press Ctrl + Shift + L for the overlay.";
+            toastTimer.Stop(); Ui.To(toast, OpacityProperty, 0, 80); startText.Text = g.Title.ToUpperInvariant(); startNote.Text = PadMode ? "Starting. Press B to go back. In the game, press the Home button, or hold View + Menu, for the overlay." : "Starting. Press Esc to go back. In the game, press Ctrl + Shift + L for the overlay.";
             starting.Visibility = Visibility.Visible; pages.Visibility = hints.Visibility = Visibility.Hidden; Wear(Look.For(g.Platform)); HoldSign(); Hear(); Orb.Kick(true); MoveOrb(Mid, 430, 500, 620); if (Store.Settings.Stings) { badge.Pop(); var late = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(340) }; late.Tick += (o, e) => { late.Stop(); if (starting.Visibility == Visibility.Visible) burst.Fire(Look.For(g.Platform), Consoles.Of(g.Platform), Mid, 430); }; late.Start(); Chimes.Console(Look.For(g.Platform)); } Ui.SlideIn(startText, 0, 400, 200); Ui.SlideIn(startNote, 0, 400, 420);
         }
         public void ToggleFav(Game g)
@@ -498,6 +504,7 @@ namespace Lounge
                 }
                 m.Add(I("Add games", AddMenu, null, true));
                 m.Add(I("Library", LibraryMenu, null, true));
+                m.Add(I("Home button", () => { Store.Settings.Home = !Store.Settings.Home; Store.SaveSettings(); }, Store.Settings.Home ? "Opens the overlay" : "Left alone", true));
                 int bare = All.Count(g => g.Cover == null && Consoles.Of(g.Platform) == null);
                 if (bare > 0) m.Add(I("Find missing covers", () => Confirm("Find " + bare + " missing covers?", "This looks them up online: GOG games by their ID on GOG, the rest by title in the Steam store search.", "Search online", FindCovers), bare.ToString(), true));
                 m.Add(I("TheGamesDB", GamesDbMenu, GamesDb.Busy ? "Working" : !GamesDb.Ready ? "Not set up" : "On", true));
@@ -662,7 +669,7 @@ namespace Lounge
                     UpdateLayout(); var r = new RenderTargetBitmap(1920, 1080, 96, 96, PixelFormats.Pbgra32); r.Render(root);
                     var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(5) + ".png"))) enc.Save(f);
                 }
-                else if (s.StartsWith("over:")) { runner.Current = All.First(g => g.Title == s.Substring(5)); runner.Seen = true; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 4380; OpenOver(); }   // as if that game were running
+                else if (s.StartsWith("over:")) { runner.Current = s[5] == '@' ? All.Where(g => g.Platform == s.Substring(6)).OrderByDescending(g => g.Cover != null).First() : All.First(g => g.Title == s.Substring(5)); runner.Seen = true; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 4380; OpenOver(); }   // as if that game were running
                 else if (s == "over") Store.Log("overlay: opened=" + OpenOver() + " live=" + over.Live);
                 else if (s.StartsWith("oshot:")) { await Task.Delay(300); over.UpdateLayout(); var r = new RenderTargetBitmap(1920, 1080, 96, 96, PixelFormats.Pbgra32); r.Render(over.View); var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) enc.Save(f); }
                 else if (s.StartsWith("go:")) Go(int.Parse(s.Substring(3)));

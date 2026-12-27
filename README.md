@@ -47,13 +47,13 @@ To set your own, open a game's options and choose **Set cover**: pick a recent p
 | Spin the game case | Right stick | |
 | Switch category | LT / RT or LB / RB | [ / ] or Tab |
 | Discord panel | View | F5 |
-| **Overlay, in a game** | **Hold View + Menu for 1 second** | Ctrl+Shift+L |
+| **Overlay, in a game** | **Home button**, or hold View + Menu for 1 second | Ctrl+Shift+L |
 
 Controllers must be Xbox-compatible (XInput). PlayStation pads need DS4Windows or similar.
 
 ## Overlay
 
-While a game you started from Lounge is running, the overlay opens on top of it in the colours of its console: the clock, how long you have played, the volume, **Save state** and **Load state**, **Take a picture**, **Pause game**, Discord, **Go to Lounge** (the game keeps running) and **Quit game**. Left and right change the volume from any line; B or Esc goes back to the game.
+While a game you started from Lounge is running, the overlay opens on top of it dressed as its console, with that console's backdrop, badge, lettering and clock: the time, how long you have played, the volume, **Save state** and **Load state**, **Take a picture**, **Pause game**, Discord, **Go to Lounge** (the game keeps running) and **Quit game**. Left and right change the lit line, else the volume; B or Esc goes back to the game.
 
 - It is a window over the game; nothing is put into the game. Use borderless or windowed mode: a game in exclusive full screen may be minimised while the overlay is open.
 - The game is paused while the overlay is open, and stays paused if you go on to Lounge. It wakes when you return to it or switch to any other program, and by itself if Lounge crashes. Needs Windows 11.
@@ -61,7 +61,10 @@ While a game you started from Lounge is running, the overlay opens on top of it 
 - Which games have anti-cheat comes from the public [AreWeAntiCheatYet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet) list (MIT licence), matched by Steam ID or title, and from anti-cheat files beside the game. A copy is built in, and Lounge fetches a newer one once a week, or whenever you choose **Settings > Update anti-cheat list**. It fetches the whole list, so nothing about your games is sent.
 - Ctrl+Shift+L is only taken while a game is running. It cannot open over a game that runs as administrator.
 
-- Save states work with Mednafen, Dolphin, DuckStation, PPSSPP, RMG and PCSX2. Lounge goes back to the game and presses the emulator's own keys. Where the emulator has slots, a high one is used (8 for Dolphin, 9 for Mednafen, RMG and PCSX2), so your own low slots are left alone; DuckStation and PPSSPP use whichever slot is chosen in them. If you changed an emulator's keys, the choice is not offered. PCSX2 needs two keys added first: Systems, PlayStation 2, options, **Save states in the overlay**.
+- **Home button**: Steam answers this button too, by coming to the front. For a few seconds after a press Lounge minimises Steam again and gives the focus back; nothing of Steam is changed or closed. In games from Steam the button stays Steam's, so hold View + Menu there. **Settings > Home button** turns it off.
+- **Save state** and **Load state** work with Mednafen, Dolphin, DuckStation, PPSSPP, RMG and PCSX2. Lounge goes back to the game and presses the emulator's own keys. There are three slots, changed with left and right: they are the emulator's 9, 8 and 7 (8, 7 and 6 in Dolphin), so your own low slots are left alone. PPSSPP uses whichever slot is chosen in it. If you changed an emulator's keys, the choice is not offered.
+- **The emulator's options** (DuckStation, PCSX2, PPSSPP, RMG, Mednafen) hold fast forward, a reset, the emulator's own menu and, for PlayStation, the switch for the sticks, as far as each has them.
+- DuckStation, PCSX2, PPSSPP and Mednafen are set up once: Systems, pick the console, options, **Emulator options in the overlay**. This adds the keys F13 to F22 to the first two and takes the Home button out of the first three; Mednafen's fast forward key becomes on and off. The old settings are kept beside the new ones as `.before-lounge`.
 
 ## Extras
 
