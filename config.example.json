@@ -1,0 +1,22 @@
+{
+  "ShortcutFolders": ["%USERPROFILE%\\Desktop\\GAMES"],
+  "Consoles": [
+    {
+      "Name": "PlayStation 2",
+      "Exe": "C:\\Emulators\\PCSX2\\pcsx2-qt.exe",
+      "Args": "",
+      "Folders": ["D:\\Games\\PS2"],
+      "Extensions": []
+    },
+    {
+      "Name": "Nintendo 64",
+      "Exe": "",
+      "Args": "",
+      "Folders": ["D:\\Games\\N64"],
+      "Extensions": []
+    }
+  ],
+  "IgnoreTitles": [],
+  "Rename": {},
+  "UsePlayniteArt": true
+}

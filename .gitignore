@@ -1,0 +1,10 @@
+# Personal: play history, covers, the encrypted API key, logs
+data/
+
+# This PC's folders and emulators; config.example.json shows the format
+config.json
+config.json.bak
+config.before-consoles.json
+
+# Built by build.ps1
+*.exe

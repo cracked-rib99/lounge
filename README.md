@@ -1,0 +1,58 @@
+# Lounge
+
+A fullscreen, controller-first game launcher for this PC, styled after the original Xbox dashboard. One native `Lounge.exe`, no services, nothing running in the background.
+
+## Where games come from
+
+| Source | How it is found |
+|---|---|
+| Steam, GOG, Epic, Ubisoft, Xbox app, EA | Installed games are detected automatically |
+| Anything else on PC | Put a shortcut in `Desktop\GAMES` |
+| PlayStation 2 | Disc images in `F:\PS2\DVD`, played with PCSX2 |
+| Xbox | Disc images in `F:\XBOX`, played with xemu |
+| NES, Super Nintendo, Sega Genesis | `F:\NES`, `F:\SNES`, `F:\Sega Genesis`, played with Mednafen |
+| GameCube | `F:\GC`, played with Dolphin |
+| PlayStation | `F:\PSX`, played with DuckStation, which needs a PlayStation BIOS |
+| Nintendo 64, PSP | `F:\N64`, `F:\PSP`. No emulator chosen yet |
+| Added by hand | **Settings > Add games**, or the last tile in Systems |
+
+28 consoles are known, from the Atari 2600 to the Switch. **Add games** takes one file, or a folder for a console; **Consoles and emulators** sets which program plays each. Common emulators are started full screen; any other is given the file. A console without an emulator still lists its games, and asks for one when you start a game. Lounge never moves or deletes game files.
+
+Each platform has its own colours, backdrop, lettering, badge and box shape while it is open.
+
+Covers come from Steam's local files and your Playnite library (read only, copied to `data\art`).
+For the rest, **Settings > Find missing covers** looks online: GOG games by ID, others by title in the Steam store.
+The selected game is shown as a 3D case, styled by platform. PC games get a box with their shop's banner (logos come from the installed shop apps), or a PC DVD-ROM one. PlayStation 2 games use the box scans in PCSX2's own `covers` folder (read only), matched by disc serial; to replace one, save `data\art\<id>-box.jpg`.
+
+To set your own, open a game's options and choose **Set cover**: pick a recent picture, any file, or one you copied, for the front or the back. Yours win over every other source; **Go back to automatic** undoes it.
+
+## Controls
+
+| | Controller | Keyboard |
+|---|---|---|
+| Move | D-pad / left stick | Arrows |
+| Page through a list | Left / right | Left / right, PgUp / PgDn |
+| Play | A | Enter |
+| Back | B | Esc |
+| Favourite | X | F (F2 in Search) |
+| Options | Y | O (F3 in Search) |
+| Set up a console (in Systems) | Y | O |
+| Settings, power, exit | Menu | F1 |
+| Spin the game case | Right stick | |
+| Switch category | LT / RT or LB / RB | [ / ] or Tab |
+| Discord panel | View | F5 |
+| **Return from a game** | **Hold View + Menu for 1 second** | Alt+Tab |
+
+Controllers must be Xbox-compatible (XInput). PlayStation pads need DS4Windows or similar.
+
+## Files
+
+- `config.example.json`: copy it to `config.json` on a new PC, or start without one and use **Add games**. `config.json` and `data\` are personal and not kept in git.
+- `config.json`: shortcut folders, emulators, ignored titles, renames. Rescan after editing.
+- `data\mine.json`: games added by hand. `config.json.bak`: the settings before the last change made from the menus.
+- `data\`: favourites, play time, art, `log.txt`. Delete it to start over.
+- **Settings > TheGamesDB** (optional): real box backs, missing fronts and details from thegamesdb.net, using your own free API key. The key is stored encrypted in `data\gamesdb.key`; answers are kept in `data\gamesdb.json`. Nothing is sent unless you start a lookup.
+- **Settings > Discord** (optional): shows the game you started from Lounge on your Discord profile, with its platform, cover and time. Needs an application ID from discord.com/developers. Hidden games are never shown. **Open Discord** (or View / F5) shows your own Discord app in a panel inside Lounge: left stick moves the pointer, A clicks, X right-clicks, right stick scrolls, LB / RB change channel, LT / RT change server, Y opens a keyboard, B closes. Its window goes back to where it was afterwards.
+- `build.ps1`: rebuilds `Lounge.exe` from `src\` using Visual Studio Build Tools, then signs it with a self-made certificate kept in your Windows account (`CN=Lounge (personal build)`). Windows does not trust that certificate, so the signature shows the file is unaltered but does not stop Defender from flagging a build. A bought certificate can be set with `$thumb` in the script.
+
+`Lounge.exe --test "pad,Right,shot:home" --out <folder>` drives the interface off screen and saves pictures. No game is started unless the script includes `real`.

@@ -1,0 +1,665 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using Path = System.IO.Path;
+
+[assembly: AssemblyTitle("Lounge")]
+[assembly: AssemblyProduct("Lounge")]
+[assembly: AssemblyDescription("Fullscreen game launcher")]
+[assembly: AssemblyCompany("Personal build")]
+[assembly: AssemblyVersion("1.3.0.0")]
+
+namespace Lounge
+{
+    abstract class Page : Grid
+    {
+        protected readonly MainWindow Host;
+        protected Page(MainWindow h) { Host = h; }
+        public abstract void Do(Act a);
+        public abstract void Reload();                 // the library or a game's state changed
+        public virtual void Entered() { }
+        public virtual void Arrive() { }               // play the entrance
+        public virtual bool Typed(string s) { return false; }
+        public abstract string[] Hints { get; }        // "Accept|Play"
+        protected bool GameKeys(Act a, Game g)
+        {
+            if (g == null || (a != Act.Accept && a != Act.Options && a != Act.Fav)) return false;
+            if (a == Act.Accept) Host.Play(g); else if (a == Act.Options) Host.GameMenu(g); else Host.ToggleFav(g);
+            return true;
+        }
+    }
+
+    // The orb, with a pipe to each choice.
+    class HubPage : Page
+    {
+        class Item { public string Text, Value; public Action Run; public Game Game; }
+        const double CX = 480, CY = 540, Pitch = 102, H = 78; List<Item> items = new List<Item>(); int index;
+        readonly Canvas body = new Canvas(); readonly List<Capsule> rows = new List<Capsule>(); readonly List<Pod> pods = new List<Pod>();
+        public HubPage(MainWindow h) : base(h) { Children.Add(body); }
+        public override string[] Hints { get { return new[] { "Accept|Select", "Discord|Discord", "Menu|Settings" }; } }
+        public override void Reload()
+        {
+            string keep = index < items.Count ? items[index].Text : null; var v = Host.Visible; items = new List<Item>();
+            var last = v.Where(g => g.LastPlayed > 0).OrderByDescending(g => g.LastPlayed).FirstOrDefault();
+            if (last != null) items.Add(new Item { Text = "Continue", Value = last.Title, Game = last, Run = () => Host.Play(last) });
+            items.Add(new Item { Text = "Games", Value = v.Count.ToString(), Run = () => Host.OpenList(ListPage.All) });
+            items.Add(new Item { Text = "Systems", Value = Host.Platforms().Count().ToString(), Run = () => Host.Go(3) });
+            items.Add(new Item { Text = "Recent", Run = () => Host.OpenList(ListPage.Recent) });
+            items.Add(new Item { Text = "Favourites", Value = v.Count(g => g.State.Fav).ToString(), Run = () => Host.OpenList(ListPage.Favs) });
+            items.Add(new Item { Text = "Search", Run = () => Host.Go(2) });
+            items.Add(new Item { Text = "Settings", Run = () => Host.SystemMenu() });
+            index = Math.Max(0, items.FindIndex(i => i.Text == keep)); body.Children.Clear(); rows.Clear(); pods.Clear();
+            for (int i = 0; i < items.Count; i++)
+            {
+                int at = i; double dy = (i - (items.Count - 1) / 2.0) * Pitch, x = CX + Math.Sqrt(490 * 490 - dy * dy);
+                double px = x - 62;
+                var pod = new Pod(); pods.Add(pod); body.Children.Add(Ui.At(pod, px, CY + dy));
+                var c = new Capsule(H, 34, false) { Width = 720 }; c.Set(items[i].Text.ToUpperInvariant(), items[i].Value); rows.Add(c);
+                c.MouseMove += (s, e) => { if (MainWindow.MouseReallyMoved && index != at) { index = at; Paint(); } };
+                c.MouseLeftButtonUp += (s, e) => { index = at; Paint(); Choose(); };
+            }
+            for (int i = 0; i < rows.Count; i++) { double dy = (i - (items.Count - 1) / 2.0) * Pitch; body.Children.Add(Ui.At(rows[i], CX + Math.Sqrt(490 * 490 - dy * dy), CY + dy - H / 2)); }
+            Paint();
+        }
+        void Paint() { for (int i = 0; i < rows.Count; i++) { rows[i].Light(i == index); pods[i].Light(i == index); } }
+        public override void Arrive()
+        {
+            Ui.From(body, OpacityProperty, 0, 1, 220, 120);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                Ui.SlideIn(rows[i], 260, 380, 160 + i * 45); var z = new ScaleTransform(1, 1); pods[i].RenderTransform = z; Ui.From(z, ScaleTransform.ScaleXProperty, 0, 1, 320, 120 + i * 45); Ui.From(z, ScaleTransform.ScaleYProperty, 0, 1, 320, 120 + i * 45);
+            }
+        }
+        void Choose() { Host.Orb.Kick(); if (items[index].Game == null) Sound.Ok(); items[index].Run(); }
+        public override void Do(Act a)
+        {
+            if (a == Act.Up || a == Act.Down) { index = (index + (a == Act.Up ? items.Count - 1 : 1)) % items.Count; Sound.Move(); Paint(); }
+            else if (a == Act.Accept) Choose();
+            else if (a == Act.Options || a == Act.Fav) GameKeys(a, items[index].Game);
+        }
+    }
+
+    class ListPage : Page
+    {
+        public const string All = "All games", Recent = "Recent", Favs = "Favourites";
+        readonly GameList list = new GameList(12); readonly CaseView box = new CaseView(); readonly Wordmark title = new Wordmark(); readonly TextBlock count = Ui.T("", 24, Ui.Dim); public int From;      // the page to go back to
+        readonly Grid left, right, strip = new Grid { ClipToBounds = true, Height = 38, VerticalAlignment = VerticalAlignment.Top }; readonly Border bar; readonly StackPanel tabs = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left }; readonly TranslateTransform slide = new TranslateTransform(); List<string> filters = new List<string> { All }; int filter;
+        public static readonly string[] Sorts = { "Name", "Recently played", "Most played" };
+
+        public ListPage(MainWindow h) : base(h)
+        {
+            Children.Add(Ui.Place(title, 236, 56, 420)); var hold = new Canvas(); hold.Children.Add(tabs); tabs.RenderTransform = slide; strip.Children.Add(hold); strip.Margin = new Thickness(5, 0, 5, 0); bar = new Border { Child = strip, Background = Ui.Glass, CornerRadius = new CornerRadius(24), Height = 48, Padding = new Thickness(0, 5, 0, 0) }; Children.Add(Ui.Place(bar, 232, 130, 90)); strip.SizeChanged += (s, e) => Centre();
+            Look.Changed += l => { Ui.Corners(left, 30); Ui.Corners(right, 30); list.Corners(); bar.CornerRadius = new CornerRadius(4 + 20 * l.Round); };
+            list.Margin = new Thickness(30, 28, 24, 26); left = Ui.Panel(list); Children.Add(Ui.Place(left, 90, 212, 640)); left.Height = 12 * 56 + 54;
+            box.VerticalAlignment = VerticalAlignment.Center; box.Margin = new Thickness(28, 20, 28, 20); right = Ui.Panel(box); right.Width = 520; right.Height = left.Height; Children.Add(Ui.Place(right, 0, 212, 90, 0, HorizontalAlignment.Right));
+            Children.Add(Ui.Place(count, 108, 962, 0, 0, HorizontalAlignment.Left));
+            list.Changed = () => { box.Show(list.Current); count.Text = list.Items.Count == 0 ? "" : list.Index + 1 + " of " + list.Items.Count; };
+            list.Chosen = Host.Play; list.Options = Host.GameMenu; list.Note = g => filters[filter] == Recent ? Ui.Ago(g.LastPlayed) : filter > 2 ? (g.Minutes > 0 ? Ui.Hours(g) : "") : g.Platform;
+        }
+        public override string[] Hints { get { var h = new List<string> { "Accept|Play", "Fav|Favourite", "Options|Options", "Left+Right|Page", "PrevFilter+NextFilter|Category", "Back|Back" }; if (Host.PadMode) h.Insert(5, "Spin|Spin case"); return h.ToArray(); } }
+        public void Spin(Func<Vector> stick) { box.Spin(stick); }
+        public override void Arrive() { box.Wake(); Ui.SlideIn(title, -80, 320, 120); Ui.SlideIn(bar, -80, 320, 170); Ui.Unfold(left, 300, 100); Ui.Unfold(right, 300, 190); list.Cascade(70, 230); Ui.From(count, OpacityProperty, 0, 1, 240, 300); }
+        void Turn(bool next) { filter = (filter + (next ? 1 : filters.Count - 1)) % filters.Count; Sound.Move(); Apply(null); list.Cascade(next ? 110 : -110); Ui.SlideIn(title, next ? 60 : -60, 240); Ui.SlideIn(box, next ? 60 : -60, 260); }
+        public void Open(string f) { filter = Math.Max(0, filters.IndexOf(f)); Apply(null); }
+        public override void Reload()
+        {
+            string was = filters[filter]; filters = new List<string> { All, Recent, Favs }; filters.AddRange(Host.Platforms());
+            filter = Math.Max(0, filters.IndexOf(was)); Apply(list.Current);
+        }
+        void Apply(Game keep)
+        {
+            string f = filters[filter], s = Store.Settings.Sort; IEnumerable<Game> l = Host.Visible;
+            if (f == Recent) l = l.Where(g => g.LastPlayed > 0).OrderByDescending(g => g.LastPlayed).Take(40);
+            else { l = l.Where(g => f == All || (f == Favs ? g.State.Fav : g.Platform == f)); if (s == Sorts[1]) l = l.OrderByDescending(g => g.LastPlayed); else if (s == Sorts[2]) l = l.OrderByDescending(g => g.Minutes); }
+            if (Showing) Host.Wear(Worn); title.Set(f, Worn); tabs.Children.Clear();
+            for (int i = 0; i < filters.Count; i++)
+            {
+                int at = i; bool on = i == filter; var b = new Border { Child = Ui.T(filters[i], 21, on ? Ui.Ink : Ui.Dim, on), CornerRadius = new CornerRadius(3 + 16 * Worn.Round), Height = 38, Padding = new Thickness(18, 6, 18, 0), Margin = new Thickness(0, 0, 4, 0), Background = on ? Ui.Lit : Brushes.Transparent, Cursor = Cursors.Hand };
+                b.MouseLeftButtonUp += (o, e) => { int d = at < filter ? -110 : 110; filter = at; Sound.Move(); Apply(null); list.Cascade(d); }; tabs.Children.Add(b);
+            }
+            Centre(); list.SetItems(l.ToList(), keep, f == Favs ? "No favourites yet. Pick a game and press " + (Host.PadMode ? "X" : "F") + "." : f == Recent ? "Nothing played yet." : "No games found. Use Add games in Settings.");
+        }
+        public bool Showing; public Look Worn { get { return filter > 2 ? Look.For(filters[filter]) : Look.Xbox; } }
+        // One line of categories, moved so that the open one is in the middle.
+        void Centre()
+        {
+            double x = 0, at = 0, all; for (int i = 0; i < tabs.Children.Count; i++) { var c = tabs.Children[i]; c.Measure(new Size(double.PositiveInfinity, 60)); if (i == filter) at = x + c.DesiredSize.Width / 2; x += c.DesiredSize.Width; } all = strip.ActualWidth; if (all < 1) return;
+            Ui.To(slide, TranslateTransform.XProperty, -Math.Max(0, Math.Min(x - all, at - all / 2)), 240);
+        }
+        public void Reveal(Game g) { filter = Math.Max(0, filters.IndexOf(g.Platform)); Apply(g); }
+        public void NextSort() { Store.Settings.Sort = Sorts[(Array.IndexOf(Sorts, Store.Settings.Sort) + 1) % Sorts.Length]; Store.SaveSettings(); Apply(null); }
+        public override void Do(Act a)
+        {
+            if (a == Act.Up || a == Act.Down) { if (list.Move(a == Act.Up ? -1 : 1)) Sound.Move(); }
+            else if (a == Act.Left || a == Act.Right) { if (list.Move((a == Act.Left ? -1 : 1) * (list.PageSize - 2))) Sound.Move(); }
+            else if (a == Act.PrevFilter || a == Act.NextFilter || a == Act.PrevTab || a == Act.NextTab) Turn(a == Act.NextFilter || a == Act.NextTab);
+            else if (a == Act.Back) { Sound.Back(); Host.Go(From); }
+            else GameKeys(a, list.Current);
+        }
+    }
+
+    class SearchPage : Page
+    {
+        const string Keys = "abcdefghijklmnopqrstuvwxyz0123456789";
+        readonly GameList list = new GameList(12) { Active = false }; readonly List<Border> keys = new List<Border>(); readonly TextBlock query = Ui.T("", 38, null, true), count = Ui.T("", 24, Ui.Dim);
+        readonly Grid left, right; readonly TextBlock head = Ui.Head("Search", 50); string text = ""; int key; bool inList; public bool InList { get { return inList; } }
+
+        public SearchPage(MainWindow h) : base(h)
+        {
+            Children.Add(Ui.Place(head, 236, 84, 420));
+            var pad = new Canvas { Width = 480, Margin = new Thickness(36, 34, 36, 0) }; var line = new Border { Width = 480, Height = 66, CornerRadius = new CornerRadius(33), BorderBrush = Ui.Edge, BorderThickness = new Thickness(2), Background = Ui.B(160, 0, 8, 0), Padding = new Thickness(28, 9, 20, 0), Child = query }; pad.Children.Add(line);
+            for (int i = 0; i < 38; i++)
+            {
+                int at = i; bool wide = i >= 36; var t = Ui.T(i < 36 ? Keys[i].ToString().ToUpperInvariant() : i == 36 ? "Space" : "Delete", 27, null, true); t.HorizontalAlignment = HorizontalAlignment.Center; t.VerticalAlignment = VerticalAlignment.Center;
+                var b = new Border { Width = wide ? 234 : 70, Height = 70, CornerRadius = new CornerRadius(35), BorderThickness = new Thickness(2), BorderBrush = Ui.B(255, 58, 104, 12), Child = t, Cursor = Cursors.Hand }; b.MouseLeftButtonUp += (s, e) => { key = at; inList = false; Press(); };
+                keys.Add(b); pad.Children.Add(Ui.At(b, wide ? (i - 36) * 246 : i % 6 * 82, 100 + (wide ? 492 : i / 6 * 82)));
+            }
+            left = Ui.Panel(pad); left.Width = 552; left.Height = 726; Children.Add(Ui.Place(left, 90, 212, 0, 0, HorizontalAlignment.Left));
+            list.Margin = new Thickness(30, 28, 24, 26); right = Ui.Panel(list); right.Height = 726; Children.Add(Ui.Place(right, 676, 212, 90)); Children.Add(Ui.Place(count, 700, 962, 0, 0, HorizontalAlignment.Left));
+            list.Chosen = g => { inList = true; Paint(); Host.Play(g); }; list.Options = Host.GameMenu;
+        }
+        public override string[] Hints { get { return inList ? new[] { "Accept|Play", "Fav|Favourite", "Options|Options", "Back|Keyboard" } : new[] { "Accept|Type", "Fav|Delete", "Back|Back" }; } }
+        public override void Reload() { Find(list.Current); }
+        public override void Entered() { Paint(); }
+        public override void Arrive() { Ui.SlideIn(head, -80, 320, 120); Ui.Unfold(left, 300, 100); Ui.Unfold(right, 300, 190); }
+        void Find(Game keep)
+        {
+            string q = Library.Norm(text);
+            var hits = q == "" ? new List<Game>() : Host.Visible.Select(g => new { g, at = Library.Norm(g.Title).IndexOf(q, StringComparison.Ordinal) }).Where(x => x.at >= 0).OrderBy(x => x.at == 0 ? 0 : 1).Select(x => x.g).ToList();
+            query.Text = text == "" ? "_" : text.ToUpperInvariant(); count.Text = hits.Count == 0 ? "" : hits.Count == 1 ? "1 game" : hits.Count + " games"; if (hits.Count == 0) inList = false;
+            list.SetItems(hits, keep, q == "" ? "Pick letters, or just type." : "No games match."); Paint();
+        }
+        void Paint()
+        {
+            for (int i = 0; i < keys.Count; i++) { bool on = !inList && i == key; keys[i].Background = on ? Ui.Lit : Ui.Glass; ((TextBlock)keys[i].Child).Foreground = on ? Ui.Ink : Ui.Body; }
+            list.Active = inList; list.Update(); Host.ShowHints();
+        }
+        void Press()
+        {
+            Sound.Move();
+            if (key == 37) Delete(); else { if (key == 36) { if (text != "" && !text.EndsWith(" ")) text += " "; } else if (text.Length < 18) text += Keys[key]; Find(null); }
+        }
+        void Delete() { if (text.Length > 0) text = text.Substring(0, text.Length - 1); Find(null); }
+        public override bool Typed(string s) { foreach (char c in s) { if (c == '\b') { Delete(); continue; } if (!char.IsControl(c) && text.Length < 18) text += char.ToLower(c); } inList = false; Find(null); return true; }
+        public override void Do(Act a)
+        {
+            if (inList)
+            {
+                if (a == Act.Up || a == Act.Down) { if (list.Move(a == Act.Up ? -1 : 1)) Sound.Move(); }
+                else if (a == Act.Left || a == Act.Back) { inList = false; Paint(); Sound.Back(); }
+                else GameKeys(a, list.Current);
+                return;
+            }
+            int k = key;
+            if (a == Act.Left) { if (k < 36 ? k % 6 > 0 : k > 36) k--; }
+            else if (a == Act.Right)
+            {
+                if (k < 36 ? k % 6 < 5 : k < 37) k++;
+                else if (list.Items.Count > 0) { inList = true; Paint(); Sound.Move(); return; }
+            }
+            else if (a == Act.Up) { if (k >= 36) k = k == 36 ? 31 : 34; else if (k >= 6) k -= 6; }
+            else if (a == Act.Down) { if (k < 30) k += 6; else if (k < 36) k = k < 33 ? 36 : 37; }
+            else if (a == Act.Accept) { Press(); return; }
+            else if (a == Act.Fav) { Delete(); return; }
+            else if (a == Act.Back) { Sound.Back(); Host.Go(0); return; }
+            if (k != key) { key = k; Sound.Move(); Paint(); }
+        }
+    }
+
+    partial class MainWindow : Window
+    {
+        public static bool MouseReallyMoved;
+        public List<Game> All = new List<Game>(), Visible = new List<Game>(); public bool Loaded_, PadMode; public readonly Orb Orb = new Orb();
+        readonly Grid root = new Grid(), pages = new Grid();
+        readonly StackPanel hints = new StackPanel { Orientation = Orientation.Horizontal };
+        readonly TextBlock clock = Ui.T("", 25, Ui.Body, true), battery = new TextBlock { FontFamily = Ui.Icons, FontSize = 25, Foreground = Ui.Body, Margin = new Thickness(0, 0, 20, 0), VerticalAlignment = VerticalAlignment.Center };
+        readonly TextBlock running = Ui.T("", 22, Ui.Bright, true), toastText = Ui.T("", 24), startText = Ui.Head("", 44), startNote = Ui.T("", 24, Ui.Body), splash = Ui.Head("Lounge", 64);
+        readonly Grid toast, starting = new Grid { Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
+        readonly Border black = new Border { Background = Brushes.Black, Opacity = 0, IsHitTestVisible = false }; readonly Dialog menu = new Dialog(); readonly DiscordPanel panel = new DiscordPanel(); readonly Runner runner = new Runner(); readonly PadReader pads = new PadReader();
+        readonly DispatcherTimer toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.5) }, idle = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
+        Page[] page; int tab; bool scanning; volatile bool front; readonly bool test; Point lastMouse = new Point(-1, -1); IntPtr handle;
+
+        public static bool OnScreen;                             // tests only: use the real screen and focus
+        public MainWindow(bool test)
+        {
+            this.test = test; Title = "Lounge"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; Background = Brushes.Black;
+            WindowStartupLocation = WindowStartupLocation.Manual; UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
+            if (test) { if (OnScreen) { Left = Top = 0; Width = SystemParameters.PrimaryScreenWidth; Height = SystemParameters.PrimaryScreenHeight; } else { Left = -9000; Top = 0; Width = 1920; Height = 1080; ShowActivated = false; } ShowInTaskbar = false; runner.DryRun = true; Sound.Mute = true; Ui.NoAnim = true; }
+            else { Left = 0; Top = 0; Width = SystemParameters.PrimaryScreenWidth; Height = SystemParameters.PrimaryScreenHeight; }
+            root.Children.Add(new Backdrop { IsHitTestVisible = false }); root.Children.Add(scenery);
+            var orbs = new Canvas { IsHitTestVisible = false }; orbs.Children.Add(Orb); orbs.Children.Add(badge); root.Children.Add(orbs);
+            page = new Page[] { new HubPage(this), new ListPage(this), new SearchPage(this), new SystemsPage(this) };
+            foreach (var p in page) { p.Visibility = Visibility.Hidden; pages.Children.Add(p); }
+            root.Children.Add(pages);
+
+            var right = new StackPanel { Orientation = Orientation.Horizontal };
+            running.Margin = new Thickness(0, 0, 32, 0); running.MaxWidth = 620; running.VerticalAlignment = VerticalAlignment.Center; running.Cursor = Cursors.Hand; running.MouseLeftButtonUp += (s, e) => SystemMenu();
+            right.Children.Add(running); right.Children.Add(battery); right.Children.Add(clock); root.Children.Add(Ui.Place(right, 0, 62, 90, 0, HorizontalAlignment.Right));
+            hints.IsHitTestVisible = false; root.Children.Add(Ui.Place(hints, 0, 0, 90, 38, HorizontalAlignment.Right, VerticalAlignment.Bottom));
+
+            toastText.Margin = new Thickness(38, 16, 38, 18); toast = Ui.Panel(toastText, 32); toast.Opacity = 0; toast.IsHitTestVisible = false; root.Children.Add(Ui.Place(toast, 0, 0, 0, 104, HorizontalAlignment.Center, VerticalAlignment.Bottom));
+            var st = new StackPanel(); startText.MaxWidth = 900; startText.TextWrapping = TextWrapping.Wrap; startText.TextAlignment = TextAlignment.Center; startText.HorizontalAlignment = startNote.HorizontalAlignment = HorizontalAlignment.Center; startNote.Margin = new Thickness(0, 16, 0, 0); st.Children.Add(startText); st.Children.Add(startNote); starting.Children.Add(Ui.Place(st, 0, 0, 0, 90, HorizontalAlignment.Center, VerticalAlignment.Bottom));
+            starting.MouseLeftButtonUp += (s, e) => EndStarting(); root.Children.Add(starting); root.Children.Add(menu); root.Children.Add(naming); root.Children.Add(panel); naming.Scale = () => Scale; naming.PadMode = () => PadMode; naming.Front = () => Native.GetForegroundWindow() == handle; naming.Closed = () => { if (IsActive) Keyboard.Focus(this); };
+            panel.Scale = () => Scale; panel.Cover = on => { hints.Opacity = on ? 0 : 1; hints.BeginAnimation(OpacityProperty, null); }; panel.Glyph = Glyph; panel.PadMode = () => PadMode; panel.Say = Toast; panel.ToFront = () => Native.Focus(handle); panel.Quiet = test && !OnScreen; Closing += (s, e) => panel.Close();
+            root.Children.Add(Ui.Place(splash, 0, 0, 0, 90, HorizontalAlignment.Center, VerticalAlignment.Bottom));
+            root.Children.Add(black); Content = root;
+
+            SizeChanged += (s, e) => Fit(); Loaded += (s, e) => { Fit(); Orb.MoveTo(Mid, 440, test ? 460 : 8, 1); if (!test) { Orb.MoveTo(Mid, 440, 460, 1000); Orb.Kick(true); Ui.From(splash, OpacityProperty, 0, 1, 600, 450); Fade(1, 0, 500); } Rescan(false); };
+            SourceInitialized += (s, e) => handle = new WindowInteropHelper(this).Handle;
+            Activated += async (s, e) => { front = true; Orb.Run(Look.Now == Look.Xbox); scenery.Run(true); if (panel.Open) { await Task.Delay(250); if (front) panel.Raise(); } }; Deactivated += (s, e) => { front = false; Orb.Run(false); scenery.Run(false); };   // no drawing behind a game
+            menu.Chose = () => Orb.Kick();
+            PreviewKeyDown += OnKey; PreviewTextInput += (s, e) => { if (!Blocked && page[tab].Typed(e.Text)) e.Handled = true; };
+            MouseWheel += (s, e) => { SetMode(false); Handle(e.Delta > 0 ? Act.Up : Act.Down); };
+            toastTimer.Tick += (s, e) => { toastTimer.Stop(); Ui.To(toast, OpacityProperty, 0); };
+            idle.Tick += (s, e) => { idle.Stop(); Cursor = Cursors.None; };
+            var tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; tick.Tick += (s, e) => Status(); tick.Start(); Status();
+
+            runner.Started = () => { var g = runner.Current; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Post(() => { EndStarting(); Status(); if (g != null && runner.Current == g) Discord.Show(g, playingSince); }); };
+            runner.NotDetected = () => Post(() => { EndStarting(); Status(); });
+            runner.Ended = g => Post(() => { Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (!test) Native.Focus(handle); });
+            if (!test)
+            {
+                pads.IsForeground = () => front || panel.Live; pads.Pointing = () => panel.Pointing;
+                pads.OnAct = a => Post(() => { if (a == Act.Summon) { panel.Close(); Native.Focus(handle); SystemMenu(); return; } Native.SetThreadExecutionState(3); SetMode(true); Handle(a); });
+                pads.OnStick = () => Post(() => { Native.SetThreadExecutionState(3); SetMode(true); Stick(); });
+                pads.Start();
+            }
+        }
+
+        // Dresses the whole screen for a platform.
+        readonly Scenery scenery = new Scenery(); readonly Badge badge = new Badge();
+        public void Wear(Look l)
+        {
+            if (l == Look.Now) return; Look.Wear(l); scenery.Show(l); badge.Show(l); bool own = l == Look.Xbox; Ui.To(Orb, OpacityProperty, own ? 1 : 0, 220); if (front) Orb.Run(own); if (Loaded_) ShowHints();
+        }
+        void MoveOrb(double x, double y, double size, int ms) { Orb.MoveTo(x, y, size, ms); badge.MoveTo(x, y, Math.Min(size * 1.55, 420), ms); }
+        long playingSince;
+        Vector? testStick;
+        void Stick() { if (!Blocked && tab == 1) ((ListPage)page[1]).Spin(() => Blocked || tab != 1 ? new Vector() : testStick ?? new Vector(pads.StickX, pads.StickY)); }
+        public void ToFront() { Native.Focus(handle); }
+        void Post(Action a) { Dispatcher.BeginInvoke(DispatcherPriority.Input, a); }
+        double Mid { get { return ActualHeight > 0 ? ActualWidth / Scale / 2 : 960; } }
+        double Scale { get { return Math.Min(ActualHeight / 1080, ActualWidth / 1720); } }
+        // Everything is laid out for a 1080-high screen and scaled to the real one.
+        void Fit() { double s = Scale; if (s > 0) root.LayoutTransform = new ScaleTransform(s, s); }
+        bool Blocked { get { return panel.Open || naming.Open || menu.Open || starting.Visibility == Visibility.Visible || !Loaded_; } }
+        void PlaceOrb(int ms = 620) { if (tab == 0) MoveOrb(480, 540, 470, ms); else MoveOrb(156, 118, 80, ms); }
+        void EndStarting() { if (starting.Visibility != Visibility.Visible) return; starting.Visibility = Visibility.Collapsed; pages.Visibility = hints.Visibility = Visibility.Visible; Wear(tab == 1 ? ((ListPage)page[1]).Worn : Look.Xbox); PlaceOrb(); page[tab].Arrive(); }
+
+        void Status()
+        {
+            clock.Text = DateTime.Now.ToShortTimeString();
+            battery.Text = !pads.Connected ? "" : pads.BatteryLevel < 0 ? "\uE7FC" : new[] { "\uE850", "\uE853", "\uE856", "\uE83F" }[Math.Min(3, pads.BatteryLevel)];
+            running.Text = runner.Current != null && runner.Seen ? "Running: " + runner.Current.Title : "";
+        }
+
+        public void Rescan(bool say, Action after = null)
+        {
+            if (scanning) { if (after != null) again = after; return; } scanning = true; var shown = Stopwatch.StartNew();
+            Task.Run(() => { var l = Library.Scan(); if (!say && !test) Thread.Sleep((int)Math.Max(0, 1300 - shown.ElapsedMilliseconds)); return l; }).ContinueWith(t => Post(() =>
+            {
+                scanning = false; splash.Visibility = Visibility.Collapsed; bool first = !Loaded_; Loaded_ = true;
+                if (t.IsFaulted) { Store.Log("Scan: " + t.Exception); Changed(); Go(tab); Toast("The scan failed. See data\\log.txt."); return; }
+                int before = All.Count; All = t.Result; Store.SaveStates(); Images.Forget(); CaseView.Edition++; Changed(); if (first) Go(0);
+                if (again != null) { var next = again; again = null; Rescan(false, next); return; }
+                var g = reveal == null ? null : All.FirstOrDefault(x => x.Id == reveal); reveal = null; if (g != null) { ((ListPage)page[1]).Reveal(g); ((ListPage)page[1]).From = tab == 3 ? 3 : 0; Go(1); } if (after != null) after();
+                if (say) Toast(All.Count == before ? "Library is up to date" : All.Count + " games, was " + before);
+            }));
+        }
+        Action again;                                         // asked for while a scan was running
+        public void Changed() { Visible = All.Where(g => !g.State.Hidden || Store.Settings.ShowHidden).ToList(); foreach (var p in page) p.Reload(); }
+        bool tracing; double lastFrame; readonly List<double> gaps = new List<double>();   // for the fps test step
+        void Leave(Page p)
+        {
+            if (p.Visibility != Visibility.Visible) return;
+            if (Ui.NoAnim) { p.Visibility = Visibility.Hidden; return; }
+            var a = new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(150)); a.Completed += (s, e) => { if (page[tab] != p) p.Visibility = Visibility.Hidden; }; p.BeginAnimation(OpacityProperty, a);
+        }
+        // The whole screen to or from black.
+        void Fade(double from, double to, int ms) { black.Visibility = Visibility.Visible; Ui.From(black, OpacityProperty, from, to, ms); }
+        void Leave() { if (test || Ui.NoAnim) { Close(); return; } Sound.Back(); Orb.MoveTo(Mid, 540, 4, 420); Fade(0, 1, 380); var d = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(430) }; d.Tick += (s, e) => { d.Stop(); Close(); }; d.Start(); }
+        public void OpenList(string filter, int from = 0) { var l = (ListPage)page[1]; l.From = from; l.Showing = true; l.Open(filter); Go(1); }
+        public void Go(int n)
+        {
+            bool moved = page[n].Visibility != Visibility.Visible || n != tab; tab = n; menu.CloseAll(); var list = (ListPage)page[1]; list.Showing = n == 1; Wear(n == 1 ? list.Worn : Look.Xbox); PlaceOrb();
+            for (int i = 0; i < page.Length; i++) if (i == n) { page[i].BeginAnimation(OpacityProperty, null); page[i].Visibility = Visibility.Visible; } else Leave(page[i]);
+            page[n].Entered(); if (moved) page[n].Arrive(); ShowHints(); if (moved) Ui.From(hints, OpacityProperty, 0, 1, 300, 260);
+        }
+        public void ShowHints()
+        {
+            hints.Children.Clear(); if (!Loaded_) return;
+            foreach (var h in page[tab].Hints)
+            {
+                var p = h.Split('|'); foreach (var a in p[0].Split('+')) hints.Children.Add(Glyph((Act)Enum.Parse(typeof(Act), a)));
+                var t = Ui.T(p[1], 22, Ui.Body); t.Margin = new Thickness(6, 0, 30, 0); t.VerticalAlignment = VerticalAlignment.Center; hints.Children.Add(t);
+            }
+        }
+        // Face buttons are drawn as coloured jewels; everything else as a small cap.
+        UIElement Glyph(Act a)
+        {
+            bool search = tab == 2;
+            string s = PadMode
+                ? new Dictionary<Act, string> { { Act.Accept, "A" }, { Act.Back, "B" }, { Act.Fav, "X" }, { Act.Options, "Y" }, { Act.Menu, "\uE700" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "L" }, { Act.NextFilter, "R" }, { Act.PrevTab, "LB" }, { Act.NextTab, "RB" }, { Act.Spin, "RS" }, { Act.Discord, "View" } }[a]
+                : new Dictionary<Act, string> { { Act.Accept, "Enter" }, { Act.Back, "Esc" }, { Act.Fav, search ? "F2" : "F" }, { Act.Options, search ? "F3" : "O" }, { Act.Menu, "F1" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "[" }, { Act.NextFilter, "]" }, { Act.Discord, "F5" } }[a];
+            if (!PadMode && a == Act.Fav && search && !((SearchPage)page[2]).InList) s = "Backspace";
+            bool jewel = PadMode && a >= Act.Accept && a <= Act.Fav; var t = Ui.T(s, jewel ? 19 : 17, jewel ? Brushes.White : Ui.Bright, true); if (s[0] > 0xE000) t.FontFamily = Ui.Icons;
+            t.HorizontalAlignment = HorizontalAlignment.Center; t.VerticalAlignment = VerticalAlignment.Center;
+            Brush fill = Ui.Cap;
+            if (jewel)
+            {
+                Color c = a == Act.Accept ? Color.FromRgb(56, 158, 24) : a == Act.Back ? Color.FromRgb(196, 32, 22) : a == Act.Fav ? Color.FromRgb(30, 84, 204) : Color.FromRgb(214, 158, 0);
+                fill = new RadialGradientBrush(Color.FromRgb((byte)Math.Min(255, c.R + 70), (byte)Math.Min(255, c.G + 70), (byte)Math.Min(255, c.B + 60)), Color.FromRgb((byte)(c.R * .75), (byte)(c.G * .75), (byte)(c.B * .75))) { GradientOrigin = new Point(.35, .22), RadiusX = .62, RadiusY = .62 };
+            }
+            return new Border { Child = t, Height = 34, MinWidth = 34, Padding = new Thickness(s.Length == 1 ? 0 : 11, 0, s.Length == 1 ? 0 : 11, 0), CornerRadius = new CornerRadius(17), Background = fill, BorderThickness = new Thickness(jewel ? 0 : 1.5), BorderBrush = Ui.Rim, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
+        }
+        void SetMode(bool pad) { if (pad) Cursor = Cursors.None; if (PadMode != pad) { PadMode = pad; ShowHints(); if (panel.Open) panel.Hint(); } }
+        public void Toast(string s) { toastText.Text = s; Ui.To(toast, OpacityProperty, 1); toastTimer.Stop(); toastTimer.Start(); }
+
+        public void Play(Game g)
+        {
+            if (g == null) return; if (g.Target == null) { ConsoleMenu(Consoles.Of(g.Platform), "Lounge does not know which program plays " + g.Platform + " games on this PC yet."); return; }
+            if (runner.Current != null && runner.Seen)
+            {
+                if (runner.Current == g) { runner.Resume(); return; }
+                Toast(runner.Current.Title + " is still running. Quit it from the menu first."); Sound.Back(); return;
+            }
+            Sound.Ok();
+            try { runner.Launch(g); } catch (Exception e) { Store.Log("Launch " + g.Title + ": " + e.Message); Toast("Could not start " + g.Title + ": " + e.Message); return; }
+            toastTimer.Stop(); Ui.To(toast, OpacityProperty, 0, 80); startText.Text = g.Title.ToUpperInvariant(); startNote.Text = PadMode ? "Starting. Press B to go back. In the game, hold View + Menu to return here." : "Starting. Press Esc to go back.";
+            starting.Visibility = Visibility.Visible; pages.Visibility = hints.Visibility = Visibility.Hidden; Wear(Look.For(g.Platform)); Orb.Kick(true); MoveOrb(Mid, 430, 500, 620); Ui.SlideIn(startText, 0, 400, 200); Ui.SlideIn(startNote, 0, 400, 420);
+        }
+        public void ToggleFav(Game g)
+        {
+            if (g == null) return; g.State.Fav = !g.State.Fav; Store.SaveStates(); Sound.Ok(); Toast(g.State.Fav ? "Added to favourites" : "Removed from favourites"); Changed();
+        }
+        static MenuItemDef I(string t, Action run, string value = null, bool keep = false) { return new MenuItemDef { Text = t, Run = run, Value = value, Keep = keep }; }
+        public void GameMenu(Game g)
+        {
+            if (g == null) return; Sound.Ok();
+            menu.Show(g.Title, g.Platform, () =>
+            {
+                var m = new List<MenuItemDef> { I("Play", () => Play(g)), I(g.State.Fav ? "Remove from favourites" : "Add to favourites", () => ToggleFav(g)),
+                    I(g.State.Hidden ? "Unhide" : "Hide", () => { g.State.Hidden = !g.State.Hidden; Store.SaveStates(); Changed(); Toast(g.State.Hidden ? "Hidden. The menu can show hidden games." : "Visible again"); }) };
+                if (GamesDb.Ready && !GamesDb.Busy) m.Add(I("Look up on TheGamesDB", () => DbPick(g)));
+                m.Add(I("Set cover", () => CoverMenu(g), MyArt.Has(g, false) || MyArt.Has(g, true) ? "Yours" : null, true));
+                MineItems(g, m);
+                string dir = g.Rom != null ? Path.GetDirectoryName(g.Rom) : g.Dirs.Select(d => d.EndsWith(".exe") ? Path.GetDirectoryName(d) : d).FirstOrDefault(Directory.Exists);
+                if (dir != null) m.Add(I("Open folder", () => { if (!test) Process.Start("explorer.exe", "\"" + dir + "\""); }));
+                return m;
+            });
+        }
+        // Pictures chosen by hand: a recent one (works with a controller), any file, or whatever was copied.
+        void CoverMenu(Game g)
+        {
+            menu.Show("Set cover", g.Title, () => new List<MenuItemDef> { I("Front", () => SideMenu(g, false), MyArt.Has(g, false) ? "Your picture" : "Automatic", true), I("Back", () => SideMenu(g, true), MyArt.Has(g, true) ? "Your picture" : "Automatic", true) });
+        }
+        void SideMenu(Game g, bool back)
+        {
+            var recent = MyArt.Recent(6);
+            menu.Show(back ? "Back of the box" : "Front of the box", recent.Count > 0 ? "Pick one of your newest pictures from Downloads, Pictures or Desktop, or choose another." : "", () =>
+            {
+                var m = recent.Select(f => I(f.Name, () => UseArt(g, back, () => MyArt.Open(f.FullName)), Ui.Ago(new DateTimeOffset(f.LastWriteTimeUtc).ToUnixTimeSeconds()))).ToList();
+                m.Add(I("Choose a file", () => BrowseArt(g, back)));
+                m.Add(I("Paste copied picture", () => UseArt(g, back, CopiedArt)));
+                if (MyArt.Has(g, back)) m.Add(I("Go back to automatic", () => { MyArt.Remove(g, back); CaseView.Edition++; Rescan(false); Toast("Your picture was removed"); }));
+                return m;
+            });
+        }
+        void BrowseArt(Game g, bool back)
+        {
+            if (test) return; var d = new Microsoft.Win32.OpenFileDialog { Title = (back ? "Back" : "Front") + " of the box for " + g.Title, Filter = "Pictures|" + string.Join(";", MyArt.Types.Select(t => "*" + t)) };
+            Cursor = null; if (d.ShowDialog(this) == true) UseArt(g, back, () => MyArt.Open(d.FileName));
+        }
+        static System.Windows.Media.Imaging.BitmapSource CopiedArt()
+        {
+            if (Clipboard.ContainsImage()) return Clipboard.GetImage();
+            if (Clipboard.ContainsFileDropList()) { var f = Clipboard.GetFileDropList().Cast<string>().FirstOrDefault(x => MyArt.Types.Contains(Path.GetExtension(x).ToLowerInvariant())); if (f != null) return MyArt.Open(f); }
+            return null;
+        }
+        void UseArt(Game g, bool back, Func<System.Windows.Media.Imaging.BitmapSource> get)
+        {
+            try
+            {
+                var p = get(); if (p == null) { Toast("There is no copied picture"); return; }
+                MyArt.Set(g, back, p); MyArt.Apply(g); menu.CloseAll(); Refresh(); Toast(back ? "Back saved. Spin the case to see it." : "Cover saved");
+            }
+            catch (InvalidDataException e) { Toast(e.Message); }
+            catch (Exception e) { Store.Log("Cover for " + g.Title + ": " + e.GetType().Name + ": " + e.Message); Toast("That picture could not be used"); }
+        }
+        static string StartupLink { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Lounge.lnk"); } }
+        public void SystemMenu()
+        {
+            menu.CloseAll(); Sound.Ok();
+            menu.Show("Settings", Visible.Count + " games", () =>
+            {
+                var m = new List<MenuItemDef>();
+                if (runner.Current != null && runner.Seen)
+                {
+                    m.Add(I("Return to game", () => runner.Resume(), null)); m.Add(I("Quit game", () => { var name = runner.Current.Title; Toast(runner.Quit(false) ? "Asked " + name + " to close" : name + " has no window to close. Try Force quit."); }));
+                    m.Add(I("Force quit", () => Confirm("Force quit " + runner.Current.Title + "?", "Anything not saved will be lost.", "Force quit", () => runner.Quit(true)), null, true));
+                }
+                m.Add(I("Add games", AddMenu, null, true));
+                m.Add(I("Sort library", () => ((ListPage)page[1]).NextSort(), Store.Settings.Sort, true));
+                m.Add(I("Rescan library", () => { Toast("Looking for games"); Rescan(true); }));
+                int bare = All.Count(g => g.Cover == null && Consoles.Of(g.Platform) == null);
+                if (bare > 0) m.Add(I("Find missing covers", () => Confirm("Find " + bare + " missing covers?", "This looks them up online: GOG games by their ID on GOG, the rest by title in the Steam store search.", "Search online", FindCovers), bare.ToString(), true));
+                m.Add(I("TheGamesDB", GamesDbMenu, GamesDb.Busy ? "Working" : !GamesDb.Ready ? "Not set up" : "On", true));
+                m.Add(I("Discord", DiscordMenu, !Discord.Ready ? "Not set up" : Store.Settings.Discord ? "On" : "Off", true));
+                m.Add(I("Hidden games", () => { Store.Settings.ShowHidden = !Store.Settings.ShowHidden; Store.SaveSettings(); Changed(); }, Store.Settings.ShowHidden ? "Shown" : "Not shown", true));
+                m.Add(I("Sounds", () => { Store.Settings.Sounds = !Store.Settings.Sounds; Store.SaveSettings(); }, Store.Settings.Sounds ? "On" : "Off", true));
+                m.Add(I("Start with Windows", ToggleStartup, File.Exists(StartupLink) ? "On" : "Off", true));
+                m.Add(I("Power", () => menu.Show("Power", "", () => new List<MenuItemDef> {
+                    I("Sleep", () => { if (!test) Native.SetSuspendState(false, false, false); }),
+                    I("Restart", () => Confirm("Restart the PC?", "", "Restart", () => Shutdown("/r")), null, true), I("Shut down", () => Confirm("Shut down the PC?", "", "Shut down", () => Shutdown("/s")), null, true) }), null, true));
+                m.Add(I("Exit to desktop", Leave)); return m;
+            });
+        }
+        void DiscordMenu()
+        {
+            menu.Show("Discord", Discord.Ready ? "Shows the game you started from Lounge on your Discord profile. Hidden games are never shown." : "Shows the game you are playing on your Discord profile. It needs an application ID: open the setup page, make an application called Lounge, copy its Application ID, then choose Paste application ID.", () =>
+            {
+                var m = new List<MenuItemDef>();
+                if (Discord.Ready) m.Add(I("Show what I am playing", () => { Store.Settings.Discord = !Store.Settings.Discord; Store.SaveSettings(); ShowPlaying(); }, Store.Settings.Discord ? "On" : "Off", true));
+                m.Add(I("Open Discord", OpenDiscord, PadMode ? "View" : "F5"));
+                if (!Discord.Ready) { m.Add(I("Open the setup page", () => { if (!test) Process.Start(Discord.Portal); }, null, true)); m.Add(I("Paste application ID", PasteDiscord)); }
+                else m.Add(I("Remove application ID", () => { Store.Settings.DiscordId = null; Store.SaveSettings(); Discord.Clear(); Toast("Application ID removed"); }));
+                return m;
+            });
+        }
+        void ShowPlaying() { if (runner.Current != null && runner.Seen) Discord.Show(runner.Current, playingSince); else Discord.Clear(); }
+        void PasteDiscord()
+        {
+            string s = null; try { s = Clipboard.GetText(); } catch (Exception) { }
+            if (!Discord.LooksLikeId(s)) { Toast("There is no application ID on the clipboard. It is a number of 17 to 20 digits."); return; }
+            s = s.Trim(); Toast("Checking with Discord");
+            Task.Run(() => Discord.Check(s)).ContinueWith(t => Post(() =>
+            {
+                if (t.IsFaulted) { var e = t.Exception.GetBaseException(); Store.Log("Discord: " + e.Message); Toast(e is Discord.Failure ? e.Message : "Could not reach Discord. See data\\log.txt."); return; }
+                Store.Settings.DiscordId = s; Store.Settings.Discord = true; Store.SaveSettings(); ShowPlaying(); Toast("Discord is ready" + (t.Result == "" ? "" : ", " + t.Result));
+            }));
+        }
+        // The TheGamesDB add-on: set up with the user's own key, then fetch for everything or for one game.
+        void GamesDbMenu()
+        {
+            Func<string> state = () => GamesDb.Busy ? "Looking up games" : !GamesDb.Ready ? "Box art and details from thegamesdb.net. It needs your own free key: make an account there, open the key page, copy the key, then choose Paste key." : "Data from TheGamesDB.net" + (GamesDb.Left >= 0 ? ". " + GamesDb.Left + " lookups left this month" : "");
+            menu.Show("TheGamesDB", state(), () =>
+            {
+                var m = new List<MenuItemDef>(); if (GamesDb.Busy) { m.Add(I("Stop looking", () => { GamesDb.Stop = true; Toast("Stopping"); })); return m; }
+                if (!GamesDb.Ready) { m.Add(I("Open the key page", () => { if (!test) Process.Start(GamesDb.KeyPage); }, null, true)); m.Add(I("Paste key", PasteKey)); return m; }
+                var todo = GamesDb.Todo(Visible);
+                m.Add(I("Get box art and details", () => { if (todo.Count == 0) { Toast("Every game has been looked up"); return; } Confirm("Look up " + todo.Count + " games?", "Sends each game's title or disc number to thegamesdb.net and saves the pictures it finds. Uses one or two lookups a game" + (GamesDb.Left >= 0 ? "; you have " + GamesDb.Left + " left this month." : "."), "Look them up", () => FetchDb(todo)); }, todo.Count.ToString(), true));
+                m.Add(I("Use its box fronts", () => { Store.Settings.DbFronts = !Store.Settings.DbFronts; Store.SaveSettings(); Rescan(true); }, Store.Settings.DbFronts ? "Where it has one" : "If no cover", true));
+                m.Add(I("Remove key", () => Confirm("Remove the key?", "Pictures and details already saved stay.", "Remove", () => { GamesDb.RemoveKey(); Toast("Key removed"); }), null, true)); return m;
+            });
+        }
+        void PasteKey()
+        {
+            string s = null; try { s = Clipboard.GetText(); } catch (Exception) { }
+            if (!GamesDb.LooksLikeKey(s)) { Toast("There is no key on the clipboard. Copy it from the key page first."); return; }
+            GamesDb.SetKey(s); Toast("Checking the key"); DbWork(() => { GamesDb.Check(); return "TheGamesDB is ready. " + GamesDb.Left + " lookups left this month."; }, GamesDb.RemoveKey);
+        }
+        // Runs off the UI thread and reports back; a failure is shown, not thrown.
+        void DbWork(Func<string> work, Action failed = null)
+        {
+            if (GamesDb.Busy) { Toast("TheGamesDB is already busy"); return; } GamesDb.Busy = true;
+            Task.Run(work).ContinueWith(t => Post(() =>
+            {
+                GamesDb.Busy = false; var e = t.IsFaulted ? t.Exception.GetBaseException() : null; if (e != null) { if (failed != null) failed(); if (!(e is GamesDb.Failure)) Store.Log("TheGamesDB: " + e.GetType().Name + ": " + e.Message); }
+                if (e == null && t.Result == null) return; Refresh(); Toast(e == null ? t.Result : e is GamesDb.Failure ? e.Message : "The lookup failed. See data\\log.txt.");
+            }));
+        }
+        void Refresh() { Images.Forget(); CaseView.Edition++; Changed(); }
+        void FetchDb(List<Game> todo) { DbWork(() => { int n = GamesDb.Fetch(todo, (i, all) => Post(() => Toast("TheGamesDB: " + i + " of " + all)), g => Post(() => { GamesDb.Apply(g); MyArt.Apply(g); })); return n == 0 ? "TheGamesDB had none of them" : n + " of " + todo.Count + " games found on TheGamesDB"; }); }
+        // One game, chosen by hand: for when the name differs or the wrong box came up.
+        void DbPick(Game g)
+        {
+            // The box opens at once and waits for the answer, so nothing behind it can be pressed. Closing it drops the answer.
+            menu.CloseAll(); bool waiting = true; menu.Show("Searching TheGamesDB", g.Title, () => new List<MenuItemDef> { I("Cancel", () => { waiting = false; }) }); var box = menu.Token;
+            DbWork(() =>
+            {
+                List<GamesDb.Match> hits; try { hits = GamesDb.Search(g, true); } catch (Exception) { Post(() => { if (waiting && menu.Token == box) menu.CloseAll(); }); throw; }
+                Post(() =>
+                {
+                    if (!waiting || menu.Token != box) return; menu.CloseAll(); if (hits.Count == 0) return;
+                    menu.Show("Which one is it?", g.Title, () => hits.Take(7).Select(h => I(h.Info.Title, () => DbWork(() => { GamesDb.Keep(g, h); Post(() => { GamesDb.Apply(g); MyArt.Apply(g); }); return "Saved from TheGamesDB"; }), (h.Info.Released ?? "").Split('-')[0] + (h.Back != null ? "  front and back" : h.Front != null ? "  front" : "  no art"))).Concat(new[] { I("None of these", () => { GamesDb.Keep(g, null); Rescan(false); Toast("Removed what TheGamesDB had for this game"); }) }).ToList());
+                });
+                return hits.Count == 0 ? "TheGamesDB has nothing by that name" : null;
+            });
+        }
+        void Confirm(string t, string s, string yes, Action run) { menu.Show(t, s, () => new List<MenuItemDef> { I("Cancel", () => menu.Back(), null, true), I(yes, run) }); }
+        void Shutdown(string how) { if (!test) Process.Start(new ProcessStartInfo("shutdown.exe", how + " /t 0") { CreateNoWindow = true, UseShellExecute = false }); }
+        void ToggleStartup()
+        {
+            if (test) return;
+            try
+            {
+                if (File.Exists(StartupLink)) { File.Delete(StartupLink); return; }
+                dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); dynamic l = sh.CreateShortcut(StartupLink);
+                l.TargetPath = Assembly.GetExecutingAssembly().Location; l.WorkingDirectory = Store.AppDir; l.Save();
+            }
+            catch (Exception e) { Toast("Could not change that: " + e.Message); }
+        }
+        void FindCovers()
+        {
+            if (test) return; var list = All.ToList(); Toast("Looking for covers");
+            Task.Run(() => OnlineArt.Fetch(list, (i, n) => Post(() => Toast("Looking for covers, " + i + " of " + n)))).ContinueWith(t => Post(() => { Refresh(); Toast(t.IsFaulted ? "The search failed. See data\\log.txt." : t.Result == 0 ? "No new covers found" : t.Result + " covers added"); }));
+        }
+
+        void OpenDiscord() { menu.CloseAll(); Sound.Ok(); panel.Show(handle); }
+        void Handle(Act a)
+        {
+            if (starting.Visibility == Visibility.Visible) { if (a == Act.Back) { EndStarting(); Sound.Back(); } return; }
+            if (!Loaded_) return;
+            if (panel.Open) panel.Do(a); else if (naming.Open) naming.Do(a); else if (a == Act.Discord) OpenDiscord(); else if (menu.Open) menu.Do(a); else if (a == Act.Menu) SystemMenu(); else page[tab].Do(a);
+        }
+        void OnMouse(object s, MouseEventArgs e)
+        {
+            var p = e.GetPosition(this); MouseReallyMoved = lastMouse.X >= 0 && (Math.Abs(p.X - lastMouse.X) > 1 || Math.Abs(p.Y - lastMouse.Y) > 1); lastMouse = p;
+            if (!MouseReallyMoved) return; Cursor = Cursors.Arrow; SetMode(false); idle.Stop(); idle.Start();
+        }
+        protected override void OnPreviewMouseMove(MouseEventArgs e) { OnMouse(this, e); base.OnPreviewMouseMove(e); }
+        void OnKey(object s, KeyEventArgs e)
+        {
+            var k = e.Key; if (k == Key.System) return; if (naming.Open) { if (k == Key.Enter) { e.Handled = true; naming.Save(); } else if (k == Key.Escape) { e.Handled = true; naming.Cancel(); } return; } SetMode(false); Act a = Act.None; bool typing = tab == 2 && !Blocked;
+            switch (k)
+            {
+                case Key.Up: a = Act.Up; break; case Key.Down: a = Act.Down; break; case Key.Left: a = Act.Left; break; case Key.Right: a = Act.Right; break;
+                case Key.Enter: a = Act.Accept; break; case Key.Escape: a = Act.Back; break; case Key.F1: a = Act.Menu; break; case Key.F5: a = Act.Discord; break; case Key.F2: a = Act.Fav; break; case Key.F3: case Key.Apps: a = Act.Options; break;
+                case Key.PageUp: a = tab == 1 ? Act.Left : Act.None; break; case Key.PageDown: a = tab == 1 ? Act.Right : Act.None; break; case Key.Tab: a = (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? Act.PrevTab : Act.NextTab; break;
+                case Key.OemOpenBrackets: a = Act.PrevFilter; break; case Key.OemCloseBrackets: a = Act.NextFilter; break;
+                case Key.Back: if (typing) { page[2].Typed("\b"); e.Handled = true; return; } a = Act.Back; break;
+                case Key.F: if (!typing) a = Act.Fav; break; case Key.O: if (!typing) a = Act.Options; break;
+            }
+            if (a != Act.None) { e.Handled = true; if (e.IsRepeat && a > Act.Right) return; Handle(a); }
+        }
+
+        // Test hook: "Right,Right,shot:home,type:halo" drives the page and saves pictures, without starting any game.
+        public async Task Script(string steps, string dir)
+        {
+            while (!Loaded_) await Task.Delay(50);
+            foreach (var s in steps.Split(','))
+            {
+                if (s.StartsWith("fps:"))   // logs how evenly frames came since the last one
+                {
+                    if (!tracing) { tracing = true; CompositionTarget.Rendering += (o, e) => { var at = ((RenderingEventArgs)e).RenderingTime.TotalMilliseconds; if (lastFrame > 0 && at > lastFrame) gaps.Add(at - lastFrame); if (at > lastFrame) lastFrame = at; }; }
+                    else if (gaps.Count > 0) { var by = gaps.OrderBy(v => v).ToList(); Store.Log("fps " + s.Substring(4) + ": " + (1000 / gaps.Average()).ToString("0") + " average, 95% of frames within " + by[(int)(by.Count * .95)].ToString("0") + " ms, longest " + by.Last().ToString("0") + " ms, " + by.Count + " frames"); }
+                    gaps.Clear(); continue;
+                }
+                if (s == "anim") { Ui.NoAnim = false; CaseView.Force = true; Orb.Run(true); continue; }
+                if (s.StartsWith("shot:") || s.StartsWith("snap:"))
+                {
+                    for (int i = 0, calm = 0; s[1] == 'h' && i < 200 && calm < 5; i++) { await Task.Delay(20); calm = Images.Pending == 0 ? calm + 1 : 0; }
+                    UpdateLayout(); var r = new RenderTargetBitmap(1920, 1080, 96, 96, PixelFormats.Pbgra32); r.Render(root);
+                    var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(5) + ".png"))) enc.Save(f);
+                }
+                else if (s.StartsWith("type:")) page[tab].Typed(s.Substring(5));
+                else if (s == "pad") SetMode(true);
+                else if (s.StartsWith("choose:")) menu.Pick(s.Substring(7));
+                else if (s.StartsWith("note:")) Store.Log(s.Substring(5) + ": " + string.Join(", ", All.GroupBy(g => g.Platform).Select(x => x.Key + " " + x.Count())));
+                else if (s == "keyboard") { var k = OwnedWindows.Count + Application.Current.Windows.Count; Store.Log("windows " + k + ", naming " + naming.Open); }
+                else if (s.StartsWith("list:")) OpenList(s.Substring(5));
+                else if (s.StartsWith("pick:")) { menu.CloseAll(); Picked(s.Substring(5)); }
+                else if (s.StartsWith("name:")) naming.Set(s.Substring(5));
+                else if (s.StartsWith("find:")) { reveal = All.First(g => g.Title == s.Substring(5)).Id; Rescan(false); while (scanning) await Task.Delay(30); }
+                else if (s == "scanned") while (scanning) await Task.Delay(30);
+                else if (s.StartsWith("keys:")) { var v = (FrameworkElement)panel.Keys.Content; var r = new RenderTargetBitmap((int)(v.ActualWidth * v.LayoutTransform.Value.M11) + 40, (int)(v.ActualHeight * v.LayoutTransform.Value.M22) + 40, 96, 96, PixelFormats.Pbgra32); r.Render(v); var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(5) + ".png"))) enc.Save(f); }
+                else if (s.StartsWith("stick:")) { var v = s.Split(':'); float x, y; PadReader.Ease(int.Parse(v[1]), int.Parse(v[2]), out x, out y); testStick = new Vector(x, y); if (x != 0 || y != 0) Stick(); }
+                else if (s == "real") runner.DryRun = false;
+                else if (s == "focus") { bool was = front, ok = Native.Focus(handle); await Task.Delay(200); Store.Log("focus: before=" + was + " returned=" + ok + " active=" + front); }
+                else if (s.StartsWith("wait:")) await Task.Delay(int.Parse(s.Substring(5)));
+                else Handle((Act)Enum.Parse(typeof(Act), s));
+                await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
+            }
+        }
+    }
+
+    static class Program
+    {
+        [STAThread]
+        static int Main(string[] a)
+        {
+            Func<string, string> arg = n => { int i = Array.IndexOf(a, n); return i >= 0 && i + 1 < a.Length ? a[i + 1] : null; };
+            if (arg("--data") != null) Store.DataDir = Path.GetFullPath(arg("--data"));
+            if (arg("--pictures") != null) MyArt.Folders = new List<string> { arg("--pictures") };   // tests only
+            if (arg("--config") != null) Store.ConfigFile = Path.GetFullPath(arg("--config"));       // tests only
+            MainWindow.OnScreen = Array.IndexOf(a, "--onscreen") >= 0;
+            if (arg("--test") != null) DiscordPanel.App = arg("--discordapp");
+            if (arg("--test") != null) Discord.Pipe = arg("--discord");             // a test never touches the real Discord
+            if (arg("--gamesdb") != null && arg("--gamesdb").StartsWith("http://localhost:")) GamesDb.Server = arg("--gamesdb");   // tests only
+            Store.Load();
+            if (arg("--list") != null)
+            {
+                var sw = Stopwatch.StartNew(); var games = Library.Scan();
+                File.WriteAllLines(arg("--list"), new[] { games.Count + " games in " + sw.ElapsedMilliseconds + " ms" }.Concat(games.Select(g => string.Join(" | ", g.Platform, g.Title, g.Minutes + "m", g.LastPlayed, g.Cover ?? "NO COVER", g.Target + " " + g.Args, string.Join(";", g.Dirs)))));
+                return 0;
+            }
+            string script = arg("--test"); bool first; Mutex mutex = null; EventWaitHandle wake = null;
+            if (script == null)
+            {
+                mutex = new Mutex(true, "Lounge.SingleInstance", out first);
+                wake = new EventWaitHandle(false, EventResetMode.AutoReset, "Lounge.Wake");
+                if (!first) { wake.Set(); return 0; }   // the running copy brings itself to the front
+            }
+            var app = new Application(); int code = 0;
+            app.DispatcherUnhandledException += (s, e) => { Store.Log("Error: " + e.Exception); e.Handled = script == null; };
+            var w = new MainWindow(script != null);
+            if (script != null) w.Loaded += async (s, e) => { try { await w.Script(script, arg("--out")); } catch (Exception x) { Store.Log("Test: " + x); code = 1; } w.Close(); };
+            if (wake != null) new Thread(() => { while (wake.WaitOne()) w.Dispatcher.BeginInvoke((Action)w.ToFront); }) { IsBackground = true, Name = "wake" }.Start();
+            app.Run(w); GC.KeepAlive(mutex); return code;
+        }
+    }
+}
