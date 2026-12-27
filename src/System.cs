@@ -140,6 +140,7 @@ namespace Lounge
     // Polls Xbox-style controllers and turns them into actions, with key repeat on directions.
     public class PadReader
     {
+        public volatile Action<string> Catch; bool letGo;      // set: the next press goes there by its name, and nothing else happens
         public Action<Act> OnAct;              // called on the polling thread
         public Func<bool> IsForeground, Pointing;   // Pointing: act as a mouse for now
         readonly Pointer pointer = new Pointer();
@@ -157,8 +158,16 @@ namespace Lounge
 
         public void Start() { new Thread(Loop) { IsBackground = true, Name = "pads" }.Start(); }
 
+        static readonly string[] names = { "Up", "Down", "Left", "Right", "Start", "Back", "LS", "RS", "LB", "RB", null, null, "A", "B", "X", "Y", "LT", "RT" };
+        // The button or direction held: "" for none, null for one that cannot be used or a stick on its way.
+        internal static string Pressed(Native.Pad p, uint btn)
+        {
+            for (int i = 0; i < names.Length; i++) if (names[i] != null && (btn & 1u << i) != 0) return names[i]; if ((btn & 0x400) != 0 || p.LT > 30 || p.RT > 30) return null;
+            foreach (var s in new[] { new { n = "L", x = (int)p.LX, y = (int)p.LY }, new { n = "R", x = (int)p.RX, y = (int)p.RY } }) { int m = Math.Max(Math.Abs(s.x), Math.Abs(s.y)); if (m > 22000) return s.n + (Math.Abs(s.x) > Math.Abs(s.y) ? s.x > 0 ? "-right" : "-left" : s.y > 0 ? "-up" : "-down"); if (m > 12000) return null; } return "";
+        }
         void Loop()
         {
+            bool quiet = false;
             var on = new bool[4]; var prev = new uint[4];
             long last = 0, nextStick = 0, nextProbe = 0, repeatAt = 0, comboSince = 0; Act held = Act.None; int repeats = 0; bool comboFired = false;
             var clock = Stopwatch.StartNew();
@@ -168,7 +177,7 @@ namespace Lounge
                 bool probe = now >= nextProbe;
                 if (probe) nextProbe = now + 2000;
                 bool front = IsForeground(), point = front && Pointing != null && Pointing(); float lx = 0, ly = 0; uint heldAll = 0, downAll = 0; double gone = Math.Min(.05, (now - last) / 1000.0); last = now;
-                Act dir = Act.None; bool combo = false, any = false; int battery = -1; float sx = 0, sy = 0;
+                Act dir = Act.None; bool combo = false, any = false, catching = false, idle = true; int battery = -1; float sx = 0, sy = 0;
                 for (int i = 0; i < 4; i++)
                 {
                     if (!on[i] && !probe) continue;           // asking about empty slots is slow
@@ -185,6 +194,7 @@ namespace Lounge
                     prev[i] = btn;
                     if ((btn & 0x30) == 0x30) combo = true;
                     if ((down & 0x400) != 0) OnAct(Act.Home);
+                    if (Catch != null) { string name = Pressed(p, btn); if (name != "") idle = false; if (letGo && !string.IsNullOrEmpty(name) && front) { var c = Catch; Catch = null; letGo = false; if (c != null) c(name); } catching = true; continue; }
                     if (!front) continue;
                     float px, py; Ease(p.RX, p.RY, out px, out py); if (px * px + py * py > sx * sx + sy * sy) { sx = px; sy = py; }
                     if (point)
@@ -211,6 +221,7 @@ namespace Lounge
                 StickX = sx; StickY = sy; if ((sx != 0 || sy != 0) && now >= nextStick) { nextStick = now + 100; if (OnStick != null) OnStick(); }
                 if (probe) { Connected = any; BatteryLevel = battery; }
 
+                if (Catch == null) letGo = false; else if (catching && idle) letGo = true; if (catching) { quiet = true; Thread.Sleep(8); continue; } if (quiet) { if (dir == Act.None) quiet = false; else { Thread.Sleep(8); continue; } }       // the stick that was just pressed for a button may not move the menu
                 if (dir != held) { held = dir; repeats = 0; repeatAt = now + 380; if (dir != Act.None) OnAct(dir); }
                 else if (dir != Act.None && now >= repeatAt) { repeats++; repeatAt = now + (repeats > 8 ? 65 : 110); OnAct(dir); }
 
@@ -238,7 +249,7 @@ namespace Lounge
             if (DryRun) return;
             try
             {
-                Process.Start(new ProcessStartInfo(g.Target, GameSettings.Args(g)) { UseShellExecute = true, WorkingDirectory = Directory.Exists(g.WorkDir) ? g.WorkDir : "" });
+                PadMap.Ready(g); Process.Start(new ProcessStartInfo(g.Target, GameSettings.Args(g)) { UseShellExecute = true, WorkingDirectory = Directory.Exists(g.WorkDir) ? g.WorkDir : "" });
             }
             catch { Current = null; throw; }
             g.State.Last = DateTimeOffset.UtcNow.ToUnixTimeSeconds();

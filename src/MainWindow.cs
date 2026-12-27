@@ -705,6 +705,7 @@ namespace Lounge
                 else if (s == "keyboard") { var k = OwnedWindows.Count + Application.Current.Windows.Count; Store.Log("windows " + k + ", naming " + naming.Open); }
                 else if (s.StartsWith("list:")) OpenList(s.Substring(5));
                 else if (s.StartsWith("pick:")) { menu.CloseAll(); Picked(s.Substring(5)); }
+                else if (s.StartsWith("press:")) { var c = pads.Catch; if (c == null) throw new ArgumentException("nothing waits for a button"); pads.Catch = null; c(s.Substring(6)); }
                 else if (s.StartsWith("name:")) naming.Set(s.Substring(5));
                 else if (s.StartsWith("find:")) { reveal = All.First(g => g.Title == s.Substring(5) || g.Id == s.Substring(5)).Id; Rescan(false); while (scanning) await Task.Delay(30); }
                 else if (s == "scanned") while (scanning) await Task.Delay(30);

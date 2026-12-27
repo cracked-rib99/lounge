@@ -11,7 +11,7 @@ namespace Lounge
     // One settings file of an emulator. Every byte stays as it was, but for the value that is changed.
     class Conf
     {
-        static readonly Encoding raw = Encoding.GetEncoding(28591); readonly string file, nl; readonly List<string> lines; readonly bool spaced; public bool Adds;       // Adds: new entries may be written there too.   spaced: Mednafen's "key value", without sections
+        static readonly Encoding raw = Encoding.GetEncoding(28591); readonly string file, nl; List<string> lines; readonly bool spaced; public bool Adds;       // Adds: new entries may be written there too.   spaced: Mednafen's "key value", without sections
         public Conf(string file, bool spaced) { this.file = file; this.spaced = spaced; string t = File.Exists(file) ? File.ReadAllText(file, raw) : ""; nl = t.Contains("\r\n") || t == "" ? "\r\n" : "\n"; lines = t.Replace("\r\n", "\n").Split('\n').ToList(); }
         static string Utf(string s) { return Encoding.UTF8.GetString(raw.GetBytes(s)); }
         static string Latin(string s) { return raw.GetString(Encoding.UTF8.GetBytes(s)); }
@@ -53,6 +53,8 @@ namespace Lounge
         public void Drop(string section) { int from = lines.FindIndex(x => Clean(x) == "[" + section + "]"); if (from < 0) return; int to = lines.FindIndex(from + 1, x => Head(Clean(x))); lines.RemoveRange(from, (to < 0 ? lines.Count : to) - from); }
         // An entry that is there once for each value.
         public void SetAll(string section, string key, List<string> values) { if (All(section, key).SequenceEqual(values)) return; Remove(section, key); foreach (var v in Enumerable.Reverse(values)) { Set(section, key + "\u0001", v); int i = lines.FindIndex(l => l.StartsWith(key + "\u0001")); lines[i] = lines[i].Replace("\u0001", ""); int head = lines.FindIndex(x => Clean(x) == "[" + section + "]"); string s = lines[i]; lines.RemoveAt(i); lines.Insert(head + 1, s); } }
+        // All of it, for what is no plain list of settings.
+        public string Text { get { return string.Join("\n", lines); } set { lines = value.Split('\n').ToList(); } }
         public static string Kept(string file) { return file + ".before-settings"; }
         public void Write() { File.WriteAllText(file, string.Join(nl, lines), raw); }
         public void Save()

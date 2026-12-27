@@ -67,7 +67,7 @@ namespace Lounge
             menu.Show("Emulators", "Their settings, features and system files.", () =>
             {
                 var m = EmuSettings.Present().Select(p => I(EmuSettings.Title(Emulator.Name(p.Key)), () => EmuMenu(p.Key), string.Join(", ", p.Value), true)).ToList(); int gone = Firmware.All().Count(f => f.Need && !f.There);
-                m.Add(I("BIOS and system files", () => FirmMenu(null), gone == 0 ? "All there" : gone + " missing", true)); m.Add(I("Consoles and emulators", ConsolesMenu, null, true)); return m;
+                m.Add(I("Controller buttons", PadsMenu, null, true)); m.Add(I("BIOS and system files", () => FirmMenu(null), gone == 0 ? "All there" : gone + " missing", true)); m.Add(I("Consoles and emulators", ConsolesMenu, null, true)); return m;
             });
         }
         public void EmuMenu(string exe)
@@ -76,6 +76,7 @@ namespace Lounge
             menu.Show(name, !File.Exists(main) ? name + " has no settings yet. Open it once first." : EmuSettings.Running(exe) ? name + " is running. Close it before changing anything." : "Changes count from the next game you start.", () =>
             {
                 var m = new List<MenuItemDef>(); if (File.Exists(main)) { m.AddRange(EmuSettings.Options(exe).Select(o => o.Group).Distinct().Select(g => I(g, () => EmuGroup(exe, g), null, true))); m.Add(I("Every setting", () => EmuFiles(exe), null, true)); }
+                foreach (var x in plays.Where(PadMap.Can)) { string c = x; m.Add(I(plays.Count > 1 ? c + " buttons" : "Controller buttons", () => PadMenu(c), null, true)); }
                 if (Firmware.All().Any(f => plays.Contains(f.Console))) m.Add(I("BIOS and system files", () => FirmMenu(plays), Firmware.All().Any(f => plays.Contains(f.Console) && f.Need && !f.There) ? "Missing" : "", true));
                 if (Emulator.Name(exe) != "mednafen") m.Add(I("Open " + name, () => EmuOpen(exe))); m.Add(I("Open its folder", () => { if (!test) Process.Start("explorer.exe", "\"" + (Directory.Exists(Emulator.Home(exe)) ? Emulator.Home(exe) : System.IO.Path.GetDirectoryName(exe)) + "\""); }));
                 var kept = EmuSettings.Files(exe).Where(f => File.Exists(Conf.Kept(f))).ToList(); if (kept.Count > 0) m.Add(I("Put the old settings back", () => Confirm("Put the old settings back?", "Everything in " + name + " becomes as it was on " + kept.Min(f => File.GetLastWriteTime(Conf.Kept(f))).ToString("d MMMM yyyy") + ", before Lounge first changed a setting. Games, saves and states stay.", "Put them back", () => EmuUndo(exe, kept)), null, true)); return m;
