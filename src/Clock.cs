@@ -43,10 +43,11 @@ namespace Lounge
             foreach (var p in worn.Parts) p.Step(now, now.At.Second + s, t);
         }
 
+        public Look Own; Look Wanted { get { return Own ?? Look.Now; } }      // Own: always this look, whatever Lounge wears
         // Called once a second, and when the look changes.
         public void Refresh()
         {
-            if (worn == null || look != Look.Now && Ui.NoAnim) Put(); else if (look != Look.Now) Change();
+            if (worn == null || look != Wanted && Ui.NoAnim) Put(); else if (look != Wanted) Change();
             var now = Time.Of(Now); if (now.At.Second != second || now.Full != shown) { bool turned = now.Full != shown; second = now.At.Second; shown = now.Full; foreach (var p in worn.Parts) if (turned || p.EverySecond) p.Set(now, !Ui.NoAnim); Arrange(); }
             Pose();
         }
@@ -61,7 +62,7 @@ namespace Lounge
         }
         void Put()
         {
-            look = Look.Now; if (!made.TryGetValue(look, out worn)) made[look] = worn = ClockModel.For(look); var now = Time.Of(Now); second = now.At.Second; shown = now.Full;
+            look = Wanted; if (!made.TryGetValue(look, out worn)) made[look] = worn = ClockModel.For(look); var now = Time.Of(Now); second = now.At.Second; shown = now.Full;
             foreach (var p in worn.Parts) p.Set(now, false); all.Children.Clear(); foreach (var p in worn.Parts) all.Children.Add(p.Body); glow.Fill = worn.Halo; Width = 0; Arrange(); if (Ui.NoAnim) { pop.BeginAnimation(ScaleTransform.ScaleXProperty, null); pop.BeginAnimation(ScaleTransform.ScaleYProperty, null); } Pose();
         }
         void Arrange()

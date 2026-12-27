@@ -69,6 +69,7 @@ namespace Lounge
         [DllImport("user32.dll")] static extern bool GetCursorPos(out ScreenPoint p);
         public static int KeyAt(int scan) { return (int)MapVirtualKey((uint)scan, 1); }      // the key in that place, whatever the layout
         public static void PutAway(IntPtr h) { ShowWindow(h, 7); }       // minimised, without the focus going anywhere
+        public static int ScreenWidth { get { return GetSystemMetrics(0); } }
         public static int ScreenHeight { get { return GetSystemMetrics(1); } }
         public static int PidOf(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return (int)p; }
         public static bool IsMainWindow(IntPtr h) { return (GetWindowLong(h, -16) & 0x40000) != 0; }
@@ -249,7 +250,7 @@ namespace Lounge
             if (DryRun) return;
             try
             {
-                PadMap.Ready(g); Process.Start(new ProcessStartInfo(g.Target, GameSettings.Args(g)) { UseShellExecute = true, WorkingDirectory = Directory.Exists(g.WorkDir) ? g.WorkDir : "" });
+                PadMap.Ready(g); Process.Start(new ProcessStartInfo(g.Target, Stage.Args(g, GameSettings.Args(g))) { UseShellExecute = true, WorkingDirectory = Directory.Exists(g.WorkDir) ? g.WorkDir : "" });
             }
             catch { Current = null; throw; }
             g.State.Last = DateTimeOffset.UtcNow.ToUnixTimeSeconds();

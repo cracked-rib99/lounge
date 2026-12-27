@@ -119,6 +119,7 @@ Your games then appear on the achievements page, in a game's own menu, and in th
 
 - **Surprise me** picks a game that can start, more often one you never played.
 - **Collections** are your own shelves, shown beside the platforms. Add a game from its options.
+- **Picture** (emulators only) switches between **Whole screen** and **Inside Lounge**, where the game stands in a frame with the console's look, the title and the clock around it. The choice is kept for each console, and can also be made under Consoles and emulators. The emulator keeps its own window, without its borders: Lounge only places it, so pausing and quitting work as before.
 - **Pictures** taken from the overlay are kept in `Pictures\Lounge\<game>`. Any of them can become a cover.
 - **Play history**: the last 7 days, this month, this year with a short review, and all time. Counted since version 2.0; all time also includes what Steam and Playnite counted.
 - **Ready to play** lists what each console still needs before its games can start.

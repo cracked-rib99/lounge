@@ -275,10 +275,12 @@ namespace Lounge
             idle.Tick += (s, e) => { idle.Stop(); Cursor = Cursors.None; };
             var tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; tick.Tick += (s, e) => Status(); tick.Start(); Status();
 
-            runner.Started = () => { var g = runner.Current; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Post(() => { EndStarting(); Status(); Claim(true); if (g != null && runner.Current == g) { Discord.Show(g, playingSince); RetroStart(g); } }); };
-            runner.NotDetected = () => Post(() => { EndStarting(); Status(); });
-            runner.Ended = g => Post(() => { Claim(false); KeepSaves(g, playingSince); LastNews(g); CheckMedals(); reminded = 0; stirred = DateTime.UtcNow; over.Dismiss(); Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (!test) Native.Focus(handle); });
-            over = new Overlay(runner) { Left = Left, Top = Top, Width = Width, Height = Height, Quiet = test && !OnScreen, Scale = () => Scale, Glyph = Glyph, PadMode = () => PadMode, Battery = () => battery.Text, Mode = SetMode, Lounge = () => Native.Focus(handle), Gone = () => Wear(Own) }; Volume.Pretend = test; Pause.Pretend = test && !OnScreen; Closed += (s, e) => { runner.Finish(); Pause.Wake(); };
+            runner.Started = () => { var g = runner.Current; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Post(() => { if (!stage.Holding) EndStarting(); Status(); Claim(true); if (g != null && runner.Current == g) { Discord.Show(g, playingSince); RetroStart(g); } }); };
+            runner.NotDetected = () => Post(() => { stage.End(); EndStarting(); Status(); });
+            runner.Ended = g => Post(() => { stage.End(); Claim(false); KeepSaves(g, playingSince); LastNews(g); CheckMedals(); reminded = 0; stirred = DateTime.UtcNow; over.Dismiss(); Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (!test) Native.Focus(handle); });
+            over = new Overlay(runner) { Left = Left, Top = Top, Width = Width, Height = Height, Quiet = test && !OnScreen, Scale = () => Scale, Glyph = Glyph, PadMode = () => PadMode, Battery = () => battery.Text, Mode = SetMode, Lounge = () => Native.Focus(handle), Gone = () => Wear(Own) }; Volume.Pretend = test; Pause.Pretend = test && !OnScreen; Closed += (s, e) => { runner.Finish(); Pause.Wake(); stage.Release(); stage.Close(); };
+            stage.Post = Post; stage.Busy = () => over.Open || panel.Open; stage.Trace = s => Store.Log("Stage: " + s); stage.Dpi = () => PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11; stage.Hint = () => { var t = Ui.T("Overlay", 22, Brushes.White); t.Margin = new Thickness(6, 0, 0, 0); t.VerticalAlignment = VerticalAlignment.Center; return new UIElement[] { KeyCap(PadMode ? "Home" : "Ctrl + Shift + L"), t }; };
+            over.Flip = g => stage.Turn(g); over.Crop = () => stage.Picture; stage.Ready = GameReady; SourceInitialized += (s, e) => { stage.Lounge = handle; Stage.ScreenW = Native.ScreenWidth; Stage.ScreenH = Native.ScreenHeight; };
             // The game sleeps only while Lounge, the overlay or their Discord panel is in front. Switching to it, or to anything else, wakes it.
             var doze = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) }; doze.Tick += (s, e) => { if (!Pause.On || over.Open || panel.Open && !panel.Held || Pause.Pretend) return; var now = Native.GetForegroundWindow(); if (now != IntPtr.Zero && !panel.Live && Native.PidOf(now) != Process.GetCurrentProcess().Id) { Pause.Wake(); Status(); } }; doze.Start();
             StartNews(); SourceInitialized += (s, e) => HwndSource.FromHwnd(handle).AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool done) => { if (msg == 0x312 && w.ToInt32() == OverKey) { done = true; SetMode(false); if (over.Open) over.Resume(); else if (front) runner.Resume(); else OpenOver(); } return IntPtr.Zero; });
@@ -304,6 +306,13 @@ namespace Lounge
             var g = runner.Current; if (!Store.Settings.Home || g == null || !runner.Seen || g.SteamId != null) return; Native.SetThreadExecutionState(3); Steam.Guard(() => { if (over.Open) over.Regain(); else runner.Resume(); });
             SetMode(true); if (over.Open) over.Resume(); else if (front) runner.Resume(); else OpenOver();
         }
+        readonly Stage stage = new Stage();
+        // The game is there behind Lounge: darken, and step aside.
+        async void GameReady()
+        {
+            if (starting.Visibility != Visibility.Visible) { stage.LetGo(front); return; } Fade(0, 1, 220); await Task.Delay(260); bool here = starting.Visibility == Visibility.Visible; stage.LetGo(here); EndStarting(); await Task.Delay(300); Fade(1, 0, 1);
+        }
+        static UIElement KeyCap(string s) { var t = Ui.T(s, 17, Brushes.White, true); t.HorizontalAlignment = HorizontalAlignment.Center; t.VerticalAlignment = VerticalAlignment.Center; return new Border { Child = t, Height = 34, MinWidth = 34, Padding = new Thickness(11, 0, 11, 0), CornerRadius = new CornerRadius(17), Background = new SolidColorBrush(Color.FromArgb(170, 0, 0, 0)), BorderThickness = new Thickness(1.5), BorderBrush = new SolidColorBrush(Color.FromArgb(150, 255, 255, 255)), VerticalAlignment = VerticalAlignment.Center }; }
         bool OpenOver()
         {
             var g = runner.Current; if (over.Open) return true; if (g == null || !runner.Seen) return false;
@@ -345,7 +354,7 @@ namespace Lounge
         void Fit() { double s = Scale; if (s > 0) root.LayoutTransform = new ScaleTransform(s, s); }
         bool Blocked { get { return panel.Open || naming.Open || menu.Open || starting.Visibility == Visibility.Visible || !Loaded_; } }
         void PlaceOrb(int ms = 620) { clock.Size(tab == 0 ? 1.3 : 1, ms); Ui.To(corner, TranslateTransform.YProperty, tab == 0 ? 22 : 0, ms); if (tab == 0) MoveOrb(480, 540, 470, ms); else MoveOrb(156, 118, 80, ms); }
-        void EndStarting() { if (starting.Visibility != Visibility.Visible) return; starting.Visibility = Visibility.Collapsed; pages.Visibility = hints.Visibility = Visibility.Visible; Wear(Own); PlaceOrb(); HoldSign(); Hear(); page[tab].Arrive(); }
+        void EndStarting() { if (starting.Visibility != Visibility.Visible) return; if (stage.Holding) stage.LetGo(false); starting.Visibility = Visibility.Collapsed; pages.Visibility = hints.Visibility = Visibility.Visible; Wear(Own); PlaceOrb(); HoldSign(); Hear(); page[tab].Arrive(); }
 
         void Status()
         {
@@ -427,7 +436,7 @@ namespace Lounge
             }
             if (!runner.DryRun) { var need = Emulator.Needs(g.Platform); if (need == "Needs a BIOS") { Sound.Ok(); BiosMenu(); return; } if (need == "Needs Xbox files") { Sound.Ok(); XboxMenu(); return; } }
             Sound.Ok();
-            try { runner.Launch(g); } catch (Exception e) { Store.Log("Launch " + g.Title + ": " + e.Message); Toast("Could not start " + g.Title + ": " + e.Message); return; }
+            try { runner.Launch(g); if (!runner.DryRun) stage.Begin(g); } catch (Exception e) { Store.Log("Launch " + g.Title + ": " + e.Message); Toast("Could not start " + g.Title + ": " + e.Message); return; }
             toastTimer.Stop(); Ui.To(toast, OpacityProperty, 0, 80); startText.Text = g.Title.ToUpperInvariant(); startNote.Text = PadMode ? "Starting. Press B to go back. In the game, press the Home button, or hold View + Menu, for the overlay." : "Starting. Press Esc to go back. In the game, press Ctrl + Shift + L for the overlay.";
             starting.Visibility = Visibility.Visible; pages.Visibility = hints.Visibility = Visibility.Hidden; Wear(Look.For(g.Platform)); HoldSign(); Hear(); Orb.Kick(true); MoveOrb(Mid, 430, 500, 620); if (Store.Settings.Stings) { badge.Pop(); var late = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(340) }; late.Tick += (o, e) => { late.Stop(); if (starting.Visibility == Visibility.Visible) burst.Fire(Look.For(g.Platform), Consoles.Of(g.Platform), Mid, 430); }; late.Start(); Chimes.Console(Look.For(g.Platform)); } Ui.SlideIn(startText, 0, 400, 200); Ui.SlideIn(startNote, 0, 400, 420);
         }

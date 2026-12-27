@@ -110,6 +110,8 @@ namespace Lounge
         void Say(string s) { note.Text = s; note.Visibility = s == "" ? Visibility.Collapsed : Visibility.Visible; }
 
         public void Regain() { if (open && !Quiet) { Native.Float(me); Native.Focus(me); } }
+        public Func<Game, bool> Flip; public Func<Rect> Crop = () => Rect.Empty;        // Flip: true when the emulator switches the picture with its own key, Alt + Enter
+        void Turn() { if (Flip(game)) Press(new[] { new[] { 13, 18 } }); else Leave(ToGame); }
         public Func<Game, List<Medal>> Trophies; SteamGame steam;
         Emulator.Kit kit; int last;
         bool Front() { string path = Native.PathOf(Native.PidOf(Native.GetForegroundWindow())); return path != "" && game.Dirs.Any(d => Runner.Under(path, d)); }
@@ -130,7 +132,7 @@ namespace Lounge
         async void Picture()
         {
             // The overlay steps aside for the picture. A paused game still shows its last frame.
-            Say(""); root.BeginAnimation(OpacityProperty, null); root.Opacity = 0; await System.Threading.Tasks.Task.Delay(160); System.Windows.Media.Imaging.BitmapSource b = null; try { b = Shots.Grab(); } catch (Exception e) { Store.Log("Picture: " + e.Message); }
+            Say(""); root.BeginAnimation(OpacityProperty, null); root.Opacity = 0; await System.Threading.Tasks.Task.Delay(160); System.Windows.Media.Imaging.BitmapSource b = null; try { b = Shots.Grab(); var cut = Crop(); if (!cut.IsEmpty) { b = new System.Windows.Media.Imaging.CroppedBitmap(b, new Int32Rect((int)cut.X, (int)cut.Y, (int)cut.Width, (int)cut.Height)); b.Freeze(); } } catch (Exception e) { Store.Log("Picture: " + e.Message); }
             Ui.From(root, OpacityProperty, 0, 1, 260); if (b == null) { Say("The picture could not be taken."); return; } string title = game.Title;
             try { await System.Threading.Tasks.Task.Run(() => Shots.Save(b, title)); Say("Picture saved. It is under Extras in Lounge."); } catch (Exception e) { Store.Log("Picture: " + e.Message); Say("The picture could not be saved."); }
         }
@@ -150,6 +152,7 @@ namespace Lounge
                     new Row { Text = "Quit game", Run = () => Ask(1) } };
             if (page == 0)
             {
+                if (Stage.Can(game)) rows.Insert(1, new Row { Text = "Picture", Value = () => Stage.Say(game.Platform), Run = Turn });
                 rows.Insert(1, new Row { Text = "Achievements", Value = () => steam == null ? null : steam.Got + " of " + steam.Medals.Count, Run = () => Ask(5) }); rows.Insert(1, new Row { Text = "Take a picture", Run = Picture });
                 if (kit != null && kit.Tools.Count > 0) rows.Insert(1, new Row { Text = kit.Name + " options", Run = () => Ask(3) });
                 if (kit != null && kit.Why == null)
@@ -162,7 +165,7 @@ namespace Lounge
             list.Children.Clear(); caps.Clear();
             for (int i = 0; i < rows.Count; i++)
             {
-                int n = i; var c = new Capsule(62, 28, true); caps.Add(c); list.Children.Add(c); Ui.SlideIn(c, -50, 220, (page != 0 ? 0 : 120) + i * 25);
+                int n = i; var c = new Capsule(rows.Count > 11 ? 52 : rows.Count > 10 ? 57 : 62, 28, true); caps.Add(c); list.Children.Add(c); Ui.SlideIn(c, -50, 220, (page != 0 ? 0 : 120) + i * 25);
                 c.MouseMove += (s, e) => { if (Moved(e) && at != n) { at = n; Light(); } }; c.MouseLeftButtonUp += (s, e) => { e.Handled = true; at = n; Choose(); };
             }
             Fill(); Light();
