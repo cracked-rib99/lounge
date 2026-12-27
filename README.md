@@ -66,6 +66,17 @@ While a game you started from Lounge is running, the overlay opens on top of it 
 - **The emulator's options** (DuckStation, PCSX2, PPSSPP, RMG, Mednafen) hold fast forward, a reset, the emulator's own menu and, for PlayStation, the switch for the sticks, as far as each has them.
 - DuckStation, PCSX2, PPSSPP and Mednafen are set up once: Systems, pick the console, options, **Emulator options in the overlay**. This adds the keys F13 to F22 to the first two and takes the Home button out of the first three; Mednafen's fast forward key becomes on and off. The old settings are kept beside the new ones as `.before-lounge`.
 
+## Emulators
+
+**Settings, Emulators** holds the settings of PCSX2, DuckStation, PPSSPP, Dolphin, RMG, xemu and Mednafen, so their own windows are rarely needed. They stay programs of their own; Lounge edits their settings files.
+
+- The usual settings are in plain words: picture, sound, speed, features and achievements. **Every setting** lists the rest of the file by the emulator's own names. Logins and the like are left out.
+- Changes count from the next game. Nothing is changed while the emulator runs, as it would write over it on closing.
+- Before the first change the file is kept as `*.before-settings`; **Put the old settings back** returns to it.
+- Controllers, settings for a single game, and the RetroAchievements sign-in are still done in the emulator, which Lounge can open.
+
+**BIOS and system files** shows what each console needs and what is there. Lounge does not include or download any: you add files from your own consoles, and it checks each is of the right kind.
+
 ## Notifications
 
 Lounge tells you things with a card at the top of the screen, over a game too, in the colours of the console you are playing. Clicks go through it and it never takes the focus. A game in exclusive full screen hides it. More than three of a kind become one card. Set them in **Settings > Notifications**; **Extras > Notifications** lists them until Lounge closes.

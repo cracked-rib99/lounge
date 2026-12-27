@@ -257,7 +257,7 @@ namespace Lounge
             right.Children.Add(running); right.Children.Add(battery); right.Children.Add(clock); root.Children.Add(Ui.Place(right, 0, 0, 90, 0, HorizontalAlignment.Right));
             hints.IsHitTestVisible = false; root.Children.Add(Ui.Place(hints, 0, 0, 90, Ui.HintsUp, HorizontalAlignment.Right, VerticalAlignment.Bottom));
 
-            toastText.Margin = new Thickness(38, 16, 38, 18); toast = Ui.Panel(toastText, 32); toast.Opacity = 0; toast.IsHitTestVisible = false; root.Children.Add(Ui.Place(toast, 0, 0, 0, 150, HorizontalAlignment.Center, VerticalAlignment.Bottom));
+            toastText.Margin = new Thickness(38, 16, 38, 18); toast = Ui.Panel(toastText, 32); toast.Opacity = 0; toast.IsHitTestVisible = false; Panel.SetZIndex(toast, 5); root.Children.Add(Ui.Place(toast, 0, 0, 0, 150, HorizontalAlignment.Center, VerticalAlignment.Bottom));
             var st = new StackPanel(); startText.MaxWidth = 900; startText.TextWrapping = TextWrapping.Wrap; startText.TextAlignment = TextAlignment.Center; startText.HorizontalAlignment = startNote.HorizontalAlignment = HorizontalAlignment.Center; startNote.Margin = new Thickness(0, 16, 0, 0); st.Children.Add(startText); st.Children.Add(startNote); starting.Children.Add(Ui.Place(st, 0, 0, 0, 90, HorizontalAlignment.Center, VerticalAlignment.Bottom));
             starting.MouseLeftButtonUp += (s, e) => EndStarting(); root.Children.Add(starting); root.Children.Add(menu); root.Children.Add(naming); root.Children.Add(panel); naming.Scale = () => Scale; naming.PadMode = () => PadMode; naming.Front = () => Native.GetForegroundWindow() == handle; naming.Closed = () => { if (IsActive) Keyboard.Focus(this); };
             panel.Scale = () => Scale; panel.Cover = on => { hints.Opacity = on ? 0 : 1; hints.BeginAnimation(OpacityProperty, null); }; panel.Glyph = Glyph; panel.PadMode = () => PadMode; panel.Say = Toast; panel.ToFront = () => Native.Focus(handle); panel.Quiet = test && !OnScreen; Closing += (s, e) => panel.Close();
@@ -415,7 +415,7 @@ namespace Lounge
             return new Border { Child = t, Height = 34, MinWidth = 34, Padding = new Thickness(s.Length == 1 ? 0 : 11, 0, s.Length == 1 ? 0 : 11, 0), CornerRadius = new CornerRadius(17), Background = fill, BorderThickness = new Thickness(jewel ? 0 : 1.5), BorderBrush = Ui.Rim, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
         }
         void SetMode(bool pad) { if (pad) Cursor = Cursors.None; if (PadMode != pad) { PadMode = pad; ShowHints(); if (panel.Open) panel.Hint(); if (over.Open) over.Hint(); } }
-        public void Toast(string s) { if (!front && !test && !over.Open && runner.Current != null && runner.Seen) { Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s }); return; } toastText.Text = s; Ui.To(toast, OpacityProperty, 1); toastTimer.Stop(); toastTimer.Start(); }
+        public void Toast(string s) { if (!front && !test && !over.Open && runner.Current != null && runner.Seen) { Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s }); return; } toastText.Text = s; toast.Margin = new Thickness(0, 0, 0, menu.Open ? 8 : 150); Ui.To(toast, OpacityProperty, 1); toastTimer.Stop(); toastTimer.Start(); }
 
         public void Play(Game g)
         {
