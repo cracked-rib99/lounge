@@ -669,7 +669,7 @@ namespace Lounge
                     UpdateLayout(); var r = new RenderTargetBitmap(1920, 1080, 96, 96, PixelFormats.Pbgra32); r.Render(root);
                     var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(5) + ".png"))) enc.Save(f);
                 }
-                else if (s.StartsWith("over:")) { runner.Current = s[5] == '@' ? All.Where(g => g.Platform == s.Substring(6)).OrderByDescending(g => g.Cover != null).First() : All.First(g => g.Title == s.Substring(5)); runner.Seen = true; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 4380; OpenOver(); }   // as if that game were running
+                else if (s.StartsWith("over:")) { runner.Current = s[5] == '@' ? All.Where(g => g.Platform == s.Substring(6)).OrderByDescending(g => g.Cover != null).FirstOrDefault() ?? new Game { Id = "test", Title = "A game for " + s.Substring(6), Platform = s.Substring(6) } : All.First(g => g.Title == s.Substring(5)); runner.Seen = true; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 4380; OpenOver(); }   // as if that game were running
                 else if (s == "over") Store.Log("overlay: opened=" + OpenOver() + " live=" + over.Live);
                 else if (s.StartsWith("oshot:")) { await Task.Delay(300); over.UpdateLayout(); var r = new RenderTargetBitmap(1920, 1080, 96, 96, PixelFormats.Pbgra32); r.Render(over.View); var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) enc.Save(f); }
                 else if (s.StartsWith("go:")) Go(int.Parse(s.Substring(3)));
@@ -682,7 +682,7 @@ namespace Lounge
                 else if (s == "seen") for (int i = 0; i < 100 && !runner.Seen; i++) await Task.Delay(100);
                 else if (s == "state") Store.Log("state: overlay=" + over.Open + " live=" + over.Live + " lounge=" + front + " running=" + (runner.Current == null ? "none" : runner.Current.Title) + " look=" + Look.Now.Name + " paused=" + Pause.On + " " + Pause.Why);
                 else if (s.StartsWith("type:")) page[tab].Typed(s.Substring(5));
-                else if (s == "pad") SetMode(true);
+                else if (s == "pad") SetMode(true); else if (s == "Home") HomeButton();
                 else if (s.StartsWith("choose:")) menu.Pick(s.Substring(7));
                 else if (s.StartsWith("note:")) Store.Log(s.Substring(5) + ": " + string.Join(", ", All.GroupBy(g => g.Platform).Select(x => x.Key + " " + x.Count())));
                 else if (s == "keyboard") { var k = OwnedWindows.Count + Application.Current.Windows.Count; Store.Log("windows " + k + ", naming " + naming.Open); }

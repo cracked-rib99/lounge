@@ -123,7 +123,7 @@ namespace Lounge
                     bool duck = name == "duckstation"; k.Name = duck ? "DuckStation" : "PCSX2"; if (!Prepared(exe)) { k.Why = "Set up"; return k; }
                     k.Slots = 3; k.Save = s => One(F(First + s * 2)); k.Load = s => One(F(First + 1 + s * 2)); int n = First + 6;
                     k.Tools.Add(new Tool { Text = "Fast forward", Note = "On / off", Press = One(F(n)) }); k.Tools.Add(new Tool { Text = duck ? "Sticks" : "Analog mode", Note = "On / off", Press = One(F(n + 3)) });
-                    k.Tools.Add(new Tool { Text = k.Name + " menu", Press = One(F(n + 2)) }); k.Tools.Add(new Tool { Text = "Reset the console", Press = One(F(n + 1)), Ask = true }); return k;
+                    if (k.Name == "PCSX2") k.Tools.Add(new Tool { Text = k.Name + " menu", Press = One(F(n + 2)) }); /* DuckStation knows this key but shows no menu for it */ k.Tools.Add(new Tool { Text = "Reset the console", Press = One(F(n + 1)), Ask = true }); return k;
                 case "ppsspp":
                     k.Name = "PPSSPP"; k.Save = s => One(F(2)); k.Load = s => One(F(4)); k.Tools.Add(new Tool { Text = "Fast forward", Note = "On / off", Press = One(0xC0) }); k.Tools.Add(new Tool { Text = "PPSSPP menu", Note = "All slots, settings", Press = One(Esc) }); return k;
                 case "rmg":
