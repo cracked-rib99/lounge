@@ -21,7 +21,7 @@ using Path = System.IO.Path;
 [assembly: AssemblyProduct("Lounge")]
 [assembly: AssemblyDescription("Fullscreen game launcher")]
 [assembly: AssemblyCompany("Personal build")]
-[assembly: AssemblyVersion("1.8.0.0")]
+[assembly: AssemblyVersion("1.8.1.0")]
 
 namespace Lounge
 {
@@ -487,6 +487,7 @@ namespace Lounge
                 int bare = All.Count(g => g.Cover == null && Consoles.Of(g.Platform) == null);
                 if (bare > 0) m.Add(I("Find missing covers", () => Confirm("Find " + bare + " missing covers?", "This looks them up online: GOG games by their ID on GOG, the rest by title in the Steam store search.", "Search online", FindCovers), bare.ToString(), true));
                 m.Add(I("TheGamesDB", GamesDbMenu, GamesDb.Busy ? "Working" : !GamesDb.Ready ? "Not set up" : "On", true));
+                m.Add(I("Update anti-cheat list", UpdateAntiCheat, AntiCheat.Busy ? "Updating" : AntiCheat.When == 0 ? "Built-in copy" : Ui.Ago(AntiCheat.When)));
                 m.Add(I("Discord", DiscordMenu, !Discord.Ready ? "Not set up" : Store.Settings.Discord ? "On" : "Off", true));
                 m.Add(I("Hidden games", () => { Store.Settings.ShowHidden = !Store.Settings.ShowHidden; Store.SaveSettings(); Changed(); }, Store.Settings.ShowHidden ? "Shown" : "Not shown", true));
                 m.Add(I("Sounds", SoundMenu, null, true));
@@ -496,6 +497,11 @@ namespace Lounge
                     I("Restart", () => Confirm("Restart the PC?", "", "Restart", () => Shutdown("/r")), null, true), I("Shut down", () => Confirm("Shut down the PC?", "", "Shut down", () => Shutdown("/s")), null, true) }), null, true));
                 m.Add(I("Exit to desktop", Leave)); return m;
             });
+        }
+        void UpdateAntiCheat()
+        {
+            Toast("Updating the anti-cheat list");
+            AntiCheat.Update(true).ContinueWith(t => Post(() => Toast(t.Result ? "Anti-cheat list updated: " + AntiCheat.Count.ToString("N0") + " games, " + All.Count(g => AntiCheat.Of(g) != null) + " of them yours" : "Could not update the anti-cheat list. The one from before is still used.")));
         }
         void SoundMenu()
         {
@@ -662,7 +668,7 @@ namespace Lounge
                 else if (s.StartsWith("slow:")) Clock.Slow = int.Parse(s.Substring(5));
                 else if (s.StartsWith("culture:")) Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo(s.Substring(8));
                 else if (s.StartsWith("time:")) { Clock.Fixed = DateTime.Today.Add(TimeSpan.Parse(s.Substring(5).Replace('.', ':'))); clock.Refresh(); }
-                else if (s == "fetched") while (GamesDb.Busy) await Task.Delay(300);
+                else if (s == "fetched") while (GamesDb.Busy || AntiCheat.Busy) await Task.Delay(300);
                 else if (s.StartsWith("keys:")) { var v = (FrameworkElement)panel.Keys.Content; var r = new RenderTargetBitmap((int)(v.ActualWidth * v.LayoutTransform.Value.M11) + 40, (int)(v.ActualHeight * v.LayoutTransform.Value.M22) + 40, 96, 96, PixelFormats.Pbgra32); r.Render(v); var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(5) + ".png"))) enc.Save(f); }
                 else if (s.StartsWith("stick:")) { var v = s.Split(':'); float x, y; PadReader.Ease(int.Parse(v[1]), int.Parse(v[2]), out x, out y); testStick = new Vector(x, y); if (x != 0 || y != 0) Stick(); }
                 else if (s == "real") runner.DryRun = false;
@@ -686,6 +692,7 @@ namespace Lounge
             MainWindow.OnScreen = Array.IndexOf(a, "--onscreen") >= 0;
             if (arg("--test") != null) DiscordPanel.App = arg("--discordapp");
             if (arg("--test") != null) Discord.Pipe = arg("--discord");             // a test never touches the real Discord
+            if (arg("--anticheat") != null && arg("--anticheat").StartsWith("http://localhost:")) AntiCheat.Source = arg("--anticheat");   // tests only
             if (arg("--gamesdb") != null && arg("--gamesdb").StartsWith("http://localhost:")) GamesDb.Server = arg("--gamesdb");   // tests only
             Store.Load();
             if (arg("--list") != null)

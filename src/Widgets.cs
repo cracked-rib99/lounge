@@ -196,7 +196,7 @@ namespace Lounge
     class Dialog : Grid
     {
         readonly StackPanel list = new StackPanel(); readonly TextBlock title = Ui.Head("", 34), sub = Ui.T("", 22, Ui.Dim); readonly ScaleTransform zoom = new ScaleTransform(1, 1);
-        class Level { public string Title, Sub; public Func<List<MenuItemDef>> Build; public int Index, Top; } const int Most = 11; Grid box; readonly TextBlock more = Ui.T("", 20, Ui.Dim);
+        class Level { public string Title, Sub; public Func<List<MenuItemDef>> Build; public int Index, Top; } const int Most = 12; Grid box; readonly TextBlock more = Ui.T("", 20, Ui.Dim);
         readonly Stack<Level> stack = new Stack<Level>(); List<MenuItemDef> items = new List<MenuItemDef>(); readonly List<Capsule> rows = new List<Capsule>();
         public bool Open { get { return stack.Count > 0; } }
         public object Token { get { return stack.Count > 0 ? stack.Peek() : null; } }   // tells whether the same box is still up

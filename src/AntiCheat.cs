@@ -15,9 +15,9 @@ namespace Lounge
     // The whole list is fetched and searched here, so nothing about your games is sent.
     static class AntiCheat
     {
-        const string Source = "https://raw.githubusercontent.com/AreWeAntiCheatYet/AreWeAntiCheatYet/HEAD/games.json"; const int Least = 500;
+        public static string Source = "https://raw.githubusercontent.com/AreWeAntiCheatYet/AreWeAntiCheatYet/HEAD/games.json"; const int Least = 500;
         class Book { public readonly Dictionary<string, string> Ids = new Dictionary<string, string>(), Names = new Dictionary<string, string>(); public int Count; }
-        static volatile Book book; static readonly object gate = new object();
+        static volatile Book book; static readonly object gate = new object(), fetching = new object();
         static string Saved { get { return Path.Combine(Store.DataDir, "anticheat.txt"); } }
         public static int Count { get { return Get().Count; } }
 
@@ -50,19 +50,23 @@ namespace Lounge
             return g.SteamId != null && b.Ids.TryGetValue(g.SteamId, out s) || b.Names.TryGetValue(Key(g.Title), out s) ? s.Split(',')[0] : null;
         }
 
-        public static Task Update(bool now = false)
+        public static volatile bool Busy;
+        public static long When { get { try { return File.Exists(Saved) ? new DateTimeOffset(File.GetLastWriteTimeUtc(Saved)).ToUnixTimeSeconds() : 0; } catch (IOException) { return 0; } } }     // of the last update, 0 for the built-in copy
+        // True when a newer list was fetched and saved. "now" does not wait for the week to pass.
+        public static Task<bool> Update(bool now = false)
         {
             return Task.Run(() =>
             {
-                try
+                lock (fetching) try
                 {
-                    if (!now && File.Exists(Saved) && DateTime.UtcNow - File.GetLastWriteTimeUtc(Saved) < TimeSpan.FromDays(7)) return;
+                    if (!now && File.Exists(Saved) && DateTime.UtcNow - File.GetLastWriteTimeUtc(Saved) < TimeSpan.FromDays(7)) return false; Busy = true;
                     ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; string json;
                     using (var w = new WebClient { Encoding = Encoding.UTF8 }) { w.Headers["User-Agent"] = "Lounge"; json = w.DownloadString(Source); }
-                    string made = Convert(json); var b = Read(made); if (b.Count < Least) { Store.Log("Anti-cheat list: only " + b.Count + " games, kept the old one"); return; }
-                    File.WriteAllText(Saved + ".new", made); File.Delete(Saved); File.Move(Saved + ".new", Saved); book = b;
+                    string made = Convert(json); var b = Read(made); if (b.Count < Least) { Store.Log("Anti-cheat list: only " + b.Count + " games, kept the old one"); return false; }
+                    File.WriteAllText(Saved + ".new", made); File.Delete(Saved); File.Move(Saved + ".new", Saved); book = b; return true;
                 }
-                catch (Exception e) { Store.Log("Anti-cheat list: " + e.Message); }      // offline: the copy at hand will do
+                catch (Exception e) { Store.Log("Anti-cheat list: " + e.Message); return false; }      // offline: the copy at hand will do
+                finally { Busy = false; }
             });
         }
         static string Convert(string json)

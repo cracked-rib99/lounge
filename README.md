@@ -58,7 +58,7 @@ While a game you started from Lounge is running, the overlay opens on top of it 
 - It is a window over the game; nothing is put into the game. Use borderless or windowed mode: a game in exclusive full screen may be minimised while the overlay is open.
 - The game is paused while the overlay is open, and stays paused if you go on to Lounge. It wakes when you return to it or switch to any other program, and by itself if Lounge crashes. Needs Windows 11.
 - Turn **Pause game** off for games played online, as a paused game stops answering its server and is soon disconnected. It is remembered for each game. Games with anti-cheat are never paused, not even offline.
-- Which games have anti-cheat comes from the public [AreWeAntiCheatYet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet) list (MIT licence), matched by Steam ID or title, and from anti-cheat files beside the game. A copy is built in, and Lounge fetches a newer one once a week. It fetches the whole list, so nothing about your games is sent.
+- Which games have anti-cheat comes from the public [AreWeAntiCheatYet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet) list (MIT licence), matched by Steam ID or title, and from anti-cheat files beside the game. A copy is built in, and Lounge fetches a newer one once a week, or whenever you choose **Settings > Update anti-cheat list**. It fetches the whole list, so nothing about your games is sent.
 - Ctrl+Shift+L is only taken while a game is running. It cannot open over a game that runs as administrator.
 
 ## Files
