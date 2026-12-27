@@ -21,7 +21,7 @@ using Path = System.IO.Path;
 [assembly: AssemblyProduct("Lounge")]
 [assembly: AssemblyDescription("Fullscreen game launcher")]
 [assembly: AssemblyCompany("Personal build")]
-[assembly: AssemblyVersion("1.7.0.0")]
+[assembly: AssemblyVersion("1.8.0.0")]
 
 namespace Lounge
 {
@@ -274,14 +274,16 @@ namespace Lounge
             runner.Started = () => { var g = runner.Current; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Post(() => { EndStarting(); Status(); Claim(true); if (g != null && runner.Current == g) Discord.Show(g, playingSince); }); };
             runner.NotDetected = () => Post(() => { EndStarting(); Status(); });
             runner.Ended = g => Post(() => { Claim(false); over.Dismiss(); Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (!test) Native.Focus(handle); });
-            over = new Overlay(runner) { Left = Left, Top = Top, Width = Width, Height = Height, Quiet = test && !OnScreen, Scale = () => Scale, Glyph = Glyph, PadMode = () => PadMode, Battery = () => battery.Text, Mode = SetMode, Lounge = () => Native.Focus(handle), Gone = () => Wear(Own) }; Volume.Pretend = test;
+            over = new Overlay(runner) { Left = Left, Top = Top, Width = Width, Height = Height, Quiet = test && !OnScreen, Scale = () => Scale, Glyph = Glyph, PadMode = () => PadMode, Battery = () => battery.Text, Mode = SetMode, Lounge = () => Native.Focus(handle), Gone = () => Wear(Own) }; Volume.Pretend = test; Pause.Pretend = test && !OnScreen; Closed += (s, e) => Pause.Wake();
+            // The game sleeps only while Lounge, the overlay or their Discord panel is in front. Switching to it, or to anything else, wakes it.
+            var doze = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) }; doze.Tick += (s, e) => { if (!Pause.On || over.Open || panel.Open && !panel.Held || Pause.Pretend) return; var now = Native.GetForegroundWindow(); if (now != IntPtr.Zero && !panel.Live && Native.PidOf(now) != Process.GetCurrentProcess().Id) { Pause.Wake(); Status(); } }; doze.Start();
             SourceInitialized += (s, e) => HwndSource.FromHwnd(handle).AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool done) => { if (msg == 0x312 && w.ToInt32() == OverKey) { done = true; SetMode(false); if (over.Open) over.Resume(); else if (front) runner.Resume(); else OpenOver(); } return IntPtr.Zero; });
             if (!test)
             {
                 pads.IsForeground = () => front || panel.Live || over.Live; pads.Pointing = () => panel.Pointing || over.Pointing;
                 pads.OnAct = a => Post(() => { if (a == Act.Summon) { if (OpenOver()) return; panel.Close(); Native.Focus(handle); SystemMenu(); return; } Native.SetThreadExecutionState(3); SetMode(true); Handle(a); });
                 pads.OnStick = () => Post(() => { Native.SetThreadExecutionState(3); SetMode(true); Stick(); });
-                pads.Start();
+                pads.Start(); AntiCheat.Update();
             }
         }
 
@@ -331,7 +333,7 @@ namespace Lounge
         {
             clock.Refresh();
             battery.Text = !pads.Connected ? "" : pads.BatteryLevel < 0 ? "\uE7FC" : new[] { "\uE850", "\uE853", "\uE856", "\uE83F" }[Math.Min(3, pads.BatteryLevel)];
-            running.Text = runner.Current != null && runner.Seen ? "Running: " + runner.Current.Title : "";
+            running.Text = runner.Current != null && runner.Seen ? (Pause.On ? "Paused: " : "Running: ") + runner.Current.Title : "";
         }
 
         public void Rescan(bool say, Action after = null)
@@ -644,7 +646,7 @@ namespace Lounge
                 else if (s == "over") Store.Log("overlay: opened=" + OpenOver() + " live=" + over.Live);
                 else if (s.StartsWith("oshot:")) { await Task.Delay(300); over.UpdateLayout(); var r = new RenderTargetBitmap(1920, 1080, 96, 96, PixelFormats.Pbgra32); r.Render(over.View); var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) enc.Save(f); }
                 else if (s == "seen") for (int i = 0; i < 100 && !runner.Seen; i++) await Task.Delay(100);
-                else if (s == "state") Store.Log("state: overlay=" + over.Open + " live=" + over.Live + " lounge=" + front + " running=" + (runner.Current == null ? "none" : runner.Current.Title) + " look=" + Look.Now.Name);
+                else if (s == "state") Store.Log("state: overlay=" + over.Open + " live=" + over.Live + " lounge=" + front + " running=" + (runner.Current == null ? "none" : runner.Current.Title) + " look=" + Look.Now.Name + " paused=" + Pause.On + " " + Pause.Why);
                 else if (s.StartsWith("type:")) page[tab].Typed(s.Substring(5));
                 else if (s == "pad") SetMode(true);
                 else if (s.StartsWith("choose:")) menu.Pick(s.Substring(7));

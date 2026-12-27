@@ -24,7 +24,7 @@ namespace Lounge
         readonly Image cover = new Image { MaxWidth = 150, MaxHeight = 196, Margin = new Thickness(0, 0, 28, 0), VerticalAlignment = VerticalAlignment.Center }; readonly StackPanel list = new StackPanel { Margin = new Thickness(0, 28, 0, 0) }, hints = new StackPanel { Orientation = Orientation.Horizontal };
         readonly TextBlock title = Ui.T("", 34, null, true), platform = Ui.T("", 23, Ui.Dim), played = Ui.T("", 23, Ui.Body), note = Ui.T("", 22, Ui.Body), battery = new TextBlock { FontFamily = Ui.Icons, FontSize = 25, Foreground = Ui.Body, Margin = new Thickness(0, 0, 24, 0), VerticalAlignment = VerticalAlignment.Center };
         readonly Clock clock = new Clock(); readonly DiscordPanel panel = new DiscordPanel(); readonly Runner runner; readonly DispatcherTimer watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        readonly List<Capsule> caps = new List<Capsule>(); List<Row> rows = new List<Row>(); int at; bool asking; Point mouse = new Point(-1, -1);
+        readonly List<Capsule> caps = new List<Capsule>(); List<Row> rows = new List<Row>(); int at; bool asking; string told; DateTime opened; Point mouse = new Point(-1, -1);
         Game game; long since; IntPtr me, behind; volatile bool open, had;
 
         public bool Open { get { return open; } }
@@ -57,12 +57,12 @@ namespace Lounge
 
         public void Show(Game g, long started)
         {
-            if (open) return; open = true; had = false; game = g; since = started; behind = Native.GetForegroundWindow(); at = 0; panel.Quiet = Quiet;
+            if (open) return; open = true; had = false; game = g; since = started; behind = Native.GetForegroundWindow(); at = 0; panel.Quiet = Quiet; opened = DateTime.UtcNow; told = null;
             title.Text = g.Title; platform.Text = g.Platform; cover.Source = null; cover.Visibility = Visibility.Collapsed;
             if (g.Cover != null) Images.Load(g.Cover, () => open && game == g, p => { if (p == null) return; cover.Source = p; cover.Visibility = Visibility.Visible; });
             double s = Scale(); root.LayoutTransform = new ScaleTransform(s, s); Ui.Corners(box, 38); Say(""); Ask(false); Hint(); Tick();
             root.BeginAnimation(OpacityProperty, null); root.Opacity = 1; Ui.From(shade, OpacityProperty, 0, 1, 200); Ui.From(slide, TranslateTransform.XProperty, -760, 0, 320); Ui.From(clock, OpacityProperty, 0, 1, 260, 120); Ui.From(hints, OpacityProperty, 0, 1, 260, 160);
-            base.Show(); clock.Run(true); Sound.Ok(); if (!Quiet) { Native.Float(me); had = Native.Focus(me); if (!had) Store.Log("Overlay: Windows kept the focus on the game"); } watch.Start();
+            ShowActivated = !Quiet; base.Show(); clock.Run(true); Sound.Ok(); if (!Quiet) { Native.Float(me); had = Native.Focus(me); if (!had) Store.Log("Overlay: Windows kept the focus on the game"); } watch.Start();
         }
 
         // Every way out. The focus moves first: hiding the window that has it would let Windows pick the next one.
@@ -79,20 +79,22 @@ namespace Lounge
         void ToGame()
         {
             // The window that was in front, if it is the game's; else whichever the game has.
-            var g = runner.Current; if (g == null) return; string path = behind == IntPtr.Zero ? "" : Native.PathOf(Native.PidOf(behind));
+            var g = runner.Current; if (g == null) return; Pause.Wake(); string path = behind == IntPtr.Zero ? "" : Native.PathOf(Native.PidOf(behind));
             if (path != "" && g.Dirs.Any(d => Runner.Under(path, d))) Native.Focus(behind); else runner.Resume();
         }
 
         void Watch()
         {
+            if (told == null && (DateTime.UtcNow - opened).TotalMilliseconds > 200) { told = ""; if (!game.State.NoPause && !Pause.On) Pause.Freeze(game); }      // the game first gets a moment to notice it lost the focus
+            if (told != null && told != Pause.On + Pause.Why) { told = Pause.On + Pause.Why; Fill(); }
             Tick(); if (Quiet) return; var now = Native.GetForegroundWindow(); if (now == me || panel.Live) { had = true; return; }
             if (!had || now == IntPtr.Zero || panel.Open && !panel.Held) return;                // Held: Discord is still starting otherwise
             Leave(null);                                                                      // switched to something else
         }
         void Tick()
         {
-            clock.Refresh(); battery.Text = Battery(); long m = Math.Max(0, (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - since) / 60);
-            string now = m < 1 ? "Just started" : "Playing for " + (m < 60 ? m + " min" : m / 60 + " h " + m % 60 + " min"), before = game.Minutes > 0 ? Ui.Hours(game) + " before" : null; played.Text = before == null ? now : now + "\n" + before;
+            clock.Refresh(); battery.Text = Battery(); long m = Math.Max(0, (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - since - Pause.Seconds) / 60);
+            string now = Pause.On ? "Paused" + (m < 1 ? "" : " after " + (m < 60 ? m + " min" : m / 60 + " h " + m % 60 + " min")) : m < 1 ? "Just started" : "Playing for " + (m < 60 ? m + " min" : m / 60 + " h " + m % 60 + " min"), before = game.Minutes > 0 ? Ui.Hours(game) + " before" : null; played.Text = before == null ? now : now + "\n" + before;
         }
         void Say(string s) { note.Text = s; note.Visibility = s == "" ? Visibility.Collapsed : Visibility.Visible; }
 
@@ -103,8 +105,9 @@ namespace Lounge
                 : new List<Row> {
                     new Row { Text = "Resume game", Run = Resume },
                     new Row { Text = "Volume", Value = () => { int v = Volume.Level; return v < 0 ? "No sound device" : Volume.Muted ? "Muted" : "◄  " + v + "%  ►"; }, Run = () => { Volume.Muted = !Volume.Muted; Fill(); }, Turn = d => { Volume.Muted = false; Volume.Level = Math.Max(0, Math.Min(100, (int)Math.Round(Volume.Level / 5.0) * 5 + d * 5)); Fill(); } },
+                    new Row { Text = "Pause game", Value = () => game.State.NoPause ? "Off" : Pause.Why ?? "On", Run = () => { game.State.NoPause = !game.State.NoPause; Store.SaveStates(); if (game.State.NoPause) Pause.Wake(); else Pause.Freeze(game); Fill(); Tick(); } },
                     new Row { Text = "Discord", Value = () => PadMode() ? "View" : "F5", Run = OpenDiscord },
-                    new Row { Text = "Go to Lounge", Value = () => "Game keeps running", Run = ToLounge },
+                    new Row { Text = "Go to Lounge", Value = () => Pause.On ? "Game stays paused" : "Game keeps running", Run = ToLounge },
                     new Row { Text = "Quit game", Run = () => Ask(true) } };
             list.Children.Clear(); caps.Clear();
             for (int i = 0; i < rows.Count; i++)

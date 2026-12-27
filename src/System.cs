@@ -224,7 +224,7 @@ namespace Lounge
 
         public void Launch(Game g)
         {
-            Current = g; Seen = false;
+            Current = g; Seen = false; Pause.NewGame();
             int mine = ++session;
             if (DryRun) return;
             try
@@ -251,7 +251,7 @@ namespace Lounge
                 }
                 else if (Seen && ++missing >= 3)               // a few misses in a row: launchers hand over between processes
                 {
-                    g.State.Seconds += (lastAlive - since) / 1000;
+                    g.State.Seconds += Math.Max(0, (lastAlive - since) / 1000 - Pause.Seconds); Pause.Wake();
                     Store.SaveStates();
                     Current = null; Ended(g);
                     return;
@@ -285,7 +285,7 @@ namespace Lounge
 
         public void Resume()
         {
-            if (Current == null) return;
+            if (Current == null) return; Pause.Wake();     // a sleeping window cannot take the focus
             var w = Native.WindowsOf(Find(Current).Select(p => p.Id));   // front-most first
             if (w.Count > 0) Native.Focus(w[0]);
         }
@@ -293,7 +293,7 @@ namespace Lounge
         public bool Quit(bool force)
         {
             if (Current == null || DryRun) return false;
-            var all = Find(Current);
+            Pause.Wake(); var all = Find(Current);
             if (!force) { var w = Native.WindowsOf(all.Select(p => p.Id)); foreach (var h in w) Native.PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); return w.Count > 0; }
             foreach (var p in all) try { p.Kill(); } catch (Exception e) { Store.Log("Quit: " + e.Message); }
             return all.Count > 0;

@@ -28,7 +28,7 @@ namespace Lounge
         public long LastPlayed { get { return Math.Max(BaseLast, State.Last); } }
     }
 
-    public class GameState { public bool Fav, Hidden; public long Last, Seconds; }
+    public class GameState { public bool Fav, Hidden, NoPause; public long Last, Seconds; }
 
     public class ConsoleConfig
     {

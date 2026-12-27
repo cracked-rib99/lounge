@@ -1,0 +1,1189 @@
+# Games with anti-cheat: name, Steam ID, anti-cheat. From https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet, taken 2026-12-27, under this licence:
+# MIT License
+# 
+# Copyright © 2021 Starz0r, Curve
+# 
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+# 
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+# 
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+100% Orange Juice	282800	VAC
+12Tails		Fredaikis Anti-Cheat
+2XKO		Vanguard
+3on3 FreeStyle	624910	XIGNCODE3
+3on3 FreeStyle: Rebound		XIGNCODE3
+7 Days to Die	251570	Easy Anti-Cheat
+9Dragons	390100	nProtect GameGuard
+A Twisted Path to Renown	2304660	Easy Anti-Cheat
+A.V.A Global		Easy Anti-Cheat
+A.V.A. Alliance of Valiant Arms	102700	XIGNCODE3
+Absolver	473690	Easy Anti-Cheat
+ACE Online		X-Trap
+AEW Fight Forever		Easy Anti-Cheat
+AFK Journey		NetEase Yidun
+AIKA Online Global		X-Trap
+Aimlabs	714010	EQU8
+AION		Active Anticheat, nProtect GameGuard, XIGNCODE3, SARD, VIOLET
+AION (EU)		Active Anticheat, nProtect GameGuard, XIGNCODE3, SARD, 4game Guard / Frost Security
+AION Classic		SARD
+ALARA Prime	971700	Easy Anti-Cheat
+Albion Online	761890	Easy Anti-Cheat, BattlEye
+Alchemia Story	2208530	XIGNCODE3
+Alien Arena: Warriors of Mars	629540	VAC
+Allods Online	459160	Mail.ru Anti-Cheat
+Alvo VR		Easy Anti-Cheat
+America's Army		PunkBuster
+America's Army 3	13140	PunkBuster
+America's Army Proving Grounds	203290	PunkBuster
+Anarchy Legends Online	1587100	Easy Anti-Cheat
+Anarchy: Wolf's Law	1133060	Easy Anti-Cheat
+ANOTHER EDEN	1252600	Crackproof, WFSDrv
+APB Reloaded	113400	SARD
+Apex Legends	1172470	Easy Anti-Cheat, Hyperion
+Apex Legends (ChallengerMode)		Arkos
+ARC Raiders	1808500	Easy Anti-Cheat
+Arcane Saga Online		AhnLab HackShield
+ArcheAge	304030	Easy Anti-Cheat
+ArcheAge Chronicles	3218230	XIGNCODE3
+Archeage: Unchained	1147660	Easy Anti-Cheat
+Archon 24		Easy Anti-Cheat
+Archon OG		Easy Anti-Cheat
+Arctic Combat		AhnLab HackShield
+Arena Breakout: Infinite	2073620	Anti-Cheat Expert
+Argentum Online		Easy Anti-Cheat
+Argo	2562000	BattlEye
+ARK 2		BattlEye
+ARK: Survival Ascended	2399830	BattlEye
+ARK: Survival Evolved	346110	BattlEye, VAC
+ARK: Survival of the Fittest	407530	BattlEye
+ArmA 2	33900	BattlEye
+ArmA 2: Operation Arrowhead		BattlEye
+ArmA 3	107410	BattlEye
+ArmA 4		BattlEye
+ArmA Reforger	1874880	BattlEye
+Armello	290340	VAC
+Armored Core VI: Fires of Rubicon	1888160	Easy Anti-Cheat
+Ascendant.com	1803110	Easy Anti-Cheat
+Ashes of Creation		Easy Anti-Cheat
+Ashes of Creation Apocalypse	1133430	Easy Anti-Cheat, MY.GAMES Anti-Cheat
+Ashfall	2131860	NEAC Protect, NetEase Anti-Cheat Expert
+Assassin's Creed IV: Black Flag	242050	PunkBuster
+Assassin's Creed: Brotherhood	48190	PunkBuster
+Assassin's Creed: Revelations	201870	PunkBuster
+Assassin's Creed® III		PunkBuster
+Astellia	1185560	XIGNCODE3
+Astellia Royal	1524370	XIGNCODE3
+ASTRA: Knights of Veda	2484250	Anti-Cheat Expert
+Atlantica Europe	1563940	nProtect GameGuard
+Atlantica Global		nProtect GameGuard
+Atlas	834910	VAC, BattlEye
+ATrix		nProtect GameGuard
+Audition 2		X-Trap
+Audition 3 WIA		X-Trap
+Audition Next Level		Easy Anti-Cheat
+Audition Online	349720	XIGNCODE3
+Aura Kingdom	268420	Unknown (Custom)
+Aura Kingdom - Impact		XIGNCODE3
+AVA: Dog Tag	815940	BattlEye
+Avabel Online	1130700	XIGNCODE3
+Avorion	445220	VAC
+Awesomenauts - the 2D moba	204300	VAC
+Babylon's Fall	889750	Easy Anti-Cheat
+Back 4 Blood	924970	Easy Anti-Cheat
+Ballistic Overkill		VAC
+Battalion 1944		Easy Anti-Cheat, BattlEye
+BATTALION: Legacy	489940	Easy Anti-Cheat, FACEIT
+Battle Crush	2287920	Easy Anti-Cheat
+Battle Teams 2	1969870	Anti-Cheat Expert
+BattleBit Remastered	671860	Easy Anti-Cheat, FACEIT
+BattleCore Arena	689570	Easy Anti-Cheat
+Battlefield 1	1238840	FairFight, EA anticheat
+Battlefield 1942		PunkBuster
+Battlefield 2	24860	PunkBuster
+Battlefield 2142		PunkBuster
+Battlefield 3	1238820	PunkBuster
+Battlefield 4	1238860	PunkBuster, FairFight
+Battlefield 6	2807960	EA anticheat
+Battlefield Heroes		PunkBuster
+Battlefield Play4Free		PunkBuster
+Battlefield REDSEC		EA anticheat
+Battlefield V	1238810	FairFight, EA anticheat
+Battlefield Vietnam		PunkBuster
+Battlefield: Bad Company 2	24960	PunkBuster
+Battlefield: Hardline		PunkBuster, FairFight
+Battlefield™ 2042	1517290	EA anticheat
+Battlefleet Gothic: Armada	363680	VAC
+Battlefleet Gothic: Armada 2	573100	Easy Anti-Cheat
+Beasts of Bermuda	719890	Easy Anti-Cheat
+Beautiful Light	1313230	Easy Anti-Cheat
+Beyond the Wire	1058650	Easy Anti-Cheat
+Black Clover: Quartet Knights	714080	Easy Anti-Cheat
+Black Desert Online	582660	XIGNCODE3
+Black Mesa		VAC
+Black Squad	550650	BattlEye, nProtect GameGuard
+Black Stigma	1277530	Cheat Blocker
+Blacklight: Retribution	209870	BattlEye
+BlackShot Revolution		nProtect GameGuard, BattlEye
+BlackShot: Mercenary Warfare FPS		BattlEye, nProtect GameGuard
+Blade & Soul		VIOLET, SARD
+Blade & Soul Heroes	3616890	Anti-Cheat Solution
+Blade & Soul NEO		Anti-Cheat Solution
+Blankos: Block Party		Easy Anti-Cheat
+BlasterBeat	1575680	Easy Anti-Cheat
+Blazing Sails	1158940	Easy Anti-Cheat
+Bleeding Edge	1189800	Easy Anti-Cheat
+Bless Online	681660	BattlEye, XIGNCODE3
+Bless Unleashed	1254120	Easy Anti-Cheat
+Blindfire	2854480	Easy Anti-Cheat
+Block N Load	299360	Easy Anti-Cheat, VAC
+Block N Load 2	1551810	Easy Anti-Cheat
+Blockade	2393590	Easy Anti-Cheat
+BLOODSTRIKE		NEAC Protect
+Blue Archive	3557620	Nexon Game Security
+Blue Protocol: Star Resonance		Anti-Cheat Expert
+Bots	1184780	nProtect GameGuard
+Boundary	1364020	Anti-Cheat Expert
+BrainBread 2	346330	VAC
+Brawlhalla	291550	Easy Anti-Cheat
+Brawlhalla (ESL)		ESL Wire
+Breach	421650	VAC
+Breachers	1922010	Easy Anti-Cheat
+Brick-Force		X-Trap
+Bullet Run		PunkBuster
+Byte Breakers		Easy Anti-Cheat
+Cabal Online	253490	X-Trap, nProtect GameGuard, XIGNCODE3
+CabbageBall		Easy Anti-Cheat
+Caliber	307950	Easy Anti-Cheat
+Call of Duty	2620	PunkBuster
+Call of Duty 2	2630	PunkBuster
+Call of Duty 4: Modern Warfare	7940	PunkBuster
+Call of Duty Black Ops: Cold War	1985810	Treyarch Anti-Cheat
+Call of Duty: Advanced Warfare	209650	VAC
+Call of Duty: Black Ops	42700	Treyarch Anti-Cheat, VAC, PunkBuster
+Call of Duty: Black Ops 3 (ChallengerMode)		Arkos
+Call of Duty: Black Ops 6	2933620	Treyarch Anti-Cheat, RICOCHET
+Call of Duty: Black Ops 7	3606480	Ricochet
+Call of Duty: Black Ops II	202970	VAC, Treyarch Anti-Cheat
+Call of Duty: Black Ops IIII		Treyarch Anti-Cheat
+Call of Duty: Ghosts	209160	VAC
+Call of Duty: Infinite Warfare	292730	VAC
+Call of Duty: Mobile		Anti-Cheat Expert
+Call of Duty: Modern Warfare (2019)		RICOCHET
+Call of Duty: Modern Warfare 2	10180	VAC
+Call of Duty: Modern Warfare 3	42680	VAC
+Call of Duty: Modern Warfare II (2022)	1938090	RICOCHET
+Call of Duty: Modern Warfare III (2023)		RICOCHET
+Call of Duty: Online		Anti-Cheat Expert
+Call of Duty: United Offensive		PunkBuster
+Call of Duty: Vanguard	1985820	RICOCHET
+Call of Duty: Warzone	1962663	RICOCHET
+Call of Duty: Warzone 2.0		RICOCHET
+Call of Duty: World at War	10090	PunkBuster, Treyarch Anti-Cheat
+Call of Duty: WWII	476600	VAC
+Call of Duty®: Black Ops III	311210	VAC, Treyarch Anti-Cheat
+Captain Tsubasa: Rise of New Champions	1163550	Easy Anti-Cheat
+CardLife: Creative Survival		Easy Anti-Cheat
+CarX Street		Easy Anti-Cheat
+Century: Age of Ashes	918570	Easy Anti-Cheat
+Chimeraland	1913730	Anti-Cheat Expert
+Chivalry 2		Easy Anti-Cheat
+Chivalry: Medieval Warfare	219640	VAC
+Chrono Odyssey		XIGNCODE3
+CityBattle | Virtual Earth (EU)		Easy Anti-Cheat
+CityBattle | Virtual_Earth	876460	Easy Anti-Cheat
+Clickr	45500	VAC
+Closers	215830	XIGNCODE3
+Club Audition		X-Trap
+Code of Ashes		Easy Anti-Cheat
+CODE2040	993870	Easy Anti-Cheat
+Combat Arms		AhnLab HackShield, Nexon Game Security
+Combat Arms: Reloaded		BattlEye, nProtect GameGuard
+Combat Arms: the Classic	1263550	BattlEye, nProtect GameGuard
+COMEONBABY		nProtect GameGuard
+Conan Exiles	440900	BattlEye
+Concord	907630	Easy Anti-Cheat
+Conqueror's Blade	835570	Mail.ru Anti-Cheat, MY.GAMES Anti-Cheat
+Contenders: Arena	2445510	Easy Anti-Cheat
+Continent of the Ninth Golden	2356310	XIGNCODE3
+Continent of the Ninth Seal	212390	XIGNCODE3
+Contract Wars Client		Saberclaw
+Contractors Showdown		Easy Anti-Cheat
+Counter-Strike	10	VAC
+Counter-Strike (pDxPlay)		Arkos
+Counter-Strike 2		VAC
+Counter-Strike 2 (ChallengerMode)		Arkos
+Counter-Strike 2 (ESEA)		ESEA
+Counter-Strike 2 (ESGPLAY)		Arkos
+Counter-Strike 2 (ESL)		ESL Wire
+Counter-Strike 2 (Esportal)		Esportal
+Counter-Strike 2 (FACEIT)		FACEIT
+Counter-Strike 2 (GamersClub)		EMAC LAB
+Counter-Strike Nexon	273110	Nexon Game Security
+Counter-Strike Online		AhnLab HackShield
+Counter-Strike Online 2		Nexon Game Security
+Counter-Strike: Condition Zero	80	VAC
+Counter-Strike: Global Offensive	730	VAC
+Counter-Strike: Global Offensive (ChallengerMode)		Arkos
+Counter-Strike: Global Offensive (ESEA)		ESEA
+Counter-Strike: Global Offensive (ESGPLAY)		Arkos
+Counter-Strike: Global Offensive (ESL)		ESL Wire
+Counter-Strike: Global Offensive (Esportal)		Esportal
+Counter-Strike: Global Offensive (FACEIT)		FACEIT
+Counter-Strike: Global Offensive (GamersClub)		EMAC LAB
+Counter-Strike: Source	240	VAC
+Crasher		VAC
+Crazy Arcade		nProtect GameGuard
+CrimeCraft		X-Trap, AhnLab HackShield
+Critter Crunch	61730	VAC
+Cronous		XIGNCODE3
+CrossFire		X-Trap, XIGNCODE3
+Crossout	386180	Easy Anti-Cheat
+Crowz	1692070	XIGNCODE3
+CRSED: Cuisine Royale		BattlEye
+CRSED: F.O.A.D.	884660	Easy Anti-Cheat
+Crucible	1057240	Easy Anti-Cheat
+Cry of Fear	223710	VAC
+Crysis	17300	PunkBuster
+Crysis Wars		PunkBuster
+Crysis: Warhead		PunkBuster
+CTRACER ONLINE		nProtect GameGuard
+Cyberless: Online		Easy Anti-Cheat
+Dance! Online		nProtect GameGuard
+Dark and Darker	2016590	IronShield, Tavern
+Dark Blood Online		nProtect GameGuard
+Dark Eden	548290	nProtect GameGuard
+Dark Eden Origin	658510	nProtect GameGuard
+Dark Messiah of Might & Magic		VAC
+Darwin Project	544920	Easy Anti-Cheat
+Dauntless		Easy Anti-Cheat
+Day of Defeat	30	VAC
+Day of Defeat: Source	300	VAC
+Day of Dragons	1088090	Easy Anti-Cheat
+Day of Infamy	447820	VAC, BattlEye
+Days of War	454350	Easy Anti-Cheat
+DayZ	221100	BattlEye, VAC
+Dead By Daylight	381210	Easy Anti-Cheat
+DEAD CIDE CLUB		BattlEye
+Dead Island		VAC
+Dead Island Riptide		VAC
+Deadlock	1422450	VAC
+Deadside	895400	Easy Anti-Cheat, BattlEye
+Deathgarden: Bloodharvest	555440	BattlEye
+Deathmatch Classic	40	VAC
+Deceit	466240	Easy Anti-Cheat
+Deceit 2	2064870	Easy Anti-Cheat
+Deceive Inc.	820520	Easy Anti-Cheat
+Decimated	1354980	Easy Anti-Cheat
+Decksplash	499470	Easy Anti-Cheat
+Dekaron		nProtect GameGuard
+Dekaron Online TH		Easy Anti-Cheat
+Delta Force: Hawk Ops		Anti-Cheat Expert
+Depth	274940	VAC
+Destiny 2	1085660	BattlEye
+Diablo® II		Warden
+Diablo® II: Resurrected		Warden
+Diablo® III		Warden
+Diablo® IV	2344520	Warden
+Diabotical		Easy Anti-Cheat
+Diabotical (ChallengerMode)		Arkos
+Diabotical Rogue	2805060	Easy Anti-Cheat
+Digimon Masters Online	537180	XIGNCODE3
+DigimonRPG		nProtect GameGuard
+Dino D-Day	70000	VAC
+DiRT 4		VAC
+DiRT Rally	310560	VAC
+DiRT Rally 2.0		VAC
+Dirty Bomb	333930	Easy Anti-Cheat
+District 187		AhnLab HackShield
+Divine Knockout (DKO)		Easy Anti-Cheat
+Dizzel		X-Trap
+DJMAX RESPECT V	960170	XIGNCODE3
+Dominance	2175780	Easy Anti-Cheat
+DOOM 3		PunkBuster
+DOOM 3 Resurrection of Evil		PunkBuster
+DotA 2	570	VAC
+DotA 2 (ChallengerMode)		Arkos
+Dota 2 (Esportal)		Esportal
+Dota 2 (FACEIT)		FACEIT
+Dota Underlords	1046930	VAC
+Dragomon Hunter	356330	XIGNCODE3
+DRAGON BALL FighterZ	678950	Easy Anti-Cheat
+DRAGON BALL PROJECT:Multi		Easy Anti-Cheat
+Dragon Ball Xenoverse		Easy Anti-Cheat
+DRAGON BALL XENOVERSE 2	454650	Easy Anti-Cheat
+DRAGON BALL: Sparking! ZERO	1790600	Easy Anti-Cheat
+DRAGON BALL: THE BREAKERS	1692200	Easy Anti-Cheat
+Dragon Nest	11610	XIGNCODE3
+Dragon Saga	381990	Easy Anti-Cheat
+Dragon Sky		nProtect GameGuard
+Dragona		X-Trap
+Dragonheir: Silent Gods	2203070	Proxima Game Anti Cheat
+Dragonica		AhnLab HackShield
+Dread Hunger	1464970	VAC, Easy Anti-Cheat
+Dreadlands	1054690	Easy Anti-Cheat
+Dreadnought	835860	Easy Anti-Cheat
+Dual Universe	2000270	Easy Anti-Cheat
+DUCKSIDE	2682580	Easy Anti-Cheat
+Due Process	753650	Easy Anti-Cheat
+Dune: Awakening	1172710	BattlEye
+Dungeon Defenders	65800	VAC
+Dungeon Done	2939830	Easy Anti-Cheat
+Dungeon Fighter Online	495910	AhnLab HackShield, XIGNCODE3, Nexon Game Security
+Dungeon Stalkers	2468730	nProtect GameGuard
+Dungeonborne	2448970	Anti-Cheat Expert
+DUST II | The Infinite Zero Point		Easy Anti-Cheat
+Dying Light	304430	VAC
+Dying Light: Bad Blood		Easy Anti-Cheat
+Dysterra	1562450	Easy Anti-Cheat
+Dystopia	912630	VAC
+EA SPORTS FC™ 24		EA anticheat
+EA Sports FC™ 24 (ChallengerMode)		Arkos
+EA SPORTS FC™ 25	2669320	EA anticheat
+EA Sports FC™ 25 (ChallengerMode)		Arkos
+EA SPORTS FC™ 26		EA anticheat
+EA SPORTS™ FC 24 (FACEIT)		FACEIT
+EA SPORTS™ FC 25 (FACEIT)		FACEIT
+EA SPORTS™ FIFA 23	1811260	EA anticheat
+EA SPORTS™ FIFA 23 (FACEIT)		FACEIT
+EA SPORTS™ Madden NFL 23	1760250	Easy Anti-Cheat
+EA SPORTS™ Madden NFL 24	2140330	EA anticheat
+EA SPORTS™ Madden NFL 25		EA anticheat
+EA SPORTS™ Madden NFL 26	3230400	EA anticheat
+EA SPORTS™ WRC 24	1849250	EA anticheat
+Eden Eternal		XIGNCODE3
+EFootball 2025		Denuvo Anti-Cheat
+Elden Ring	1245620	Easy Anti-Cheat
+Elden Ring: Nightreign	2622380	Easy Anti-Cheat
+Element Quest Online : 2D MMORPG		Easy Anti-Cheat
+Elsword	1011810	XIGNCODE3
+Elsword (JPN)		XIGNCODE3
+Elyon	1695900	XIGNCODE3
+Empyrion - Galactic Survival	383120	Easy Anti-Cheat
+Enemy Territory: Quake Wars		Punkbuster
+Enlisted		Easy Anti-Cheat
+Enlisted: Reinforced	2051620	Easy Anti-Cheat, BattlEye
+EOS Ragnarok		XIGNCODE3
+Ernis&Fricky		nProtect GameGuard
+Escape from Tarkov		BattlEye
+Escape from Tarkov: Arena		BattlEye
+Eternal Kingdom Battle Peak	1175210	XIGNCODE3
+Eternal Magic	1153700	XIGNCODE3
+Eternal Return	528010	XIGNCODE3, UNCHEATER
+ETERNALCITY THE ACCELERATION		nProtect GameGuard
+Evil Dead: The Game		Easy Anti-Cheat
+Evolve Stage 2	273350	VAC
+Evolve: Stage 2		VAC
+Exoborne	2705130	Easy Anti-Cheat, AnyBrain
+Exoprimal	1286320	Easy Anti-Cheat
+Exos Heroes	1687760	nProtect GameGuard
+Extreme Soccer	1477730	nProtect GameGuard
+EZ Fighter		nProtect GameGuard
+EZ2ON REBOOT : R	1477590	XIGNCODE3
+F.E.A.R.	21090	PunkBuster
+F.E.A.R. Online		XIGNCODE3
+F.E.A.R.: Perseus Mandate		PunkBuster
+F1® 24	2488620	EA anticheat
+F1® 25		EA anticheat
+Faaast Penguin	2590150	Easy Anti-Cheat
+Fall Guys: Ultimate Knockout	1097150	Easy Anti-Cheat
+Fallout 76	1151340	Unknown (Custom)
+Fangs (ChallengerMode)		Arkos
+Fanta-Tennis		nProtect GameGuard
+FANTASY LIFE i: The Girl Who Steals Time		Easy Anti-Cheat
+Far Cry	13520	PunkBuster
+Far Cry 2	19900	PunkBuster
+Far Cry 3	220240	PunkBuster
+Far Cry 5	552520	Easy Anti-Cheat
+Farlight 84	1928420	NetEase Yidun
+Farlight 84 (ChallengerMode)		Arkos
+Fate Trigger：The Novita		Anti-Cheat Expert
+Fault: Elder Orb	1106750	Easy Anti-Cheat
+Fear the Night	764920	BattlEye
+Fear the Wolves	819500	Easy Anti-Cheat
+Fellowship		Easy Anti-Cheat
+Fiesta Online		XIGNCODE3
+Fiesta Online NA		XIGNCODE3
+FIFA 23 (ESL)		ESL Wire
+Final Fantasy XIV	961200	Unknown (Custom)
+FinalCypher		Easy Anti-Cheat
+FiveM		Unknown (Custom)
+Flea Madness	1025560	Easy Anti-Cheat
+Flippin Misfits	1765520	Easy Anti-Cheat
+Florensia	384030	AhnLab HackShield
+Flyff		Easy Anti-Cheat
+For Honor	304390	Easy Anti-Cheat
+Forefront		Easy Anti-Cheat
+Fortnite		Easy Anti-Cheat
+Fortress Forever	253530	VAC
+Forts (ChallengerMode)		Arkos
+Foxhole	505460	VAC
+Fractured Lands	751240	Easy Anti-Cheat
+FragPunk	2943650	NEAC Protect
+Freedom Wars Remastered	3004100	Easy Anti-Cheat
+Freestyle 2: Street Basketball	339610	XIGNCODE3
+FreeStyleFootball		XIGNCODE3
+FreestyleFootball R	1826980	XIGNCODE3
+Friday The 13th: The Game	438740	Easy Anti-Cheat
+Friends vs Friends	1785150	Easy Anti-Cheat
+Frontlines: Fuel of War	9460	PunkBuster
+Frozen Flame	715400	Easy Anti-Cheat
+Game of Thrones: Kingsroad		XIGNCODE3
+Garry's Mod	4000	VAC
+Gas Guzzlers Extreme	243800	VAC
+Gears 5	1097840	Easy Anti-Cheat
+Gears of War: Reloaded		Easy Anti-Cheat
+Gemini: Binary Conflict	1293660	Easy Anti-Cheat
+Genshin Impact		miHoYo Protect
+Gersang		nProtect GameGuard
+Ghost in the Shell: Stand Alone Complex - First Assault Online	369200	XIGNCODE3
+Ghost of Tsushima Director's Cut	2215430	PlayStation Overlay
+Ghost Online TH		Easy Anti-Cheat
+Ghosts of Tabor		BattlEye
+Gigantic		Easy Anti-Cheat
+Gigantic: Rampage Edition	1924490	Easy Anti-Cheat
+Girls' Frontline		NetEase Yidun
+Global Strike		Custom (Unknown)
+Golf King		nProtect GameGuard
+Goose Goose Duck	1568590	Easy Anti-Cheat
+Gotham City Imposters		VAC
+Granado Espada	319730	X-Trap
+Granado Espada (EUR)		X-Trap
+Granado Espada (KOR)		X-Trap
+Granado Espada Japan	1219160	X-Trap
+Grand mar		X-Trap
+Grand Theft Auto V	271590	BattlEye
+Grand Theft Auto VI		BattlEye
+GrandChase	985810	X-Trap, nProtect GameGuard
+GRASEN		nProtect GameGuard
+Gray Zone Warfare	2479810	Easy Anti-Cheat, AnyBrain
+Grey Goo	290790	VAC
+GRID 2		VAC
+GRID Autosport	255220	VAC
+Guardian Chronicle		nProtect GameGuard
+Guilty Gear: Strive (ChallengerMode)		Arkos
+Guilty Gear: Strive (ESL)		ESL Wire
+GunBound		nProtect GameGuard
+Gundam Evolution	1816670	Easy Anti-Cheat
+Gunfire Reborn	1217060	Unknown (Custom)
+GUNSTER		nProtect GameGuard
+GunZ 2: The Second Duel	242720	X-Trap
+GunZ: The Duel		X-Trap
+H-Hour: World's Elite	293220	VAC
+Half-Life	70	VAC
+Half-Life 2: Deathmatch	320	VAC
+Half-Life Deathmatch: Source	360	VAC
+Half-Life: ESCAPE 2.0		VAC
+Half-Life: Opposing Force		VAC
+Half-Life: VR Mod	1908720	VAC
+Halo Infinite	1240440	Arbiter, Easy Anti-Cheat
+Halo: The Master Chief Collection	976730	Easy Anti-Cheat
+Harry Potter: Quidditch Champions	2878600	Easy Anti-Cheat
+HAWKED	1955960	MY.GAMES Anti-Cheat
+Hazard Ops		X-Trap
+Hearthstone (ChallengerMode)		Arkos
+Heat	656240	Easy Anti-Cheat
+HeatProject		nProtect GameGuard
+Hell is Others	2091110	Easy Anti-Cheat
+Hell Let Loose	686810	Easy Anti-Cheat
+Helldivers	394510	VAC
+Helldivers 2	553850	nProtect GameGuard
+Hero Plus	747920	X-Trap, XIGNCODE3
+Hero Siege	269210	Easy Anti-Cheat
+Heroes & Generals	227940	BattlEye
+Heroes of the Storm		Warden
+Hide & Hold Out - H2o	377140	Easy Anti-Cheat
+Hide or Die	731620	EQU8
+Hired Ops	374280	Saberclaw
+HIS (Heroes In the Sky)	342570	X-Trap
+Hoard	63000	VAC
+Homefront	55100	VAC
+Honkai Impact 3rd	1671200	Anti-Cheat Expert
+Honkai Impact 3rd (CHN)		Anti-Cheat Expert
+Honkai Star Rail		miHoYo Protect
+Hood: Outlaws & Legends	927350	Easy Anti-Cheat
+Hot Wheels UNLEASHED 2 - Turbocharged	2051120	Easy Anti-Cheat
+Hunt: Showdown 1896	594650	Easy Anti-Cheat
+Hurtworld	393420	Easy Anti-Cheat
+Hyper Scape		BattlEye
+Hyper Universe	591530	XIGNCODE3
+HyperRelay		nProtect GameGuard
+HypeSquad	1688720	XIGNCODE3
+Icarus Online	921940	XIGNCODE3, nProtect GameGuard
+IL-2 Sturmovik: Cliffs of Dover	63950	VAC
+INAZUMA ELEVEN: Victory Road	2799860	Easy Anti-Cheat
+Infestation World		Punkbuster, Easy Anti-Cheat, Fredaikis Anti-Cheat
+Infestation: Battle Royale	1240290	Fredaikis Anti-Cheat
+Infestation: Survivor Stories 2020		PunkBuster, Easy Anti-Cheat, Fredaikis Anti-Cheat
+Infestation: Survivor Stories Classic		PunkBuster
+Infestation: Survivor Stories Revival		Fredaikis Anti-Cheat
+Infestation: The New Z	555570	Fredaikis Anti-Cheat
+Infinity Nikki		Anti-Cheat Expert
+Infinity Wars Classic (ChallengerMode)		Arkos
+Insurgency	222880	VAC, BattlEye
+Insurgency: Modern Infantry Combat	17700	VAC
+Insurgency: Sandstorm	581320	Easy Anti-Cheat
+Intershelter	520530	Easy Anti-Cheat
+Intruder	518150	Easy Anti-Cheat
+Inversion™	212410	VAC
+iRacing	266410	Easy Anti-Cheat
+iRacing (ChallengerMode)		Arkos
+Ironsight	1940990	Easy Anti-Cheat
+Island games		Easy Anti-Cheat
+Islands of Nyne: Battle Royale	728540	BattlEye
+iStorm	610940	nProtect GameGuard
+Jabroni Brawl: Episode 3	869480	VAC
+Joint Operations: Combined Arms Gold	32770	Punkbuster
+Joint Operations: Escalation		PunkBuster
+Joint Operations: Typhoon Rising		PunkBuster
+JoJo's Bizarre Adventure: All-Star Battle R	1372110	Easy Anti-Cheat
+JUMP FORCE	816020	Easy Anti-Cheat
+Just Survive	2394590	BattlEye
+KAL Online	475100	X-Trap
+Karos	337410	XIGNCODE3
+Karos Classic		XIGNCODE3
+KartRider		nProtect GameGuard
+KartRider: Drift	1184140	Nexon Game Security
+Khan: Absolute Power	451130	VAC
+Killer Klowns from Outer Space: The Game	1556100	Easy Anti-Cheat
+Killing Floor	1250	VAC
+Killing Floor 2	232090	VAC
+Killing Floor 3		VAC
+Killsquad	910490	SCUE4
+King Arthur: Legends Rise	2279730	XIGNCODE3
+King of Meat		Easy Anti-Cheat
+Kingdom Under Fire 2		XIGNCODE3
+Kingdom: The Blood	2258870	XIGNCODE3
+Kingshunt	922620	Easy Anti-Cheat
+Knight Online	389430	X-Trap, PunkBuster, XIGNCODE3
+Knockout City	1301210	Easy Anti-Cheat
+KoGaMa		Unknown (Custom)
+KOP		nProtect GameGuard
+KovaaK		EQU8
+Kritika Global	2088180	XIGNCODE3
+Kritika Online SEA		Easy Anti-Cheat
+Kritika:Reboot		XIGNCODE3
+KRITIKA:Zero		nProtect GameGuard
+Krunker (ChallengerMode)		Arkos
+KurtzPel	844870	nProtect GameGuard
+La Tale - Evolved		nProtect GameGuard
+Last Chaos TH		Easy Anti-Cheat
+Last Flag		Easy Anti-Cheat
+Last Oasis	903950	Easy Anti-Cheat
+Last Year	1195460	Easy Anti-Cheat
+LastChaos		X-Trap, nProtect GameGuard, XIGNCODE3
+LaTale		nProtect GameGuard
+LawBreakers	350280	Nexon Game Security
+League of Legends		Vanguard
+League of Legends (ChallengerMode)		Arkos
+League of Legends (CHN)		Anti-Cheat Expert
+League of Legends (FACEIT)		FACEIT
+LEAP	1867420	Easy Anti-Cheat
+Left 4 Dead	500	Valve Anti-Cheat
+Left 4 Dead 2	550	VAC
+Legacy: Steel & Sorcery	2344320	Easy Anti-Cheat
+Legend of Ares	536950	X-Trap, nProtect GameGuard
+Legend of Edda: Pegasus		nProtect GameGuard
+Legend of mir2		nProtect GameGuard
+Legend of mir3		nProtect GameGuard
+Legends of Aria	594770	Easy Anti-Cheat
+Legends of Kailrate	3126860	Easy Anti-Cheat
+Legends of Runeterra		Packman
+Lemnis Gate	950180	Easy Anti-Cheat
+Level Zero: Extraction		Easy Anti-Cheat
+Life is Feudal: MMO	700030	Easy Anti-Cheat
+Lifeless	419520	Easy Anti-Cheat
+Lightning	2137090	GuardenAC
+LIGHT⚡️NITE		Easy Anti-Cheat
+Line of Sight	436520	VAC, BattlEye
+Lineage		nProtect GameGuard
+Lineage II		4game Guard / Frost Security, Active Anticheat, nProtect GameGuard, SARD
+Lineage II Essence		Active Anticheat, 4game Guard / Frost Security, SARD
+Loadout	208090	Valve Anti-Cheat
+Longvinter	1635450	Easy Anti-Cheat
+Lords of the Fallen (2023)		Easy Anti-Cheat
+Lost Ark	1599340	Easy Anti-Cheat, AnyBrain
+Lost Ark (ChallengerMode)		Arkos
+Lost Light	1797880	NetEase Anti-Cheat Expert
+Lost Light (ChallengerMode)		Arkos
+Lost Planet: Extreme Condition	6510	VAC
+Lost Region	331810	Easy Anti-Cheat
+Lost Saga		Easy Anti-Cheat
+Luna Online		X-Trap
+Luna Online: Reborn		Easy Anti-Cheat
+Lunia Z Global		nProtect GameGuard
+LUNIA Z: Revival		nProtect GameGuard
+M.A.R.S.	314430	Easy Anti-Cheat
+Mabinogi	212200	AhnLab HackShield, Nexon Game Security
+Madden 23 (ESL)		ESL Wire
+Madden 24 (ESL)		ESL Wire
+Madoka Magica Magia Exedra		CrackProof
+Magic to Master		SARD
+Magicka	42910	VAC
+Magicka: Vietnam		VAC
+Magicka: Wizard Wars		Easy Anti-Cheat
+MapleStory	216150	Nexon Game Security
+MapleStory 2	560380	Nexon Game Security
+MapleStory Worlds		Nexon Game Security
+Marathon	3065800	BattlEye
+Marauders	1789480	Easy Anti-Cheat, Denuvo Anti-Cheat
+MARVEL End Time Arena	790650	XIGNCODE3
+Marvel Rivals	2767030	NetEase Game Security
+ME_iON		Easy Anti-Cheat
+Mecha BREAK	2452280	Anti-Cheat Expert, Seasun Protect
+Mechabellum (ChallengerMode)		Arkos
+MechWarrior: Living Legends		PunkBuster
+Medal of Honor	47790	PunkBuster
+Medal of Honor: Airborne	24840	PunkBuster
+Medal of Honor: Warfighter		PunkBuster
+Meet Your Maker	1194810	Easy Anti-Cheat
+MEGATON MUSASHI W: WIRED	2450450	Easy Anti-Cheat
+Memories of Mars	644290	Easy Anti-Cheat
+Metal Revolution	994560	TenProtect
+Metal Slug: Awakening	2963870	Anti-Cheat Expert
+Metin2	550900	X-Trap, nProtect GameGuard
+Metin2 (KOR)		X-Trap
+Metro Conflict		X-Trap
+Metro Conflict: The Origin	662320	XIGNCODE3
+Microvolts		X-Trap
+MicroVolts Surge		XIGNCODE3
+MicroVolts: Recharged	1426440	XIGNCODE3
+Microworks	1233410	VAC
+Midair	439370	Easy Anti-Cheat
+Midair 2	1469060	Easy Anti-Cheat
+Midnight Ghost Hunt	915810	Easy Anti-Cheat
+Midnight Guns	1877600	Easy Anti-Cheat
+Midnight Murder Club	2698870	PlayStation Overlay
+Might & Magic: Clash of Heroes	61700	VAC
+MilkChoco	871120	XIGNCODE3
+Mini Royale	1657090	Easy Anti-Cheat
+minifighter		nProtect GameGuard
+MIR4		nProtect GameGuard
+Mirror War		X-Trap
+Miscreated	299740	VAC, Easy Anti-Cheat
+Mission花札		nProtect GameGuard
+Mixmaster		X-Trap
+Mobile Suit Gundam Battle Operation 2	1367080	Easy Anti-Cheat
+Momentum Mod	1802710	VAC
+Monday Night Combat	63209	VAC
+Monster Jam™ Showdown	2350280	Easy Anti-Cheat
+Monstrum 2	1093170	Easy Anti-Cheat
+Moonbase Alpha	39000	VAC
+Moonbreaker (ChallengerMode)		Arkos
+Mordhau	629760	VAC
+Mortal Kombat 11 (ESL)		ESL Wire
+Mortal Kombat X (ESL)		ESL Wire
+Mortal Online 2	1725420	Easy Anti-Cheat
+MotoGP™24	2581700	Easy Anti-Cheat
+MotoGP™25	3077390	Easy Anti-Cheat
+Mount & Blade II: Bannerlord	261550	BattlEye
+Mu		nProtect GameGuard
+MU Legend	874240	nProtect GameGuard
+MU Legend PH		Easy Anti-Cheat
+MU Legend: EVO		nProtect GameGuard
+Mu Online PH		Easy Anti-Cheat
+Multiversus	1818750	Easy Anti-Cheat
+MuMu Player		NEAC Protect
+MY HERO ULTRA RUMBLE	1607250	Easy Anti-Cheat
+Myth of Empires	1371580	Easy Anti-Cheat
+N-Age	1863390	nProtect GameGuard
+NAKWON: LAST PARADISE	2582960	Nexon Game Security
+NARAKA: BLADEPOINT	1203220	NEAC Protect
+Naraka: Bladepoint (ChallengerMode)		Arkos
+NARUTO TO BORUTO: SHINOBI STRIKER	633230	Easy Anti-Cheat
+Natural Selection 2	4920	VAC
+Navy Field 2 : Conqueror of the Ocean	338540	nProtect GameGuard
+NAVYFIELD		nProtect GameGuard
+NBA 2K23 (ESL)		ESL Wire
+NBA 2K24 (ESL)		ESL Wire
+NBA 2K25	2878980	Easy Anti-Cheat
+Need For Speed Mobile		Anti-Cheat Expert
+Need for Speed: ProStreet		PunkBuster
+Need for Speed: Undercover	17430	PunkBuster
+NEO STEAM		nProtect GameGuard
+NEOTOKYO	244630	VAC
+Nether: Resurrected		VAC
+Nether: The Untold Chapter	1010270	Fredaikis Anti-Cheat
+Neverness to Everness		Anti-Cheat Expert
+New Gundam Breaker	738530	Easy Anti-Cheat
+New World		Easy Anti-Cheat
+New World: Aeternum	1724660	Easy Anti-Cheat
+NewBaseBall		nProtect GameGuard
+Next Day: Survival	519190	Easy Anti-Cheat
+Night of the Dead	1377380	Easy Anti-Cheat
+Nikke: Goddess of Victory		Anti-Cheat Expert
+Nine to Five	1504620	Easy Anti-Cheat
+No More Room in Hell	224260	VAC
+No More Room In Hell 2	292000	Easy Anti-Cheat
+Nosgoth		VAC
+NosTale	550470	X-Trap, nProtect GameGuard
+Nuclear Dawn	17710	VAC
+O2Jam Online		nProtect GameGuard
+Off The Grid	3659280	Easy Anti-Cheat
+Offensive Combat: Redux!	622170	Easy Anti-Cheat
+Onair Online		nProtect GameGuard
+Once Human (CHN)		NEAC Protect, NetEase Anti-Cheat Expert
+Once Human (ROW/INTL)	2139460	NEAC Protect
+One Punch Man: A Hero Nobody Knows	991560	Easy Anti-Cheat
+Onward	496240	Easy Anti-Cheat
+Open Fortress		VAC
+Operation7		X-Trap
+ORION: Prelude	104900	VAC
+Out of Reach	327090	VAC
+Out of Reach: Treasure Royale	867400	Easy Anti-Cheat
+Outlaws of the Old West	840800	BattlEye
+Outpost: Infinity Siege	1566690	SCUE4
+Outriders		Easy Anti-Cheat
+Overstep	1008580	Easy Anti-Cheat
+Overwatch 2	2357570	Warden
+Overwatch 2 (ChallengerMode)		Arkos
+Overwatch 2 (FACEIT)		FACEIT
+P.A.S.	805110	Easy Anti-Cheat
+P53:MONARCH		Easy Anti-Cheat
+Paladins	444090	Easy Anti-Cheat
+Pandemic Express - Zombie Escape	939510	Easy Anti-Cheat
+Pang Online		nProtect GameGuard
+PangYa		nProtect GameGuard
+Panzer Arena: Coop	763420	Easy Anti-Cheat
+Para Pa		X-Trap
+Paragon: The Overprime		XIGNCODE3
+Path Of Titans		BattlEye
+Pavlov VR	555160	Easy Anti-Cheat
+Pax Dei	1995520	Easy Anti-Cheat
+Perfect New World	2359600	Anti-Cheat Expert
+Perfect World M		Anti-Cheat Expert
+Phantasy Star Online 2 (JP)		nProtect GameGuard
+Phantasy Star Online 2 (NA)	1056640	nProtect GameGuard
+Phantasy Star Online 2 New Genesis	1056640	XIGNCODE3
+Phantasy Star Online Blue Burst		nProtect GameGuard
+Phantasy Star Universe		nProtect GameGuard
+Phantasy Star Universe: Ambition of the Illuminus		nProtect GameGuard
+Phantomers		BattlEye
+Phasmophobia	739630	GuardingPearSoftware's Anti Cheat Pro
+Pirates, Vikings, and Knights II	17570	VAC
+PixARK	593600	BattlEye
+Pixel Gun 3D: PC Edition		Easy Anti-Cheat
+PlanetSide 2	218230	BattlEye
+Plants vs Zombies: Garden Warfare 2		EA anticheat
+Plants vs. Zombies: Battle for Neighborville	1262240	EA anticheat
+Point Blank		X-Trap, SARD
+POLYGON	1241100	Easy Anti-Cheat
+Post Scriptum	736220	Easy Anti-Cheat
+Predator: Hunting Grounds		Easy Anti-Cheat
+Predecessor	961200	Easy Anti-Cheat
+Prey	480490	PunkBuster
+Primal Carnage	321360	VAC
+Princess Connect! Re:Dive		CrackProof
+Priston Tale		X-Trap
+Project CARS 2	378860	Easy Anti-Cheat
+Project Cumberland		Easy Anti-Cheat
+Project ETHOS	2139090	Easy Anti-Cheat
+Project F	1419640	Easy Anti-Cheat
+Project L33T	2803360	Easy Anti-Cheat
+Project N		Anti-Cheat Expert
+Project Nebula		Easy Anti-Cheat
+Project Sparrow	1618710	Easy Anti-Cheat
+Project Wraith		Easy Anti-Cheat
+Project Xandata	1401240	Easy Anti-Cheat
+Project Zero	2257910	Easy Anti-Cheat
+PROJECT: PLAYTIME	1961460	Easy Anti-Cheat
+Propnight	1743770	BattlEye
+PUBG Lite		Uncheater
+PUBG: Battlegrounds	578080	Zakynthos, BattlEye, UNCHEATER
+PUBG: Battlegrounds (ChallengerMode)		Arkos
+PUBG: Black Budget		Zakynthos
+Punishing: Gray Raven		Anti-Cheat Expert
+Qanga	1648190	Easy Anti-Cheat
+Qplay		nProtect GameGuard
+Quake 3 Arena (ChallengerMode)		Arkos
+Quake 4	2210	PunkBuster
+Quake Champions	611500	Unknown (Custom)
+Quake III Arena	2200	PunkBuster
+Quake III: Team Arena		PunkBuster
+Quake Live	282440	PunkBuster, VAC
+Quantum League	1227800	Easy Anti-Cheat
+R.U.S.E.™	21979	VAC
+R2BEAT (アールツービート)	2340400	nProtect GameGuard
+R2Beat: 音速觉醒		nProtect GameGuard
+Radikal Fighters	2073930	Easy Anti-Cheat
+Ragnarok Begins	2176770	SARD
+Ragnarok Landverse		SARD
+Ragnarok Online	215100	Easy Anti-Cheat, SARD
+Ragnarok Online 2	231060	AhnLab HackShield
+Ragnarok Online Prime		SARD, 4game Guard / Frost Security
+Ragnarok Origin: ROO		ROO In-House Anti-Cheat
+Ragnarok RE:START	660330	Easy Anti-Cheat
+Ragnarok V: Returns		SARD
+Ragnarok: The Lost Memories	1379750	XIGNCODE3
+RaiderZ		nProtect GameGuard
+Rainbow Six: Siege (FACEIT)		FACEIT
+Raise Your Tribe	1908530	Easy Anti-Cheat
+Rakion Chaos Force	1218740	nProtect GameGuard, XIGNCODE3
+Ran Online		nProtect GameGuard
+Rappelz	1342630	nProtect GameGuard
+Realm Royale	813820	Easy Anti-Cheat
+Realm Royale Reforged	813820	Easy Anti-Cheat
+Rec Room	471710	Easy Anti-Cheat
+Record of Lodoss War Online	949690	nProtect GameGuard
+Red Faction®: Armageddon™	55110	VAC
+Red Orchestra 2: Heroes of Stalingrad		VAC, PunkBuster
+Red Orchestra: Ostfront 41-45	1200	VAC
+Red Stone Online	350700	nProtect GameGuard
+Redmatch 2	1280770	Enforcer
+Reign Of Dwarf	1442910	Easy Anti-Cheat
+Reign of Kings	344760	Easy Anti-Cheat
+REMATCH		Easy Anti-Cheat
+Rend	547860	Easy Anti-Cheat
+Resident Evil 6	221040	VAC
+Resident Evil Resistance	952070	Denuvo Anti-Cheat
+Resident Evil Revelations		VAC
+Return Alive	1759220	Easy Anti-Cheat
+Return to Castle Wolfenstein	9010	PunkBuster
+Revelations 2012	201070	VAC
+Revenblade	2247220	Easy Anti-Cheat
+Reverse: 1999	3092660	Anti-Cheat Expert
+RF Online		nProtect GameGuard, Easy Anti-Cheat
+RF ONLINE NEXT		Easy Anti-Cheat
+RhythmNjoy		X-Trap
+Ricochet	60	VAC
+RIDE 5		Easy Anti-Cheat
+Riders of Icarus	442080	nProtect GameGuard
+Riders of Icarus: SEA		nProtect GameGuard
+Riders Republic	2290180	BattlEye
+Ring of Elysium	755790	TenProtect
+Rise of Agon	2077110	Easy Anti-Cheat
+Rising Storm		VAC
+Rising Storm 2: Vietnam	418460	Easy Anti-Cheat
+Risk Your Life		nProtect GameGuard
+Roblox		Hyperion
+Robocraft	301520	Easy Anti-Cheat
+Robocraft 2	1991140	Easy Anti-Cheat
+Robocraft Royale	804810	Easy Anti-Cheat
+Rocket Arena	630700	Easy Anti-Cheat
+Rocket League (ChallengerMode)		Arkos
+Rocket League (FACEIT)		FACEIT
+Rocket League®	252950	Easy Anti-Cheat
+RockShot	653120	Easy Anti-Cheat
+Rogue Company	872200	Easy Anti-Cheat
+ROHAN		nProtect GameGuard
+Roller Coaster Rampage	209610	VAC
+Romance of the Three Kingdoms: The Legend of CaoCao	927130	Nexon Game Security
+Romero's Aftermath		Fredaikis Anti-Cheat, Easy Anti-Cheat
+ROSE Online	215120	nProtect GameGuard
+Royal Crown	1094710	nProtect GameGuard
+Rumble Fighter: Unleashed	357500	nProtect GameGuard
+Rumbleverse		Easy Anti-Cheat
+Run and Fire	360760	XIGNCODE3
+Rust	252490	Easy Anti-Cheat, VAC
+Rusty Hearts		X-Trap
+s&box		VAC
+S.K.I.L.L. - Special Force 2		XIGNCODE3
+S4 League		Easy Anti-Cheat, BattlEye
+Sabotaj		Easy Anti-Cheat
+Sabotaj TR		Easy Anti-Cheat
+SAND		Easy Anti-Cheat
+Sangokushi Online		nProtect GameGuard
+Scavengers	1183940	Easy Anti-Cheat
+Scions of Fate	747970	XIGNCODE3
+SCP: Secret Laboratory	700330	VAC
+SCUM	513710	Easy Anti-Cheat
+SD Gundam Online		X-Trap
+Sea of Thieves	1172620	Easy Anti-Cheat
+Seal Online		nProtect GameGuard
+Sector's Edge	1024890	Easy Anti-Cheat
+Senran Kagura Peach Beach Splash	696170	VAC
+Sentry：Obelisk Of Dawn	1608220	nProtect GameGuard
+Serious Sam 3		VAC
+Shadow Arena	1226470	nProtect GameGuard, XIGNCODE3, Easy Anti-Cheat
+shaiya	2690190	VAC
+Shaiya PH		Easy Anti-Cheat
+Shattered Horizon	18110	VAC
+Shatterline	2087030	Easy Anti-Cheat
+Shoot on Sight	1204040	Easy Anti-Cheat, AnyBrain
+Shot Online	390090	nProtect GameGuard
+Silkroad Online		SARD
+skate.		EA anticheat
+SkidRush		nProtect GameGuard
+Skull and Bones	2853730	BattlEye
+Sky Noon	569530	Easy Anti-Cheat
+SMASH LEGENDS	1352080	nProtect GameGuard
+Smelogs Playground	1799530	Easy Anti-Cheat
+SMITE	386360	Easy Anti-Cheat
+SMITE (ChallengerMode)		Arkos
+Smite 2	2437170	Easy Anti-Cheat
+SMITE 2 (ChallengerMode)		Arkos
+Sniper Elite 4	312660	VAC
+Sniper Elite 5	1029690	Easy Anti-Cheat
+Sniper Elite: Nazi Zombie Army	227100	VAC
+Sniper Elite: Resistance		Denuvo Anti-Cheat, Easy Anti-Cheat
+Sniper Ghost Warrior Contracts	973580	Easy Anti-Cheat
+Snowbreak: Containment Zone (CN)		Anti-Cheat Expert
+Snowbreak: Containment Zone (ROW/INTL)	2668080	Seasun Protect
+Soldier Front 2	239660	XIGNCODE3
+Soldier of Fortune II: Double Helix		PunkBuster
+Solider One		SARD
+Solo Leveling: Arise OVERDRIVE	2373990	XIGNCODE3
+Sonic & All-Stars Racing Transformed Collection		VAC
+Sonic Rumble	2951690	Uncheater
+SOS	619080	BattlEye
+Soul Dossier	1383550	BattlEye
+SoulSaverOnline	542590	XIGNCODE3
+SoulWorker	1377580	nProtect GameGuard
+Space Gears	2302770	BattlEye
+Space Junkies	647590	Easy Anti-Cheat
+Space Nations - Battlearena		Easy Anti-Cheat
+Sparkball	672890	Easy Anti-Cheat
+Special Force 2 - PlayPark PH		Easy Anti-Cheat
+Spectre Divide	2641470	BattlEye
+Spellbreak	1399780	Easy Anti-Cheat
+Spirit Detective	1872760	BattlEye
+Splitgate	677620	EQU8
+Splitgate 2	2918300	RedKard
+Squad	393380	Easy Anti-Cheat, VAC
+Squad 44	736220	Easy Anti-Cheat
+Star Citizen		Easy Anti-Cheat
+STAR WARS™ Battlefront™ (2015)	1237980	FairFight
+STAR WARS™ Battlefront™ II (2017)	1237950	FairFight
+STAR WARS™: Squadrons	1222730	Easy Anti-Cheat
+StarCraft		Warden
+StarCraft II		Warden
+StarCraft: Remastered		Warden
+Starship Troopers: Extermination	1268750	Easy Anti-Cheat
+Starsiege: Deadzone	2170420	Easy Anti-Cheat
+Stay Out	1180380	Easy Anti-Cheat
+Steel Hunters	1691340	Easy Anti-Cheat
+StoneAge		nProtect GameGuard
+Stormdivers	883120	Easy Anti-Cheat
+Stormgate	2012510	Easy Anti-Cheat
+Street Fighter 6 (ESL)		ESL Wire
+Street Fighter V (ESL)		ESL Wire
+Strinova	1282270	Anti-Cheat Expert
+STYLIA		nProtect GameGuard
+Sudden Attack		X-Trap
+Suicide Squad: Kill the Justice League	315210	Easy Anti-Cheat
+Summoners War		nProtect GameGuard
+Summoners War: Chronicles	2167580	nProtect GameGuard
+Summum Aeterna	1815230	Easy Anti-Cheat
+Sunset World Online	1903270	Easy Anti-Cheat
+Super Animal Royale	843380	Unknown (Custom)
+Super Dragon Ball Heroes World Mission	798510	Easy Anti-Cheat
+SUPER PEOPLE	1190340	BattlEye
+SUPER PEOPLE (2025)		BattlEye
+SUPER PEOPLE 2		BattlEye
+SUPERVIVE		NEAC Protect, NetEase Anti-Cheat Expert
+Survarium	355840	BattlEye
+Sven Co-op	225840	VAC
+Sweet Time	2730410	Easy Anti-Cheat
+SWORD ART ONLINE Alicization Lycoris	1009290	Easy Anti-Cheat
+SWORD ART ONLINE Fractured Daydream	1858630	Easy Anti-Cheat
+Sword Art Online Last Recollection	1566880	Easy Anti-Cheat
+Sword Art Online: Fatal Bullet	626690	Easy Anti-Cheat
+Sword Art Online: Integral Factor	2371630	XIGNCODE3
+Sword of Justice		NEAC Protect
+Swords & Soldiers		VAC
+Swords and Soldiers HD		VAC
+SYNCED	1722080	Proxima Game Anti Cheat, Anti-Cheat Expert
+SYNDUALITY Echo of Ada	1245480	Easy Anti-Cheat
+Synergy	17520	VAC
+Tales Runner	328060	X-Trap, AhnLab HackShield, nProtect GameGuard, Easy Anti-Cheat
+Talesweaver		X-Trap
+Tallowmere 2: Curse of the Kittens	655740	VAC
+Tarisland	3126180	Anti-Cheat Expert
+Tasty Shame in Silver Soul!		Easy Anti-Cheat
+Team Fortress 2	440	VAC
+Team Fortress 2 (ChallengerMode)		Arkos
+Team Fortress 2 Classified		VAC
+Team Fortress Classic	20	VAC
+Teamfight Tactics		Vanguard
+Teamfight Tactics (ChallengerMode)		Arkos
+Tekken 7 (ESL)		ESL Wire
+TEMPEST: Tower of Probatio	2552340	nProtect GameGuard
+TERA	212740	XIGNCODE3
+Test Drive Unlimited Solar Crown	1249970	SARD
+The Bornless	2411280	Easy Anti-Cheat
+The Crew™ 2	646910	BattlEye
+The Crew™ Motorfest	2698940	BattlEye
+The Culling	437220	Easy Anti-Cheat
+The Culling 2		Easy Anti-Cheat
+The Cycle: Frontier	1600360	BattlEye
+THE FINALS	2073850	Easy Anti-Cheat, Denuvo Anti-Cheat, AnyBrain
+The Finals (ChallengerMode)		Arkos
+The Finals (CN)		Anti-Cheat Expert
+The First Descendant	2074920	Nexon Game Security, Easy Anti-Cheat
+The Four Kings Casino and Slots	260430	VAC
+The Front	2285150	Anti-Cheat Expert, Easy Anti-Cheat
+The Isle	376210	BattlEye
+The King of Fighters All Star		XIGNCODE3
+The Mean Greens: Plastic Warfare	360940	VAC
+The Midnight Walkers		Anti-Cheat Expert
+The Quinfall	2294660	XIGNCODE3
+The Riflemen	2022330	Easy Anti-Cheat
+The Ship: Murder Party	2400	VAC
+The Ship: Remastered		VAC
+The Texas Chain Saw Massacre	1433140	Easy Anti-Cheat
+Throne and Liberty	2429640	Easy Anti-Cheat
+Tibia		BattlEye, EMAC LAB
+Titanfall	1454890	FairFight
+Titanfall 2	1237970	FairFight
+Tom Clancy's Ghost Recon Breakpoint	2231380	BattlEye
+Tom Clancy's Ghost Recon Wildlands		Easy Anti-Cheat
+Tom Clancy's Ghost Recon: Future Soldier	212630	PunkBuster
+Tom Clancy's Rainbow Six 3: Raven Shield		PunkBuster
+Tom Clancy's Rainbow Six Vegas 2		PunkBuster
+Tom Clancy's Rainbow Six: Lockdown	15000	PunkBuster
+Tom Clancy's Rainbow Six: Vegas	13540	PunkBuster
+Tom Clancy's Rainbow Six® Siege	359550	FairFight, BattlEye
+Tom Clancy's Rainbow Six® Siege X	359550	FairFight, BattlEye, R6 ShieldGuard
+Tom Clancy's Splinter Cell: Pandora Tomorrow		PunkBuster
+Tom Clancy's The Division	365590	FairFight
+Tom Clancy's The Division 2	2221490	Easy Anti-Cheat
+Tom Clancy’s Rainbow Six® Extraction	2379390	Denuvo Anti-Cheat
+Toram Online	1827180	XIGNCODE3
+Total Lockdown	1121710	Easy Anti-Cheat
+Total War: SHOGUN 2	34330	VAC
+Totally Accurate Battlegrounds	823130	Easy Anti-Cheat
+Tower Alliance Online		X-Trap
+Tower of Fantasy	2064650	KSophon
+Tower Unite	394690	VAC
+Tower Wars	214360	VAC
+TOXIKK	324810	VAC
+TRAHA Global	2119490	Easy Anti-Cheat
+Travia		nProtect GameGuard
+Tree of Life	361800	XIGNCODE3
+Tree of Life 2		XIGNCODE3
+Tree of Savior	372000	VAC, Nexon Game Security
+Tree of Savior (Japanese Ver.)		Nexon Game Security
+Tree of Savior (Korean Ver.)		Nexon Game Security
+Trials Rising		Easy Anti-Cheat
+TRIBES 3: Rivals		Easy Anti-Cheat, Denuvo Anti-Cheat
+Trickster		nProtect GameGuard
+Trimurti Online	2083800	Easy Anti-Cheat
+Trinium Wars		nProtect GameGuard
+TwelveSky 2		X-Trap
+TwelveSky 2 Classic		nProtect GameGuard
+Twin Saga	454910	XIGNCODE3
+Umamusume: Pretty Derby	3224770	CrackProof
+Umbrella Corps	390340	Unknown (Custom)
+Uncharted Waters Online	890400	nProtect GameGuard
+Uncharted Waters Online (JPN)		nProtect GameGuard
+Uncharted Waters Online: Age of Revolution		nProtect GameGuard
+Uncharted Waters Origin	1574360	nProtect GameGuard
+Undawn	1881700	Anti-Cheat Expert
+Undecember	1549250	nProtect GameGuard
+Undefeated Online		X-Trap
+United 1944	2152790	Easy Anti-Cheat
+Unreal Tournament 2004 (ChallengerMode)		Arkos
+Unturned	304930	VAC, BattlEye
+V Rising	1604030	Valve Anti-Cheat
+Valorant		Vanguard
+Valorant (FACEIT)		FACEIT
+Vampire: The Masquerade - Bloodhunt	760160	Easy Anti-Cheat, Anti-Cheat Expert
+Vegas Infinite by PokerStars	886250	Easy Anti-Cheat
+Veiled Experts	1979310	BattlEye, Nexon Game Security
+Velev	2790930	Easy Anti-Cheat
+Vicious Circle	556440	Easy Anti-Cheat
+Video Horror Society	611360	Easy Anti-Cheat
+Vigor	2818260	Easy Anti-Cheat
+Vindictus	212160	Nexon Game Security
+Vindictus: Defying Fate		Nexon Game Security
+Voids Adrift	1123160	Easy Anti-Cheat
+VRChat	438100	Easy Anti-Cheat
+Wakerunners		Nexon Game Security
+War of the Roses		VAC
+War of the Vikings		Easy Anti-Cheat
+War Robots	767560	Mail.ru Anti-Cheat
+War Robots: Frontiers	1491000	MY.GAMES Anti-Cheat
+War Rock	880850	AhnLab HackShield, PunkBuster, Easy Anti-Cheat
+War Rock 2		Easy Anti-Cheat
+War Thunder	236390	BattlEye
+War Thunder (ChallengerMode)		Arkos
+Warcos	1769930	Easy Anti-Cheat
+Warcos 2		Easy Anti-Cheat
+WarCraft III		Warden
+WarCraft III (ChallengerMode)		Arkos
+WarCraft III: Reforged		Warden
+WarCraft III: Reforged (ChallengerMode)		Arkos
+Warface	291480	FairFight, Mail.ru Anti-Cheat
+Warface Turkey		Easy Anti-Cheat
+Warface: Clutch		FairFight, MY.GAMES Anti-Cheat
+Warframe	230410	Unknown (Custom)
+Wargame: European Escalation	58610	VAC
+Warhammer 40,000: Darktide	1361210	Easy Anti-Cheat
+Warhammer 40,000: Eternal Crusade	375230	Easy Anti-Cheat
+Warhammer 40,000: Space Marine 2		Easy Anti-Cheat
+Warhammer 40,000: Speed Freeks	2078450	Easy Anti-Cheat
+Warhammer Age of Sigmar: Realms of Ruin (ChallengerMode)		Arkos
+Warhammer: Vermintide 2	552500	Easy Anti-Cheat
+Warhaven	2107670	Nexon Game Security
+Warlords Awakening	838330	nProtect GameGuard
+Watch Dogs®: Legion		BattlEye
+Watch_Dogs® 2	447040	Easy Anti-Cheat
+Wayfinder	1171690	Easy Anti-Cheat
+WBTR - Welcome Back To Reality		Valve Anti-Cheat
+Wickland	321260	VAC
+Wild Assault	2827230	Easy Anti-Cheat
+Wild Card Football	1206370	Easy Anti-Cheat
+Wildgate		Easy Anti-Cheat
+Will To Live Online	707010	Easy Anti-Cheat, VAC
+Witch It	559650	VAC
+Wolfenstein (2009)		PunkBuster
+Wolfenstein: Enemy Territory	1873030	PunkBuster
+WolfTeam		Easy Anti-Cheat, XIGNCODE3
+WolfTeam Turkey		Easy Anti-Cheat
+WolfTeam: Classic		XIGNCODE3
+WolfTeam: Reboot	2170050	XIGNCODE3
+Wonderking		nProtect GameGuard
+Woori Ongame		X-Trap
+World of Tanks	1407200	Unknown (Custom)
+World of Tanks (ESL)		ESL Wire
+World of Tanks Blitz		Unknown (Custom)
+World of Warcraft		Warden
+World of Warcraft (ChallengerMode)		Arkos
+World War 3	674020	Easy Anti-Cheat
+World War II Combat: Iwo Jima		PunkBuster
+World War II Combat: Road to Berlin		PunkBuster
+Worlds Adrift	322780	Easy Anti-Cheat
+Worms Rumble		Easy Anti-Cheat
+WTF: Waifu Tactical Force	2353050	Easy Anti-Cheat
+Wuthering Waves	3513350	Anti-Cheat Expert
+X-beat		X-Trap
+XDefiant		BattlEye
+XERA: Survival	625340	Easy Anti-Cheat
+Yaburi		nProtect GameGuard
+Yogurting		nProtect GameGuard
+Yulgang TH		Easy Anti-Cheat
+Z1 Battle Royale		BattlEye
+Zenless Zone Zero		miHoYo Protect
+Zero Hour	1359090	Denuvo Anti-Cheat
+ZMR		X-Trap
+Zombie Panic! Source	17500	VAC
+Zone4	518660	XIGNCODE3
+Zula Europe		BattlEye
+Zula Global	747610	BattlEye
+Zula Türkiye		BattlEye
+Zyconix	1658740	XIGNCODE3
+zzanggu-springs		nProtect GameGuard
+ヘブンバーンズレッド (Heaven Burns Red)	1973710	Anti-Cheat Expert, Crackproof, WFSDrv
+仙侠世界 (The Mythical Realm)		TenProtect, nProtect GameGuard
+仙侠世界2 (The Mythical Realm 2)		TenProtect, nProtect GameGuard, Anti-Cheat Expert
+全民街篮 (National Street Basketball)		Anti-Cheat Expert
+大海战 Navy Field IV		nProtect GameGuard
+大海战3 Navy Field III		nProtect GameGuard
+新天上碑		nProtect GameGuard
+死寂（Deathly Stillness）		SCUE4
+江湖客栈-单人模式 (Journeyman's Inn)		Anti-Cheat Expert
+生死狙击：战火重燃（国际版）		nProtect GameGuard
+異世界∞異世界 ～次はどの作品を、集めよう～		nProtect GameGuard
+轮回之沙 (Sands of Reincarnation)		TenProtect
