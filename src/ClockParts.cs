@@ -42,37 +42,41 @@ namespace Lounge
     // Solid letters in one style.
     class Letters
     {
-        readonly Typeface face; readonly Color[] paint; readonly Color side; readonly Color? line; readonly double lineWidth, deep, rise; readonly Dictionary<string, Model3DGroup> made = new Dictionary<string, Model3DGroup>(); public readonly double Cap;
+        readonly Typeface face; readonly Color[] paint; readonly Color side; readonly Color? line; readonly double lineWidth, deep, rise, lean; readonly Dictionary<string, Model3DGroup[]> made = new Dictionary<string, Model3DGroup[]>(); public readonly double Cap;
         public Letters(string font, FontWeight weight, Color[] paint, Color side, Color? line, double lineWidth = 3.2, double deep = 15, bool slant = false)
         {
-            face = new Typeface(new FontFamily(font), slant ? FontStyles.Oblique : FontStyles.Normal, weight, FontStretches.Normal); this.paint = paint; this.side = side; this.line = line; this.lineWidth = lineWidth; this.deep = deep; var b = Shape('0').BuildGeometry(new Point()).Bounds; Cap = b.Height; rise = b.Top + b.Height / 2;
+            face = new Typeface(new FontFamily(font), FontStyles.Normal, weight, FontStretches.Normal); lean = slant ? .27 : 0; this.paint = paint; this.side = side; this.line = line; this.lineWidth = lineWidth; this.deep = deep; var b = Shape('0').BuildGeometry(new Point()).Bounds; Cap = b.Height; rise = b.Top + b.Height / 2;
         }
         FormattedText Shape(char c) { return new FormattedText(c.ToString(), CultureInfo.CurrentCulture, FlowDirection.LeftToRight, face, 100, Brushes.Black, 1); }
         public double Width(char c, double em) { return Shape(c).WidthIncludingTrailingWhitespace * em / 100 * (c == ' ' ? 1.1 : 1) + em * .055; }
-        // 100 units to the em, centred on the middle of a digit
-        public Model3DGroup Make(char c, double em)
+        public Model3DGroup Make(char c, double em) { var two = Pair(c, em); var m = new Model3DGroup(); m.Children.Add(two[0]); m.Children.Add(two[1]); m.Freeze(); return m; }
+        // The walls and the face, 100 units to the em, centred on the middle of a digit. Slanted letters are made upright and then leaned over,
+        // so that the clear corners of one face stay off the letter next to it.
+        public Model3DGroup[] Pair(char c, double em)
         {
-            Model3DGroup m; string key = c + "/" + em; if (made.TryGetValue(key, out m)) return m; var f = Shape(c); var g = f.BuildGeometry(new Point(-f.WidthIncludingTrailingWhitespace / 2, -rise)); double k = em / 100;
-            m = new Model3DGroup(); if (!g.IsEmpty()) { var b = Solid.Make(g, deep, 2.4, paint, side, line, lineWidth).Clone(); b.Transform = new ScaleTransform3D(k, k, k); m.Children.Add(b); } m.Freeze(); return made[key] = m;
+            Model3DGroup[] m; string key = c + "/" + em; if (made.TryGetValue(key, out m)) return m; var f = Shape(c); var g = f.BuildGeometry(new Point(-f.WidthIncludingTrailingWhitespace / 2, -rise)); double k = em / 100; m = new[] { new Model3DGroup(), new Model3DGroup() };
+            if (!g.IsEmpty()) { var b = Solid.Make(g, deep, 2.4, paint, side, line, lineWidth); var t = new MatrixTransform3D(new Matrix3D(k, 0, 0, 0, k * lean, k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1)); for (int i = 0; i < 2; i++) { m[i].Children.Add(b.Children[i]); m[i].Transform = t; } }
+            foreach (var x in m) x.Freeze(); return made[key] = m;
         }
     }
 
     // Thick numerals in a row. The ones that change turn over.
     class Numerals : Part
     {
-        class Cell { public char C; public double Em, Width; public readonly ModelVisual3D Body = new ModelVisual3D(); public readonly AxisAngleRotation3D Flip = Axis(1, 0, 0); public readonly TranslateTransform3D Place = new TranslateTransform3D(); }
+        class Cell { public char C; public double Em, Width; public readonly ModelVisual3D Wall = new ModelVisual3D(), Face = new ModelVisual3D(); public readonly AxisAngleRotation3D Flip = Axis(1, 0, 0); public readonly TranslateTransform3D Place = new TranslateTransform3D(); public void Show(Model3DGroup[] m) { Wall.Content = m[0]; Face.Content = m[1]; } }
+        readonly ModelVisual3D walls = new ModelVisual3D(), faces = new ModelVisual3D();       // all walls are drawn before any face: a face is clear around its letter, and would hide what is drawn behind it later
         readonly Letters letters; readonly double em, small, z; readonly List<Cell> cells = new List<Cell>(); readonly Func<Time, string> what;
-        public Numerals(Letters letters, double em = 54, double small = 26, Func<Time, string> what = null, double z = 0) { this.letters = letters; this.em = em; this.small = small; this.z = z; this.what = what ?? (t => t.Full); }
+        public Numerals(Letters letters, double em = 54, double small = 26, Func<Time, string> what = null, double z = 0) { this.letters = letters; this.em = em; this.small = small; this.z = z; this.what = what ?? (t => t.Full); Body.Children.Add(walls); Body.Children.Add(faces); }
         public override void Set(Time t, bool move)
         {
             string now = what(t);
-            while (cells.Count > now.Length) { cells.RemoveAt(0); Body.Children.RemoveAt(0); }      // counted from the right, so 9:59 turns over into 10:00
-            while (cells.Count < now.Length) { var cell = new Cell(); var g = new Transform3DGroup(); g.Children.Add(new RotateTransform3D(cell.Flip)); g.Children.Add(cell.Place); cell.Body.Transform = g; cells.Insert(0, cell); Body.Children.Insert(0, cell.Body); }
+            while (cells.Count > now.Length) { cells.RemoveAt(0); walls.Children.RemoveAt(0); faces.Children.RemoveAt(0); }      // counted from the right, so 9:59 turns over into 10:00
+            while (cells.Count < now.Length) { var cell = new Cell(); var g = new Transform3DGroup(); g.Children.Add(new RotateTransform3D(cell.Flip)); g.Children.Add(cell.Place); cell.Wall.Transform = cell.Face.Transform = g; cells.Insert(0, cell); walls.Children.Insert(0, cell.Wall); faces.Children.Insert(0, cell.Face); }
             for (int i = 0; i < now.Length; i++)
             {
                 var c = cells[i]; if (c.C == now[i] && move) continue; c.C = now[i]; c.Em = char.IsDigit(now[i]) || now[i] == ':' || now[i] == '.' && i < 3 ? em : small; c.Width = letters.Width(c.C, c.Em);
-                if (!move) { Stop(c.Flip, 0); c.Body.Content = letters.Make(c.C, c.Em); continue; }
-                Animate(c.Flip, 0, 90, 150, new QuadraticEase { EasingMode = EasingMode.EaseIn }, () => { c.Body.Content = letters.Make(c.C, c.Em); Ui.From(c.Flip, AxisAngleRotation3D.AngleProperty, -90, 0, 380); }, (now.Length - 1 - i) * 45);
+                if (!move) { Stop(c.Flip, 0); c.Show(letters.Pair(c.C, c.Em)); continue; }
+                Animate(c.Flip, 0, 90, 150, new QuadraticEase { EasingMode = EasingMode.EaseIn }, () => { c.Show(letters.Pair(c.C, c.Em)); Ui.From(c.Flip, AxisAngleRotation3D.AngleProperty, -90, 0, 380); }, (now.Length - 1 - i) * 45);
             }
             Width = cells.Sum(c => c.Width); double x = -Width / 2; foreach (var c in cells) { c.Place.OffsetX = x + c.Width / 2; c.Place.OffsetY = c.Em == em ? 0 : -(em - c.Em) * letters.Cap / 200; c.Place.OffsetZ = z; x += c.Width; }   // small letters stand on the same line
         }
