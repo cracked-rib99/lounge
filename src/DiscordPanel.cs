@@ -17,7 +17,7 @@ namespace Lounge
     class DiscordPanel : Grid
     {
         public static string App = "Discord";                     // process name; tests use a stand-in, or null for none
-        public Func<double> Scale; public Func<Act, UIElement> Glyph; public Action ToFront; public Action<bool> Cover; public Action<string> Say; public Action<Act> Press; public Func<bool> PadMode; public bool Quiet;
+        public Func<double> Scale; public Func<Act, UIElement> Glyph; public Action ToFront; public Action<IntPtr> Restored; public Action<bool> Cover; public Action<string> Say; public Action<Act> Press; public Func<bool> PadMode; public bool Quiet;
         readonly Border frame = new Border { BorderThickness = new Thickness(3), CornerRadius = new CornerRadius(14), BorderBrush = Ui.Edge, Background = Ui.B(255, 6, 18, 0) };
         readonly TextBlock head = Ui.Head("Discord", 38), status = Ui.T("", 28, Ui.Body); readonly StackPanel hints = new StackPanel { Orientation = Orientation.Horizontal };
         readonly DispatcherTimer watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
@@ -25,6 +25,7 @@ namespace Lounge
         const double Side = 90, TopGap = 92, BottomGap = 96, KeysHigh = 384; const int HotKey = 0x4C44;
 
         public bool Open { get { return open; } }
+        public bool Held { get { return w != IntPtr.Zero; } }     // Discord's window is in the frame
         public bool Live { get { int p = pid; return open && p != 0 && Native.PidOf(Native.GetForegroundWindow()) == p; } }     // Discord has the focus; also asked by the pad thread
         public bool Pointing { get { return !typing && Live; } }
 
@@ -76,7 +77,7 @@ namespace Lounge
         public void Close(bool back = true)
         {
             if (!open) return; open = false; watch.Stop(); HideKeys(); Native.UnregisterHotKey(me, HotKey); Visibility = Visibility.Collapsed; Cover(false);
-            Sink(); if (back && w != IntPtr.Zero) was.Restore(w, hidden); w = IntPtr.Zero; pid = 0; if (!Quiet) ToFront();
+            Sink(); if (back && w != IntPtr.Zero) { was.Restore(w, hidden); if (Restored != null) Restored(w); } w = IntPtr.Zero; pid = 0; if (!Quiet) ToFront();
         }
         IntPtr Hook(IntPtr h, int msg, IntPtr wp, IntPtr lp, ref bool handled) { if (msg == 0x312 && wp.ToInt32() == HotKey) { handled = true; Close(); } return IntPtr.Zero; }
 

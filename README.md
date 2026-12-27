@@ -47,9 +47,17 @@ To set your own, open a game's options and choose **Set cover**: pick a recent p
 | Spin the game case | Right stick | |
 | Switch category | LT / RT or LB / RB | [ / ] or Tab |
 | Discord panel | View | F5 |
-| **Return from a game** | **Hold View + Menu for 1 second** | Alt+Tab |
+| **Overlay, in a game** | **Hold View + Menu for 1 second** | Ctrl+Shift+L |
 
 Controllers must be Xbox-compatible (XInput). PlayStation pads need DS4Windows or similar.
+
+## Overlay
+
+While a game you started from Lounge is running, the overlay opens on top of it in the colours of its console: the clock, how long you have played, the volume, Discord, **Go to Lounge** (the game keeps running) and **Quit game**. Left and right change the volume from any line; B or Esc goes back to the game.
+
+- It is a window over the game; nothing is put into the game. Use borderless or windowed mode: a game in exclusive full screen may be minimised while the overlay is open.
+- It does not pause the game. Most games stop listening to the controller while another window has the focus, but some keep listening.
+- Ctrl+Shift+L is only taken while a game is running. It cannot open over a game that runs as administrator.
 
 ## Files
 

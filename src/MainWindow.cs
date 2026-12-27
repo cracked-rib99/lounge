@@ -21,7 +21,7 @@ using Path = System.IO.Path;
 [assembly: AssemblyProduct("Lounge")]
 [assembly: AssemblyDescription("Fullscreen game launcher")]
 [assembly: AssemblyCompany("Personal build")]
-[assembly: AssemblyVersion("1.6.1.0")]
+[assembly: AssemblyVersion("1.7.0.0")]
 
 namespace Lounge
 {
@@ -271,17 +271,33 @@ namespace Lounge
             idle.Tick += (s, e) => { idle.Stop(); Cursor = Cursors.None; };
             var tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; tick.Tick += (s, e) => Status(); tick.Start(); Status();
 
-            runner.Started = () => { var g = runner.Current; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Post(() => { EndStarting(); Status(); if (g != null && runner.Current == g) Discord.Show(g, playingSince); }); };
+            runner.Started = () => { var g = runner.Current; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Post(() => { EndStarting(); Status(); Claim(true); if (g != null && runner.Current == g) Discord.Show(g, playingSince); }); };
             runner.NotDetected = () => Post(() => { EndStarting(); Status(); });
-            runner.Ended = g => Post(() => { Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (!test) Native.Focus(handle); });
+            runner.Ended = g => Post(() => { Claim(false); over.Dismiss(); Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (!test) Native.Focus(handle); });
+            over = new Overlay(runner) { Left = Left, Top = Top, Width = Width, Height = Height, Quiet = test && !OnScreen, Scale = () => Scale, Glyph = Glyph, PadMode = () => PadMode, Battery = () => battery.Text, Mode = SetMode, Lounge = () => Native.Focus(handle), Gone = () => Wear(Own) }; Volume.Pretend = test;
+            SourceInitialized += (s, e) => HwndSource.FromHwnd(handle).AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool done) => { if (msg == 0x312 && w.ToInt32() == OverKey) { done = true; SetMode(false); if (over.Open) over.Resume(); else if (front) runner.Resume(); else OpenOver(); } return IntPtr.Zero; });
             if (!test)
             {
-                pads.IsForeground = () => front || panel.Live; pads.Pointing = () => panel.Pointing;
-                pads.OnAct = a => Post(() => { if (a == Act.Summon) { panel.Close(); Native.Focus(handle); SystemMenu(); return; } Native.SetThreadExecutionState(3); SetMode(true); Handle(a); });
+                pads.IsForeground = () => front || panel.Live || over.Live; pads.Pointing = () => panel.Pointing || over.Pointing;
+                pads.OnAct = a => Post(() => { if (a == Act.Summon) { if (OpenOver()) return; panel.Close(); Native.Focus(handle); SystemMenu(); return; } Native.SetThreadExecutionState(3); SetMode(true); Handle(a); });
                 pads.OnStick = () => Post(() => { Native.SetThreadExecutionState(3); SetMode(true); Stick(); });
                 pads.Start();
             }
         }
+
+        // The overlay over a running game: held View + Menu, or Ctrl + Shift + L, which is only claimed while a game runs.
+        readonly Overlay over; const int OverKey = 0x4C45;
+        void Claim(bool on)
+        {
+            if (test && !OnScreen) return; Native.UnregisterHotKey(handle, OverKey);
+            if (on && !Native.RegisterHotKey(handle, OverKey, 0x4000 | 2 | 4, 0x4C)) Store.Log("Overlay: another program already uses Ctrl + Shift + L");
+        }
+        bool OpenOver()
+        {
+            var g = runner.Current; if (over.Open) return true; if (g == null || !runner.Seen) return false;
+            EndStarting(); panel.Close(); Wear(Look.For(g.Platform)); over.Show(g, playingSince); return true;
+        }
+        Look Own { get { return tab == 1 ? ((ListPage)page[1]).Worn : Look.Xbox; } }     // what the open page wears
 
         // Dresses the whole screen for a platform.
         readonly Scenery scenery = new Scenery(); readonly Badge badge = new Badge();
@@ -309,7 +325,7 @@ namespace Lounge
         void Fit() { double s = Scale; if (s > 0) root.LayoutTransform = new ScaleTransform(s, s); }
         bool Blocked { get { return panel.Open || naming.Open || menu.Open || starting.Visibility == Visibility.Visible || !Loaded_; } }
         void PlaceOrb(int ms = 620) { clock.Size(tab == 0 ? 1.3 : 1, ms); Ui.To(corner, TranslateTransform.YProperty, tab == 0 ? 22 : 0, ms); if (tab == 0) MoveOrb(480, 540, 470, ms); else MoveOrb(156, 118, 80, ms); }
-        void EndStarting() { if (starting.Visibility != Visibility.Visible) return; starting.Visibility = Visibility.Collapsed; pages.Visibility = hints.Visibility = Visibility.Visible; Wear(tab == 1 ? ((ListPage)page[1]).Worn : Look.Xbox); PlaceOrb(); HoldSign(); Hear(); page[tab].Arrive(); }
+        void EndStarting() { if (starting.Visibility != Visibility.Visible) return; starting.Visibility = Visibility.Collapsed; pages.Visibility = hints.Visibility = Visibility.Visible; Wear(Own); PlaceOrb(); HoldSign(); Hear(); page[tab].Arrive(); }
 
         void Status()
         {
@@ -377,7 +393,7 @@ namespace Lounge
             }
             return new Border { Child = t, Height = 34, MinWidth = 34, Padding = new Thickness(s.Length == 1 ? 0 : 11, 0, s.Length == 1 ? 0 : 11, 0), CornerRadius = new CornerRadius(17), Background = fill, BorderThickness = new Thickness(jewel ? 0 : 1.5), BorderBrush = Ui.Rim, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
         }
-        void SetMode(bool pad) { if (pad) Cursor = Cursors.None; if (PadMode != pad) { PadMode = pad; ShowHints(); if (panel.Open) panel.Hint(); } }
+        void SetMode(bool pad) { if (pad) Cursor = Cursors.None; if (PadMode != pad) { PadMode = pad; ShowHints(); if (panel.Open) panel.Hint(); if (over.Open) over.Hint(); } }
         public void Toast(string s) { toastText.Text = s; Ui.To(toast, OpacityProperty, 1); toastTimer.Stop(); toastTimer.Start(); }
 
         public void Play(Game g)
@@ -390,7 +406,7 @@ namespace Lounge
             }
             Sound.Ok();
             try { runner.Launch(g); } catch (Exception e) { Store.Log("Launch " + g.Title + ": " + e.Message); Toast("Could not start " + g.Title + ": " + e.Message); return; }
-            toastTimer.Stop(); Ui.To(toast, OpacityProperty, 0, 80); startText.Text = g.Title.ToUpperInvariant(); startNote.Text = PadMode ? "Starting. Press B to go back. In the game, hold View + Menu to return here." : "Starting. Press Esc to go back.";
+            toastTimer.Stop(); Ui.To(toast, OpacityProperty, 0, 80); startText.Text = g.Title.ToUpperInvariant(); startNote.Text = PadMode ? "Starting. Press B to go back. In the game, hold View + Menu for the overlay." : "Starting. Press Esc to go back. In the game, press Ctrl + Shift + L for the overlay.";
             starting.Visibility = Visibility.Visible; pages.Visibility = hints.Visibility = Visibility.Hidden; Wear(Look.For(g.Platform)); HoldSign(); Hear(); Orb.Kick(true); MoveOrb(Mid, 430, 500, 620); Ui.SlideIn(startText, 0, 400, 200); Ui.SlideIn(startNote, 0, 400, 420);
         }
         public void ToggleFav(Game g)
@@ -579,6 +595,7 @@ namespace Lounge
         void OpenDiscord() { menu.CloseAll(); Sound.Ok(); panel.Show(handle); }
         void Handle(Act a)
         {
+            if (over.Open) { over.Do(a); return; }
             if (starting.Visibility == Visibility.Visible) { if (a == Act.Back) { EndStarting(); Sound.Back(); } return; }
             if (!Loaded_) return;
             if (panel.Open) panel.Do(a); else if (naming.Open) naming.Do(a); else if (a == Act.Discord) OpenDiscord(); else if (menu.Open) menu.Do(a); else if (a == Act.Menu) SystemMenu(); else page[tab].Do(a);
@@ -623,6 +640,11 @@ namespace Lounge
                     UpdateLayout(); var r = new RenderTargetBitmap(1920, 1080, 96, 96, PixelFormats.Pbgra32); r.Render(root);
                     var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(5) + ".png"))) enc.Save(f);
                 }
+                else if (s.StartsWith("over:")) { runner.Current = All.First(g => g.Title == s.Substring(5)); runner.Seen = true; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 4380; OpenOver(); }   // as if that game were running
+                else if (s == "over") Store.Log("overlay: opened=" + OpenOver() + " live=" + over.Live);
+                else if (s.StartsWith("oshot:")) { await Task.Delay(300); over.UpdateLayout(); var r = new RenderTargetBitmap(1920, 1080, 96, 96, PixelFormats.Pbgra32); r.Render(over.View); var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) enc.Save(f); }
+                else if (s == "seen") for (int i = 0; i < 100 && !runner.Seen; i++) await Task.Delay(100);
+                else if (s == "state") Store.Log("state: overlay=" + over.Open + " live=" + over.Live + " lounge=" + front + " running=" + (runner.Current == null ? "none" : runner.Current.Title) + " look=" + Look.Now.Name);
                 else if (s.StartsWith("type:")) page[tab].Typed(s.Substring(5));
                 else if (s == "pad") SetMode(true);
                 else if (s.StartsWith("choose:")) menu.Pick(s.Substring(7));
@@ -677,7 +699,7 @@ namespace Lounge
                 wake = new EventWaitHandle(false, EventResetMode.AutoReset, "Lounge.Wake");
                 if (!first) { wake.Set(); return 0; }   // the running copy brings itself to the front
             }
-            var app = new Application(); int code = 0;
+            var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose }; int code = 0;
             app.DispatcherUnhandledException += (s, e) => { Store.Log("Error: " + e.Exception); e.Handled = script == null; };
             var w = new MainWindow(script != null);
             if (script != null) w.Loaded += async (s, e) => { try { await w.Script(script, arg("--out")); } catch (Exception x) { Store.Log("Test: " + x); code = 1; } w.Close(); };
