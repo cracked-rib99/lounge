@@ -55,7 +55,7 @@ namespace Lounge
         void In() { Ui.From(flip, AxisAngleRotation3D.AngleProperty, -90, 0, 340); }
         void Swap(string what)
         {
-            shown = what; spin = 0; minute = DateTime.Now.Minute; string key = what == Recent ? "" : what; Model3DGroup m; if (!made.TryGetValue(key, out m) || key == "") made[key] = m = Solid(Sign(what), what == Games); holder.Content = m; Pose();
+            shown = what; spin = 0; minute = DateTime.Now.Minute; string key = what == Recent ? "" : what; Model3DGroup m; if (!made.TryGetValue(key, out m) || key == "") made[key] = m = Build(what); holder.Content = m; Pose();
         }
         void Cover(string path)
         {
@@ -91,33 +91,11 @@ namespace Lounge
             }
         }
 
-        // Gives a flat sign depth: a painted face, and a wall along every edge.
-        static Model3DGroup Solid(Geometry g, bool disc)
+        static readonly Color[] face = { Color.FromRgb(255, 255, 206), Color.FromRgb(246, 244, 96), Color.FromRgb(196, 226, 34), Color.FromRgb(150, 206, 20) };
+        static Model3DGroup Build(string what)
         {
-            const double deep = 17, half = 110; const int px = 512; var group = new Model3DGroup(); var wall = new MeshGeometry3D();
-            foreach (var f in g.GetFlattenedPathGeometry(.12, ToleranceType.Absolute).Figures)
-            {
-                var p = new List<Point> { f.StartPoint }; foreach (var s in f.Segments) { var poly = s as PolyLineSegment; if (poly != null) p.AddRange(poly.Points); else p.Add(((LineSegment)s).Point); }
-                for (int i = 0; i < p.Count; i++)
-                {
-                    Point a = p[i], b = p[(i + 1) % p.Count]; var dir = b - a; if (dir.Length < .001) continue; var n = new Vector3D(-dir.Y, -dir.X, 0); n.Normalize(); int at = wall.Positions.Count;
-                    foreach (var q in new[] { new Point3D(a.X, -a.Y, deep), new Point3D(b.X, -b.Y, deep), new Point3D(b.X, -b.Y, -deep), new Point3D(a.X, -a.Y, -deep) }) { wall.Positions.Add(q); wall.Normals.Add(n); }
-                    foreach (int k in new[] { 0, 1, 2, 0, 2, 3 }) wall.TriangleIndices.Add(at + k);
-                }
-            }
-            var side = new DiffuseMaterial(Ui.B(255, 118, 200, 22)); group.Children.Add(new GeometryModel3D(wall, side) { BackMaterial = side });
-            var v = new DrawingVisual();
-            using (var c = v.RenderOpen())
-            {
-                c.PushTransform(new MatrixTransform(px / (half * 2), 0, 0, px / (half * 2), px / 2.0, px / 2.0));
-                var fill = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromRgb(255, 255, 206), 0), new GradientStop(Color.FromRgb(246, 244, 96), .35), new GradientStop(Color.FromRgb(196, 226, 34), .75), new GradientStop(Color.FromRgb(150, 206, 20), 1) }, new Point(.25, 0), new Point(.7, 1));
-                c.DrawGeometry(fill, null, g); c.PushClip(g);
-                if (disc) for (int i = 0; i < 2; i++) for (int k = 0; k < 10; k++) { double a = i * Math.PI + .5 + k * .05, w = .55 - k * .05; c.DrawGeometry(Ui.B(24, 255, 255, 255), null, Geometry.Parse(FormattableString.Invariant($"M 0,0 L {140 * Math.Cos(a):0.#},{140 * Math.Sin(a):0.#} L {140 * Math.Cos(a + w):0.#},{140 * Math.Sin(a + w):0.#} Z"))); }
-                c.DrawGeometry(null, new Pen(Ui.B(255, 255, 255, 232), 5), g); c.Pop(); c.Pop();
-            }
-            var r = new RenderTargetBitmap(px, px, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze();
-            var face = new MeshGeometry3D { Positions = new Point3DCollection(new[] { new Point3D(-half, half, deep), new Point3D(-half, -half, deep), new Point3D(half, -half, deep), new Point3D(half, half, deep) }), TextureCoordinates = new PointCollection(new[] { new Point(0, 0), new Point(0, 1), new Point(1, 1), new Point(1, 0) }), TriangleIndices = new Int32Collection(new[] { 0, 1, 2, 0, 2, 3 }) };
-            var skin = new ImageBrush(r); RenderOptions.SetBitmapScalingMode(skin, BitmapScalingMode.HighQuality); group.Children.Add(new GeometryModel3D(face, new DiffuseMaterial(skin))); group.Freeze(); return group;
+            Action<DrawingContext> sheen = c => { for (int i = 0; i < 2; i++) for (int k = 0; k < 10; k++) { double a = i * Math.PI + .5 + k * .05, w = .55 - k * .05; c.DrawGeometry(Ui.B(24, 255, 255, 255), null, Geometry.Parse(FormattableString.Invariant($"M 0,0 L {140 * Math.Cos(a):0.#},{140 * Math.Sin(a):0.#} L {140 * Math.Cos(a + w):0.#},{140 * Math.Sin(a + w):0.#} Z"))); } };
+            return Solid.Make(Sign(what), 17, 2.33, face, Color.FromRgb(118, 200, 22), Color.FromRgb(255, 255, 232), 5, what == Games ? sheen : null);
         }
     }
 }

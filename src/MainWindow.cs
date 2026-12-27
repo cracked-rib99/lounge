@@ -21,7 +21,7 @@ using Path = System.IO.Path;
 [assembly: AssemblyProduct("Lounge")]
 [assembly: AssemblyDescription("Fullscreen game launcher")]
 [assembly: AssemblyCompany("Personal build")]
-[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
 
 namespace Lounge
 {
@@ -229,7 +229,7 @@ namespace Lounge
         public List<Game> All = new List<Game>(), Visible = new List<Game>(); public bool Loaded_, PadMode; public readonly Orb Orb = new Orb();
         readonly Grid root = new Grid(), pages = new Grid();
         readonly StackPanel hints = new StackPanel { Orientation = Orientation.Horizontal };
-        readonly TextBlock clock = Ui.T("", 25, Ui.Body, true), battery = new TextBlock { FontFamily = Ui.Icons, FontSize = 25, Foreground = Ui.Body, Margin = new Thickness(0, 0, 20, 0), VerticalAlignment = VerticalAlignment.Center };
+        readonly Clock clock = new Clock(); readonly TranslateTransform corner = new TranslateTransform(); readonly TextBlock battery = new TextBlock { FontFamily = Ui.Icons, FontSize = 25, Foreground = Ui.Body, Margin = new Thickness(0, 0, 24, 0), VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock running = Ui.T("", 22, Ui.Bright, true), toastText = Ui.T("", 24), startText = Ui.Head("", 44), startNote = Ui.T("", 24, Ui.Body), splash = Ui.Head("Lounge", 64);
         readonly Grid toast, starting = new Grid { Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
         readonly Border black = new Border { Background = Brushes.Black, Opacity = 0, IsHitTestVisible = false }; readonly Dialog menu = new Dialog(); readonly DiscordPanel panel = new DiscordPanel(); readonly Runner runner = new Runner(); readonly PadReader pads = new PadReader();
@@ -249,9 +249,9 @@ namespace Lounge
             foreach (var p in page) { p.Visibility = Visibility.Hidden; pages.Children.Add(p); }
             root.Children.Add(pages);
 
-            var right = new StackPanel { Orientation = Orientation.Horizontal };
-            running.Margin = new Thickness(0, 0, 32, 0); running.MaxWidth = 620; running.VerticalAlignment = VerticalAlignment.Center; running.Cursor = Cursors.Hand; running.MouseLeftButtonUp += (s, e) => SystemMenu();
-            right.Children.Add(running); right.Children.Add(battery); right.Children.Add(clock); root.Children.Add(Ui.Place(right, 0, 62, 90, 0, HorizontalAlignment.Right));
+            var right = new StackPanel { Orientation = Orientation.Horizontal, Height = 144, RenderTransform = corner };
+            running.Margin = new Thickness(0, 0, 32, 0); running.MaxWidth = 560; running.VerticalAlignment = VerticalAlignment.Center; running.Cursor = Cursors.Hand; running.MouseLeftButtonUp += (s, e) => SystemMenu();
+            right.Children.Add(running); right.Children.Add(battery); right.Children.Add(clock); root.Children.Add(Ui.Place(right, 0, 0, 90, 0, HorizontalAlignment.Right));
             hints.IsHitTestVisible = false; root.Children.Add(Ui.Place(hints, 0, 0, 90, 38, HorizontalAlignment.Right, VerticalAlignment.Bottom));
 
             toastText.Margin = new Thickness(38, 16, 38, 18); toast = Ui.Panel(toastText, 32); toast.Opacity = 0; toast.IsHitTestVisible = false; root.Children.Add(Ui.Place(toast, 0, 0, 0, 104, HorizontalAlignment.Center, VerticalAlignment.Bottom));
@@ -263,7 +263,7 @@ namespace Lounge
 
             SizeChanged += (s, e) => Fit(); Loaded += (s, e) => { Fit(); Orb.MoveTo(Mid, 440, test ? 460 : 8, 1); if (!test) { Orb.MoveTo(Mid, 440, 460, 1000); Orb.Kick(true); Ui.From(splash, OpacityProperty, 0, 1, 600, 450); Fade(1, 0, 500); } Rescan(false); };
             SourceInitialized += (s, e) => handle = new WindowInteropHelper(this).Handle;
-            Activated += async (s, e) => { front = true; Hear(); Orb.Run(Look.Now == Look.Xbox); scenery.Run(true); if (panel.Open) { await Task.Delay(250); if (front) panel.Raise(); } }; Deactivated += (s, e) => { front = false; Hear(); Orb.Run(false); scenery.Run(false); };   // no drawing behind a game
+            Activated += async (s, e) => { front = true; Hear(); Orb.Run(Look.Now == Look.Xbox); scenery.Run(true); clock.Run(true); if (panel.Open) { await Task.Delay(250); if (front) panel.Raise(); } }; Deactivated += (s, e) => { front = false; Hear(); Orb.Run(false); scenery.Run(false); clock.Run(false); };   // no drawing behind a game
             menu.Chose = () => Orb.Kick();
             PreviewKeyDown += OnKey; PreviewTextInput += (s, e) => { if (!Blocked && page[tab].Typed(e.Text)) e.Handled = true; };
             MouseWheel += (s, e) => { SetMode(false); Handle(e.Delta > 0 ? Act.Up : Act.Down); };
@@ -287,7 +287,7 @@ namespace Lounge
         readonly Scenery scenery = new Scenery(); readonly Badge badge = new Badge();
         public void Wear(Look l)
         {
-            if (l == Look.Now) return; Look.Wear(l); scenery.Show(l); badge.Show(l); bool own = l == Look.Xbox; Ui.To(Orb, OpacityProperty, own ? 1 : 0, 220); if (front) Orb.Run(own); if (Loaded_) ShowHints();
+            if (l == Look.Now) return; Look.Wear(l); clock.Refresh(); scenery.Show(l); badge.Show(l); bool own = l == Look.Xbox; Ui.To(Orb, OpacityProperty, own ? 1 : 0, 220); if (front) Orb.Run(own); if (Loaded_) ShowHints();
         }
         void MoveOrb(double x, double y, double size, int ms) { Orb.MoveTo(x, y, size, ms); badge.MoveTo(x, y, Math.Min(size * 1.55, 420), ms); }
         // The orb holds the sign of the lit choice, or of the open page. Starting a game empties it.
@@ -308,12 +308,12 @@ namespace Lounge
         // Everything is laid out for a 1080-high screen and scaled to the real one.
         void Fit() { double s = Scale; if (s > 0) root.LayoutTransform = new ScaleTransform(s, s); }
         bool Blocked { get { return panel.Open || naming.Open || menu.Open || starting.Visibility == Visibility.Visible || !Loaded_; } }
-        void PlaceOrb(int ms = 620) { if (tab == 0) MoveOrb(480, 540, 470, ms); else MoveOrb(156, 118, 80, ms); }
+        void PlaceOrb(int ms = 620) { clock.Size(tab == 0 ? 1.3 : 1, ms); Ui.To(corner, TranslateTransform.YProperty, tab == 0 ? 22 : 0, ms); if (tab == 0) MoveOrb(480, 540, 470, ms); else MoveOrb(156, 118, 80, ms); }
         void EndStarting() { if (starting.Visibility != Visibility.Visible) return; starting.Visibility = Visibility.Collapsed; pages.Visibility = hints.Visibility = Visibility.Visible; Wear(tab == 1 ? ((ListPage)page[1]).Worn : Look.Xbox); PlaceOrb(); HoldSign(); Hear(); page[tab].Arrive(); }
 
         void Status()
         {
-            clock.Text = DateTime.Now.ToShortTimeString();
+            clock.Refresh();
             battery.Text = !pads.Connected ? "" : pads.BatteryLevel < 0 ? "\uE7FC" : new[] { "\uE850", "\uE853", "\uE856", "\uE83F" }[Math.Min(3, pads.BatteryLevel)];
             running.Text = runner.Current != null && runner.Seen ? "Running: " + runner.Current.Title : "";
         }
@@ -616,7 +616,7 @@ namespace Lounge
                     else if (gaps.Count > 0) { var by = gaps.OrderBy(v => v).ToList(); Store.Log("fps " + s.Substring(4) + ": " + (1000 / gaps.Average()).ToString("0") + " average, 95% of frames within " + by[(int)(by.Count * .95)].ToString("0") + " ms, longest " + by.Last().ToString("0") + " ms, " + by.Count + " frames"); }
                     gaps.Clear(); continue;
                 }
-                if (s == "anim") { Ui.NoAnim = false; CaseView.Force = true; Orb.Run(true); continue; }
+                if (s == "anim") { Ui.NoAnim = false; CaseView.Force = true; Orb.Run(true); clock.Run(true); continue; }
                 if (s.StartsWith("shot:") || s.StartsWith("snap:"))
                 {
                     for (int i = 0, calm = 0; s[1] == 'h' && i < 200 && calm < 5; i++) { await Task.Delay(20); calm = Images.Pending == 0 ? calm + 1 : 0; }
@@ -635,6 +635,7 @@ namespace Lounge
                 else if (s == "scanned") while (scanning) await Task.Delay(30);
                 else if (s.StartsWith("night:")) { var v = s.Split(':'); Store.Log(await Task.Run(() => Night.Save(Path.Combine(dir, "night" + v[2] + ".wav"), int.Parse(v[1]), int.Parse(v[2])))); }
                 else if (s == "hear") { Sound.Mute = false; Hear(); } else if (s == "hush") { Sound.Mute = true; Night.Play(false); } else if (s == "heard") Store.Log("night: " + Night.Played + " buffers played");
+                else if (s.StartsWith("time:")) { Clock.Fixed = DateTime.Today.Add(TimeSpan.Parse(s.Substring(5).Replace('.', ':'))); clock.Refresh(); }
                 else if (s == "fetched") while (GamesDb.Busy) await Task.Delay(300);
                 else if (s.StartsWith("keys:")) { var v = (FrameworkElement)panel.Keys.Content; var r = new RenderTargetBitmap((int)(v.ActualWidth * v.LayoutTransform.Value.M11) + 40, (int)(v.ActualHeight * v.LayoutTransform.Value.M22) + 40, 96, 96, PixelFormats.Pbgra32); r.Render(v); var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(5) + ".png"))) enc.Save(f); }
                 else if (s.StartsWith("stick:")) { var v = s.Split(':'); float x, y; PadReader.Ease(int.Parse(v[1]), int.Parse(v[2]), out x, out y); testStick = new Vector(x, y); if (x != 0 || y != 0) Stick(); }
