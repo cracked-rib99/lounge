@@ -13,7 +13,7 @@ namespace Lounge
 {
     class Medal
     {
-        public string Id, Name, Text, Icon = "\uE735", Picture, Unit = ""; public int Tier; public long Have, Need = 1, When; public bool Got, Hidden;
+        public string Id, Name, Text, Icon = "\uE735", Picture, Badge, Extra, Unit = ""; public int Tier; public long Have, Need = 1, When; public bool Got, Hidden;
         public int Points { get { return new[] { 0, 10, 25, 50, 100 }[Tier]; } }
         public string Progress { get { return Need <= 1 ? "" : Math.Min(Have, Need).ToString("N0") + " of " + Need.ToString("N0") + Unit; } }
         public string Date { get { return !Got ? "" : When == 0 ? "Unlocked" : DateTimeOffset.FromUnixTimeSeconds(When).LocalDateTime.ToString("d MMM yyyy"); } }
@@ -53,6 +53,7 @@ namespace Lounge
             add("shelf", "Curator", "Fill a collection with 5 games", "\uE82D", 1, Shelves.All.Count == 0 ? 0 : Shelves.All.Max(s => s.Games.Count), 5, " games"); add("art", "Interior Designer", "Give a game a cover of your own", "\uE790", 1, yes(games.Any(g => MyArt.Has(g, false) || MyArt.Has(g, true))), 1, "");
             add("library100", "Full Shelves", "Have 100 games in Lounge", "\uE8F1", 1, games.Count, 100, " games"); add("library500", "Need More Shelves", "Have 500 games in Lounge", "\uE8F1", 3, games.Count, 500, " games");
             if (steam > 0) { add("steam100", "Trophy Hunter", "Unlock 100 Steam achievements", "\uE7C1", 2, steam, 100, ""); add("steam500", "Trophy Room", "Unlock 500 Steam achievements", "\uE7C1", 3, steam, 500, ""); add("perfect", "Nothing Left to Do", "Unlock every achievement of a Steam game", "\uE73E", 3, yes(SteamMedals.All(games).Any(g => g.Medals.Count > 0 && g.Got == g.Medals.Count)), 1, ""); }
+            if (Retro.Ready) { int old = Retro.Total; add("retro25", "Old School", "Unlock 25 on RetroAchievements", "\uE81C", 2, old, 25, ""); add("retro250", "Old Master", "Unlock 250 on RetroAchievements", "\uE81C", 4, old, 250, ""); add("mastered", "Nothing Left to Prove", "Unlock everything in a game on RetroAchievements", "\uE73E", 4, yes(Retro.Mastered), 1, ""); }
             foreach (var k in Consoles.All.Where(k => games.Any(g => g.Platform == k.Name) || places.Contains(k.Name))) l1.Add(new Medal { Id = "on:" + k.Name, Name = k.Name + " Regular", Text = "Play " + k.Name + " games for 5 hours", Picture = k.Name, Tier = 2, Have = log.Where(s => s.Platform == k.Name).Sum(s => s.Seconds) / 3600, Need = 5, Unit = " hours" });
             lock (gate) foreach (var m in l1) { long t; if (Kept.TryGetValue(m.Id, out t)) { m.Got = true; m.When = t; m.Have = Math.Max(m.Have, m.Need); } }
             return l1;
@@ -65,7 +66,7 @@ namespace Lounge
         }
     }
 
-    class SteamGame { public string App, Name; public List<Medal> Medals = new List<Medal>(); public int Got { get { return Medals.Count(m => m.Got); } } public long Last { get { return Medals.Count == 0 ? 0 : Medals.Max(m => m.When); } } }
+    class SteamGame { public string App, Name, Console; public int Have, Most; public long Seen; public List<Medal> Medals = new List<Medal>(); public int Got { get { return Medals.Count(m => m.Got); } } public long Last { get { return Medals.Count == 0 ? 0 : Medals.Max(m => m.When); } } }
 
     // Steam's achievements, from the files Steam keeps on this PC. Read only; nothing is asked of Steam or the network.
     static class SteamMedals
@@ -148,38 +149,50 @@ namespace Lounge
     // Lounge's achievements and those of every Steam game, side by side.
     class AchievementsPage : Page
     {
-        class Source { public string Name, Value; public List<Medal> Medals; public string App; }
+        class Source { public string Name, Value; public List<Medal> Medals; public string App, Console; public int Retro; public long Last; }
         const int Lines = 12, Cards = 7; readonly TextBlock head = Ui.Head("Achievements", 50), sub = Ui.T("", 24, Ui.Dim), place = Ui.T("", 24, Ui.Dim), about = Ui.T("", 24, Ui.Body); readonly StackPanel left = new StackPanel(), right = new StackPanel(); readonly Grid one, two; readonly List<Capsule> rows = new List<Capsule>();
-        List<Source> all = new List<Source>(); int index, top, at, first; bool inside; public string Want;       // Want: the Steam game to open with
+        List<Source> all = new List<Source>(); int index, top, at, first; bool inside; public string Want;       // Want: the game to open with
+        readonly System.Windows.Threading.DispatcherTimer dwell = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) }; int asking; readonly HashSet<int> failed = new HashSet<int>(); bool badges;
 
         public AchievementsPage(MainWindow h) : base(h)
         {
             Children.Add(Ui.Place(head, 236, 56, 420)); Children.Add(Ui.Place(sub, 238, 128, 420)); left.Margin = new Thickness(24, 27, 24, 27); one = Ui.Panel(left); one.Width = 640; one.Height = 726; Children.Add(Ui.Place(one, 90, 212, 0, 0, HorizontalAlignment.Left));
             right.Margin = new Thickness(28, 27, 28, 27); two = Ui.Panel(right); two.Height = 726; Children.Add(Ui.Place(two, 754, 212, 90)); Children.Add(Ui.Place(place, 108, 962, 0, 0, HorizontalAlignment.Left));
+            dwell.Tick += (s, e) => { dwell.Stop(); Look2(); };
             for (int i = 0; i < Lines; i++) { int n = i; var c = new Capsule(56, 25, true); rows.Add(c); left.Children.Add(c); c.MouseLeftButtonUp += (s, e) => { if (top + n < all.Count) { inside = false; index = top + n; at = first = 0; Sound.Move(); Fill(); } }; }
         }
         public override string[] Hints { get { return inside ? new[] { "Left|Games", "Back|Back" } : new[] { "Right|Look closer", "Back|Back" }; } }
         public override void Reload() { if (IsVisible) { Gather(); Fill(); } }
-        public override void Entered() { inside = false; at = first = 0; Gather(); if (Want != null) { index = Math.Max(0, all.FindIndex(s => s.App == Want)); Want = null; } Fill(); }
+        public override void Entered() { inside = false; at = first = 0; failed.Clear(); Gather(); Host.RetroSync(); if (Want != null) { index = Math.Max(0, all.FindIndex(s => s.App == Want)); Want = null; } Fill(); }
         public override void Arrive() { Ui.SlideIn(head, -80, 320, 120); Ui.SlideIn(sub, -80, 320, 160); Ui.Unfold(one, 300, 100); Ui.Unfold(two, 300, 190); }
         void Gather()
         {
-            string keep = index < all.Count ? all[index].Name : null; var mine = Medals.All(Host.All); var steam = SteamMedals.All(Host.All).OrderByDescending(g => g.Last).ThenBy(g => g.Name).ToList();
+            string keep = index < all.Count ? all[index].App ?? "" : ""; var old = Retro.Games(); var mine = Medals.All(Host.All); var steam = SteamMedals.All(Host.All).OrderByDescending(g => g.Last).ThenBy(g => g.Name).ToList();
             Func<IEnumerable<Medal>, List<Medal>> sort = l => l.OrderByDescending(m => m.Got).ThenByDescending(m => m.When).ThenByDescending(m => m.Got ? 0 : (double)m.Have / m.Need).ToList();
-            all = new List<Source> { new Source { Name = "Lounge", Value = mine.Count(m => m.Got) + " of " + mine.Count, Medals = sort(mine) } }; all.AddRange(steam.Select(g => new Source { Name = g.Name, App = g.App, Value = g.Got == g.Medals.Count ? "All " + g.Got : g.Got + " of " + g.Medals.Count, Medals = sort(g.Medals) }));
-            index = Math.Max(0, all.FindIndex(s => s.Name == keep)); sub.Text = mine.Where(m => m.Got).Sum(m => m.Points).ToString("N0") + " Lounge points" + (steam.Count == 0 ? "" : ", " + steam.Sum(g => g.Got).ToString("N0") + " Steam achievements in " + steam.Count(g => g.Got > 0) + " games");
+            all = new List<Source> { new Source { Name = "Lounge", Value = mine.Count(m => m.Got) + " of " + mine.Count, Medals = sort(mine) } }; Func<int, int, string> count = (a, b) => a >= b ? "All " + a : a + " of " + b;
+            all.AddRange(steam.Select(g => new Source { Name = g.Name, App = g.App, Value = count(g.Got, g.Medals.Count), Medals = sort(g.Medals), Last = g.Last }).Concat(old.Select(g => new Source { Name = g.Name, App = g.App, Value = count(g.Have, g.Most), Medals = sort(g.Medals), Last = g.Seen, Console = g.Console, Retro = int.Parse(g.App.Substring(3)) })).OrderByDescending(s => s.Last).ThenBy(s => s.Name));
+            index = Math.Max(0, all.FindIndex(s => (s.App ?? "") == keep)); if (all[index].Medals.Count == 0) inside = false; sub.Text = mine.Where(m => m.Got).Sum(m => m.Points).ToString("N0") + " Lounge points" + (steam.Count == 0 ? "" : ", " + steam.Sum(g => g.Got).ToString("N0") + " Steam achievements in " + steam.Count(g => g.Got > 0) + " games") + (Retro.Ready ? ", " + Retro.Total.ToString("N0") + " RetroAchievements" : "");
         }
         void Fill()
         {
             if (all.Count == 0) return; top = Math.Max(0, Math.Min(top, all.Count - Lines)); if (index < top) top = index; if (index >= top + Lines) top = index - Lines + 1;
             for (int i = 0; i < Lines; i++) { var c = rows[i]; c.Visibility = top + i < all.Count ? Visibility.Visible : Visibility.Hidden; if (top + i >= all.Count) continue; c.Corners(); c.Set(all[top + i].Name, all[top + i].Value); c.Light(top + i == index); c.Opacity = inside && top + i == index ? .6 : 1; }
             var l = all[index].Medals; at = Math.Max(0, Math.Min(at, l.Count - 1)); if (at < first) first = at; if (at >= first + Cards) first = at - Cards + 1; right.Children.Clear();
-            for (int i = first; i < Math.Min(l.Count, first + Cards); i++) right.Children.Add(Card(l[i], inside && i == at, i)); place.Text = inside ? at + 1 + " of " + l.Count : index + 1 + " of " + all.Count; Host.ShowHints();
+            for (int i = first; i < Math.Min(l.Count, first + Cards); i++) right.Children.Add(Card(l[i], inside && i == at, i)); place.Text = inside ? at + 1 + " of " + l.Count : index + 1 + " of " + all.Count + (all[index].Console == null ? "" : ", " + all[index].Console);
+            if (l.Count == 0) { var t = Ui.T(failed.Contains(all[index].Retro) ? "RetroAchievements did not answer. Try again later." : "Asking RetroAchievements", 26, Ui.Dim); t.Margin = new Thickness(24, 24, 0, 0); right.Children.Add(t); } dwell.Stop(); dwell.Start(); Host.ShowHints();
+        }
+        // What is missing for the game that is looked at is fetched once the list has come to rest.
+        void Look2()
+        {
+            if (!IsVisible || index >= all.Count || all[index].Retro == 0) return; var s = all[index]; int id = s.Retro;
+            if (Retro.Stale(id)) { if (asking != 0 || failed.Contains(id)) return; asking = id; System.Threading.Tasks.Task.Run(() => Retro.Detail(id)).ContinueWith(t => Host.Post(() => { asking = 0; if (t.IsFaulted) { failed.Add(id); Store.Log("RetroAchievements: " + (t.Exception.GetBaseException() is Retro.Failure ? t.Exception.GetBaseException().Message : t.Exception.GetBaseException().ToString())); } Reload(); })); return; }
+            var want = s.Medals.Skip(first).Take(Cards).Select(m => m.Badge).Where(b => Retro.Badge(b) == null).ToList(); if (want.Count == 0 || badges) return; badges = true;
+            System.Threading.Tasks.Task.Run(() => Retro.Fetch(want)).ContinueWith(t => Host.Post(() => { badges = false; if (!t.IsFaulted && t.Result && IsVisible) Fill(); }));
         }
         FrameworkElement Card(Medal m, bool lit, int n)
         {
-            var d = new DockPanel { Margin = new Thickness(12, 0, 24, 0), LastChildFill = true }; var gem = Medallion.Make(74, m.Icon, m.Tier, m.Got, Look.Now, m.Picture); gem.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(gem, Dock.Left); d.Children.Add(gem); Brush strong = lit ? Ui.Ink : m.Got ? Ui.Bright : Ui.Dim, soft = lit ? Ui.Ink : m.Got ? Ui.Body : Ui.Dim; bool secret = m.Hidden && !m.Got;
-            var side = Ui.T(m.Got ? m.Date : m.Progress, 21, soft); side.VerticalAlignment = VerticalAlignment.Center; side.Margin = new Thickness(20, 0, 0, 0); DockPanel.SetDock(side, Dock.Right); d.Children.Add(side);
+            var d = new DockPanel { Margin = new Thickness(12, 0, 24, 0), LastChildFill = true }; var gem = Medallion.Make(74, m.Icon, m.Tier, m.Got, Look.Now, m.Picture, Retro.Badge(m.Badge)); gem.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(gem, Dock.Left); d.Children.Add(gem); Brush strong = lit ? Ui.Ink : m.Got ? Ui.Bright : Ui.Dim, soft = lit ? Ui.Ink : m.Got ? Ui.Body : Ui.Dim; bool secret = m.Hidden && !m.Got;
+            var side = Ui.T(m.Got ? m.Date : m.Extra ?? m.Progress, 21, soft); side.VerticalAlignment = VerticalAlignment.Center; side.Margin = new Thickness(20, 0, 0, 0); DockPanel.SetDock(side, Dock.Right); d.Children.Add(side);
             var w = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(20, 0, 0, 0) }; w.Children.Add(Ui.T(secret ? "Secret achievement" : m.Name, 26, strong, true)); string s = secret ? "Keep playing to find out" : m.Text; if (s != "") w.Children.Add(Ui.T(s, 21, soft));
             if (!m.Got && m.Need > 1) { var bar = new Grid { Height = 6, Width = 420, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) }; bar.Children.Add(new Border { Background = Ui.Hair, CornerRadius = new CornerRadius(3) }); if (m.Have > 0) bar.Children.Add(new Border { Background = lit ? Ui.Ink : Ui.Lit, CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Max(6, 420.0 * Math.Min(m.Have, m.Need) / m.Need) }); w.Children.Add(bar); }
             d.Children.Add(w); var b = new Border { Height = 96, CornerRadius = new CornerRadius(48 * Look.Now.Round), Background = lit ? Ui.Lit : Brushes.Transparent, Child = d, Cursor = Cursors.Hand }; b.MouseLeftButtonUp += (o, e) => { inside = true; at = n; Sound.Move(); Fill(); }; return b;
@@ -189,7 +202,7 @@ namespace Lounge
             int n = inside ? all[index].Medals.Count : all.Count;
             if (a == Act.Up || a == Act.Down) { int d = a == Act.Up ? n - 1 : 1; if (inside) at = (at + d) % n; else { index = (index + d) % n; at = first = 0; } if (inside && at == 0) first = 0; Sound.Move(); Fill(); }
             else if (a == Act.PrevTab || a == Act.NextTab || a == Act.PrevFilter || a == Act.NextFilter) { int d = (inside ? Cards : Lines) * (a == Act.PrevTab || a == Act.PrevFilter ? -1 : 1); if (inside) at = Math.Max(0, Math.Min(n - 1, at + d)); else { index = Math.Max(0, Math.Min(n - 1, index + d)); at = first = 0; } Sound.Move(); Fill(); }
-            else if (!inside && (a == Act.Right || a == Act.Accept)) { inside = true; Sound.Ok(); Fill(); } else if (inside && (a == Act.Left || a == Act.Back)) { inside = false; Sound.Back(); Fill(); }
+            else if (!inside && (a == Act.Right || a == Act.Accept)) { if (all[index].Medals.Count == 0) return; inside = true; Sound.Ok(); Fill(); } else if (inside && (a == Act.Left || a == Act.Back)) { inside = false; Sound.Back(); Fill(); }
             else if (a == Act.Back) { Sound.Back(); Host.Go(0); }
         }
     }

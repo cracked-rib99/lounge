@@ -82,7 +82,20 @@ Lounge tells you things with a card at the top of the screen, over a game too, i
 
 - Lounge's come from your play history, library, collections and pictures; what you did before counts too. They are checked every 20 seconds, also in a game, and kept in `data\achievements.json`.
 - Steam's are read from the files Steam keeps on this PC (`appcache\stats`), for the account that is signed in. Nothing is asked of Steam or the internet, and only games Steam has stored here are listed.
-- RetroAchievements, for the emulators, are not read.
+- RetroAchievements can be added; see below.
+
+### RetroAchievements
+
+For old games, from [retroachievements.org](https://retroachievements.org). Off until you add your own web key:
+
+1. Sign in on the site, open **Settings** and copy the web API key.
+2. In Lounge: **Settings > RetroAchievements > Paste key**, then type your user name there.
+
+Your games then appear on the achievements page, in a game's own menu, and in the overlay, with the site's badges. While you play, Lounge asks once a minute whether something was unlocked and shows a card; as most emulators show their own at once, **Cards during a game** can be turned off.
+
+- The unlocking is done by the emulator, which needs its own sign-in to RetroAchievements in its settings. Lounge only reads.
+- Games are matched by name and console. If the names differ, open **Achievements** in the game's menu and pick the right one. Lounge also learns it from the first unlock.
+- Sent to the site: your key, your user name, and the numbers of consoles and games asked about. The key is encrypted for your Windows account in `data\retro.key`; answers are kept in `data\retro.json` and badges in `data\badges`.
 
 ## Extras
 

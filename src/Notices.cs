@@ -18,7 +18,7 @@ using Windows.UI.Notifications.Management;
 namespace Lounge
 {
     enum Alert { Medal, Message, App, Pad, Time, Lounge }
-    class Notice { public Alert Kind; public string Title = "", Text = "", Icon = "\uE7E7", Picture; public int Tier; public DateTime When = DateTime.Now; public Action Open; }
+    class Notice { public Alert Kind; public string Title = "", Text = "", Icon = "\uE7E7", Picture, Badge; public int Tier; public DateTime When = DateTime.Now; public Action Open; }
 
     // Everything Lounge has to tell: shown one at a time as a card at the top of the screen, over a game too, and kept in a list until Lounge closes.
     static class Notices
@@ -67,7 +67,7 @@ namespace Lounge
             title.Text = n.Title; text.Text = n.Text; text.Visibility = n.Text == "" ? Visibility.Collapsed : Visibility.Visible; title.FontFamily = new FontFamily(l.Font == "Bahnschrift" ? "Bahnschrift, Segoe UI" : l.Font); title.FontStyle = l.Slant ? FontStyles.Oblique : FontStyles.Normal; title.FontWeight = l.Font.StartsWith("Arial Black") || l.Font.StartsWith("Impact") ? FontWeights.Normal : FontWeights.Bold;
             title.Foreground = new SolidColorBrush(l.Bright); text.Foreground = new SolidColorBrush(l.Body); title.MaxWidth = text.MaxWidth = 690; words.Measure(new Size(2000, 200)); wide = Math.Max(300, Math.Min(690, Math.Max(title.DesiredSize.Width, text.DesiredSize.Width)) + 88 + 58); words.Width = wide - 6 - 88;
             Func<Color, Color> solid = c => Color.FromArgb(246, c.R, c.G, c.B); body.Background = new LinearGradientBrush(solid(l.Sheet1), solid(l.Sheet2), 90); body.BorderBrush = new LinearGradientBrush(l.Edge1, l.Edge2, 90); body.CornerRadius = new CornerRadius(6 + 42 * l.Round); row.Effect = new DropShadowEffect { Color = l.Light ? Colors.Black : l.Glow, BlurRadius = 34, ShadowDepth = 0, Opacity = l.Light ? .5 : .75 };
-            gem.Children.Clear(); gem.Children.Add(Medallion.Make(116, n.Icon, n.Tier, true, l, n.Picture)); root.LayoutTransform = new ScaleTransform(scale, scale); Width = W * scale; Height = H * scale; var host = Application.Current.MainWindow; Left = host.Left + (host.Width - Width) / 2; Top = host.Top;
+            gem.Children.Clear(); gem.Children.Add(Medallion.Make(116, n.Icon, n.Tier, true, l, n.Picture, Retro.Badge(n.Badge))); root.LayoutTransform = new ScaleTransform(scale, scale); Width = W * scale; Height = H * scale; var host = Application.Current.MainWindow; Left = host.Left + (host.Width - Width) / 2; Top = host.Top;
             if (!IsVisible) Show(); Native.Float(new WindowInteropHelper(this).Handle);
             Ui.From(row, OpacityProperty, 0, 1, 120); foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Ui.From(zoom, p, .1, 1, 380); Ui.From(spin, RotateTransform.AngleProperty, -200, 0, 460);
             Ui.From(body, WidthProperty, 30, wide, 380, 330); Ui.From(words, OpacityProperty, 0, 1, 220, 560);
@@ -79,14 +79,16 @@ namespace Lounge
     static class Medallion
     {
         static readonly Color[] Metal = { default(Color), Color.FromRgb(196, 122, 62), Color.FromRgb(186, 194, 206), Color.FromRgb(240, 188, 52), Color.FromRgb(150, 220, 236) };
-        public static FrameworkElement Make(double size, string icon, int tier, bool got, Look l, string picture = null)
+        static ImageSource Load(string file) { if (file == null) return null; try { var b = new System.Windows.Media.Imaging.BitmapImage(); b.BeginInit(); b.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; b.UriSource = new Uri(file); b.EndInit(); b.Freeze(); return b; } catch (Exception) { return null; } }
+        public static FrameworkElement Make(double size, string icon, int tier, bool got, Look l, string picture = null, string file = null)
         {
             var g = new Grid { Width = size, Height = size }; Color c = !got ? Look.Mix(l.Dim, l.Sheet2, .55) : tier == 0 ? l.Accent : Metal[tier]; double rim = Math.Max(2, size * .045);
             var ring = new LinearGradientBrush(Look.Mix(c, Colors.White, got ? .7 : .1), Look.Mix(c, Colors.Black, .5), 60); var face = new RadialGradientBrush { GradientOrigin = new Point(.38, .22), Center = new Point(.5, .45), RadiusX = .62, RadiusY = .62 };
             if (got) { face.GradientStops.Add(new GradientStop(Look.Mix(c, Colors.White, .55), 0)); face.GradientStops.Add(new GradientStop(c, .5)); face.GradientStops.Add(new GradientStop(Look.Mix(c, Colors.Black, .45), 1)); }
             else { face.GradientStops.Add(new GradientStop(Look.Mix(l.Sheet1, l.Dim, .18), 0)); face.GradientStops.Add(new GradientStop(l.Sheet2, 1)); }
             g.Children.Add(new System.Windows.Shapes.Ellipse { Fill = face, Stroke = ring, StrokeThickness = rim }); if (got) g.Children.Add(new System.Windows.Shapes.Ellipse { Margin = new Thickness(size * .1), Stroke = new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)), StrokeThickness = Math.Max(1, size * .014) });
-            if (picture != null) g.Children.Add(new Image { Source = Look.For(picture).Face(), Width = size * .7, Height = size * .7, Opacity = got ? 1 : .3 });
+            var shot = Load(file); if (shot != null) g.Children.Add(new System.Windows.Shapes.Ellipse { Margin = new Thickness(rim), Fill = new ImageBrush(shot) { Stretch = Stretch.UniformToFill }, Opacity = got ? 1 : .28 });
+            else if (picture != null) g.Children.Add(new Image { Source = Look.For(picture).Face(), Width = size * .7, Height = size * .7, Opacity = got ? 1 : .3 });
             else
             {
                 bool dark = got && .3 * c.R + .59 * c.G + .11 * c.B > 110; var t = new TextBlock { Text = icon, FontFamily = Ui.Icons, FontSize = size * .42, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Foreground = new SolidColorBrush(!got ? Look.Mix(l.Dim, l.Sheet1, .25) : dark ? Look.Mix(c, Colors.Black, .82) : Colors.White) }; g.Children.Add(t);

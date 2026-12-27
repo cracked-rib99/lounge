@@ -275,9 +275,9 @@ namespace Lounge
             idle.Tick += (s, e) => { idle.Stop(); Cursor = Cursors.None; };
             var tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; tick.Tick += (s, e) => Status(); tick.Start(); Status();
 
-            runner.Started = () => { var g = runner.Current; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Post(() => { EndStarting(); Status(); Claim(true); if (g != null && runner.Current == g) Discord.Show(g, playingSince); }); };
+            runner.Started = () => { var g = runner.Current; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Post(() => { EndStarting(); Status(); Claim(true); if (g != null && runner.Current == g) { Discord.Show(g, playingSince); RetroStart(g); } }); };
             runner.NotDetected = () => Post(() => { EndStarting(); Status(); });
-            runner.Ended = g => Post(() => { Claim(false); KeepSaves(g, playingSince); SteamLast(g); CheckMedals(); reminded = 0; stirred = DateTime.UtcNow; over.Dismiss(); Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (!test) Native.Focus(handle); });
+            runner.Ended = g => Post(() => { Claim(false); KeepSaves(g, playingSince); LastNews(g); CheckMedals(); reminded = 0; stirred = DateTime.UtcNow; over.Dismiss(); Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (!test) Native.Focus(handle); });
             over = new Overlay(runner) { Left = Left, Top = Top, Width = Width, Height = Height, Quiet = test && !OnScreen, Scale = () => Scale, Glyph = Glyph, PadMode = () => PadMode, Battery = () => battery.Text, Mode = SetMode, Lounge = () => Native.Focus(handle), Gone = () => Wear(Own) }; Volume.Pretend = test; Pause.Pretend = test && !OnScreen; Closed += (s, e) => { runner.Finish(); Pause.Wake(); };
             // The game sleeps only while Lounge, the overlay or their Discord panel is in front. Switching to it, or to anything else, wakes it.
             var doze = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) }; doze.Tick += (s, e) => { if (!Pause.On || over.Open || panel.Open && !panel.Held || Pause.Pretend) return; var now = Native.GetForegroundWindow(); if (now != IntPtr.Zero && !panel.Live && Native.PidOf(now) != Process.GetCurrentProcess().Id) { Pause.Wake(); Status(); } }; doze.Start();
@@ -338,7 +338,7 @@ namespace Lounge
         Vector? testStick;
         void Stick() { if (!Blocked && tab == 1) ((ListPage)page[1]).Spin(() => Blocked || tab != 1 ? new Vector() : testStick ?? new Vector(pads.StickX, pads.StickY)); }
         public void ToFront() { Native.Focus(handle); }
-        void Post(Action a) { Dispatcher.BeginInvoke(DispatcherPriority.Input, a); }
+        public void Post(Action a) { Dispatcher.BeginInvoke(DispatcherPriority.Input, a); }
         double Mid { get { return ActualHeight > 0 ? ActualWidth / Scale / 2 : 960; } }
         double Scale { get { return Math.Min(ActualHeight / 1080, ActualWidth / 1720); } }
         // Everything is laid out for a 1080-high screen and scaled to the real one.
@@ -446,7 +446,7 @@ namespace Lounge
                 if (GamesDb.Ready && !GamesDb.Busy) m.Add(I("Look up on TheGamesDB", () => DbPick(g)));
                 m.Add(I("Set cover", () => CoverMenu(g), MyArt.Has(g, false) || MyArt.Has(g, true) ? "Yours" : null, true));
                 m.Add(I("Collections", () => GameShelves(g), string.Join(", ", Shelves.All.Where(s => s.Games.Contains(g.Id)).Select(s => s.Name)), true)); m.Add(I("Game music", () => MusicMenu(g), Tunes.Of(g) == null ? null : "On", true)); m.Add(I("Saved games", () => SavesMenu(g), null, true));
-                var medals = SteamMedals.Of(g); if (medals != null) m.Add(I("Achievements", () => ShowMedals(g.SteamId), medals.Got + " of " + medals.Medals.Count));
+                var medals = SteamMedals.Of(g); if (medals != null) m.Add(I("Achievements", () => ShowMedals(g.SteamId), medals.Got + " of " + medals.Medals.Count)); else if (Retro.Ready && Retro.Covers(g)) { var r = Retro.Of(g); m.Add(I("Achievements", () => OpenRetro(g), r == null ? null : r.Got + " of " + r.Medals.Count)); }
                 MineItems(g, m);
                 string dir = g.Rom != null ? Path.GetDirectoryName(g.Rom) : g.Dirs.Select(d => d.EndsWith(".exe") ? Path.GetDirectoryName(d) : d).FirstOrDefault(Directory.Exists);
                 if (dir != null) m.Add(I("Open folder", () => { if (!test) Process.Start("explorer.exe", "\"" + dir + "\""); }));
@@ -509,6 +509,7 @@ namespace Lounge
                 int bare = All.Count(g => g.Cover == null && Consoles.Of(g.Platform) == null);
                 if (bare > 0) m.Add(I("Find missing covers", () => Confirm("Find " + bare + " missing covers?", "This looks them up online: GOG games by their ID on GOG, the rest by title in the Steam store search.", "Search online", FindCovers), bare.ToString(), true));
                 m.Add(I("TheGamesDB", GamesDbMenu, GamesDb.Busy ? "Working" : !GamesDb.Ready ? "Not set up" : "On", true));
+                m.Add(I("RetroAchievements", RetroMenu, Retro.Ready ? "On" : "Not set up", true));
                 m.Add(I("Update anti-cheat list", UpdateAntiCheat, AntiCheat.Busy ? "Updating" : AntiCheat.When == 0 ? "Built-in copy" : Ui.Ago(AntiCheat.When)));
                 m.Add(I("Discord", DiscordMenu, !Discord.Ready ? "Not set up" : Store.Settings.Discord ? "On" : "Off", true));
                 m.Add(I("Notifications", NewsMenu, Store.Settings.Notices ? "On" : "Off", true));
@@ -687,6 +688,10 @@ namespace Lounge
                 else if (s == "pad") SetMode(true); else if (s == "Home") HomeButton();
                 else if (s == "medals") { CheckMedals(); while (counting) await Task.Delay(20); }
                 else if (s == "steamnews") { playingSince = 0; SteamNews(runner.Current); await Task.Delay(500); }
+                else if (s.StartsWith("rakey:")) fakeKey = s.Substring(6);
+                else if (s == "ranews") { playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 600; retroPolled = 0; retroRest = DateTime.MinValue; RetroNews(runner.Current, true); while (retroAsking) await Task.Delay(20); }
+                else if (s == "raload") { RetroStart(runner.Current); while (retroBusy) await Task.Delay(20); }
+                else if (s == "raidle") { while (retroBusy) await Task.Delay(20); }
                 else if (s.StartsWith("steamwatch:")) for (int i = int.Parse(s.Substring(11)); i > 0; i--) { SteamNews(runner.Current); await Task.Delay(1000); }
                 else if (s.StartsWith("padnews:")) { var v = s.Split(':'); PadNews(v[1] == "1", int.Parse(v[2])); }
                 else if (s.StartsWith("toast:")) { var v = s.Split(':'); Heard(new Toasts.Item { Key = v[1], App = v[2], Title = v[3], Text = v[4] }); }
@@ -730,6 +735,7 @@ namespace Lounge
             MainWindow.OnScreen = Array.IndexOf(a, "--onscreen") >= 0;
             if (arg("--test") != null) DiscordPanel.App = arg("--discordapp");
             if (arg("--test") != null) Discord.Pipe = arg("--discord");             // a test never touches the real Discord
+            if (arg("--retro") != null && arg("--retro").StartsWith("http://localhost:")) Retro.Server = Retro.Media = arg("--retro");   // tests only
             if (arg("--steam") != null) SteamMedals.Root = arg("--steam");           // tests only
             if (arg("--shots") != null) Shots.Root = arg("--shots");                 // tests only
             if (arg("--anticheat") != null && arg("--anticheat").StartsWith("http://localhost:")) AntiCheat.Source = arg("--anticheat");   // tests only

@@ -1,0 +1,218 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+
+namespace Lounge
+{
+    // Optional add-on: the user's unlocks from retroachievements.org, for the emulators that hand them in. Does nothing until the user adds their own web key.
+    // It only reads. Answers are kept on disk, as the site asks its guests not to ask twice.
+    static class Retro
+    {
+        public class One { public int Id, Points; public string Name, Text, Badge; public long When; }
+        public class Set { public int Id, Got, Max; public string Title, Console; public long Last, Checked; public List<One> All; }        // All: null until looked at
+        public class Shelf { public string User; public int Points; public long Checked; public Dictionary<string, Set> Games = new Dictionary<string, Set>(); public Dictionary<string, Catalog> Lists = new Dictionary<string, Catalog>(); public Dictionary<string, int> Map = new Dictionary<string, int>(); }
+        public class Catalog { public long Checked; public Dictionary<string, int> Titles = new Dictionary<string, int>(); }
+        public class Unlock { public int Id, Game; public string Name, Text, Badge, Title; public long When; }
+        public class Failure : Exception { public Failure(string m) : base(m) { } }
+
+        public const string KeyPage = "https://retroachievements.org/settings"; public static string Server = "https://retroachievements.org", Media = "https://media.retroachievements.org";     // tests point these at a stand-in
+        static Shelf shelf; static readonly object gate = new object(), line = new object(); static readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 60000000 }; static readonly HashSet<string> missing = new HashSet<string>();
+        static readonly Dictionary<string, int> ids = new Dictionary<string, int> { { "Sega Genesis", 1 }, { "Nintendo 64", 2 }, { "Super Nintendo", 3 }, { "Game Boy", 4 }, { "Game Boy Advance", 5 }, { "Game Boy Color", 6 }, { "NES", 7 }, { "Sega CD", 9 }, { "Master System", 11 }, { "PlayStation", 12 }, { "Game Gear", 15 }, { "GameCube", 16 }, { "Nintendo DS", 18 }, { "Wii", 19 }, { "Wii U", 20 }, { "PlayStation 2", 21 }, { "Xbox", 22 }, { "Atari 2600", 25 }, { "Arcade", 27 }, { "Neo Geo", 27 }, { "Saturn", 39 }, { "Dreamcast", 40 }, { "PSP", 41 }, { "Nintendo 3DS", 62 }, { "PlayStation 3", 82 } };
+        static Shelf Kept { get { return shelf ?? (shelf = Store.Read<Shelf>("retro.json") ?? new Shelf()); } }
+        static void Save() { lock (gate) Store.Write("retro.json", Kept); }
+        static long Now { get { return DateTimeOffset.UtcNow.ToUnixTimeSeconds(); } }
+
+        // ---- the key: encrypted for this Windows account, never logged
+        static string KeyFile { get { return Path.Combine(Store.DataDir, "retro.key"); } }
+        public static bool Ready { get { return File.Exists(KeyFile); } }
+        public static bool LooksLikeKey(string s) { return s != null && Regex.IsMatch(s.Trim(), "^[A-Za-z0-9]{20,64}$"); }
+        static string Key() { try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(KeyFile), null, DataProtectionScope.CurrentUser)); } catch (Exception) { throw new Failure("The saved RetroAchievements key cannot be read. Add it again."); } }
+        public static string User { get { lock (gate) return Kept.User ?? ""; } }
+        public static int Points { get { lock (gate) return Kept.Points; } }
+        public static int Total { get { lock (gate) return Kept.Games.Values.Sum(g => g.Got); } }
+        public static bool Mastered { get { lock (gate) return Kept.Games.Values.Any(g => g.Max > 0 && g.Got >= g.Max); } }
+        // Asks who this is before anything is kept, so a wrong key or name leaves nothing behind.
+        public static void Connect(string key, string name)
+        {
+            key = key.Trim(); var d = Ask(key, "API_GetUserProfile.php", "u", name) as Dictionary<string, object>; if (d == null || Str(d, "User") == "") throw new Failure("RetroAchievements knows no user called " + name + ".");
+            lock (gate) shelf = new Shelf { User = Str(d, "User"), Points = Num(d, "TotalPoints") + Num(d, "TotalSoftcorePoints") }; Save(); File.WriteAllBytes(KeyFile, ProtectedData.Protect(Encoding.UTF8.GetBytes(key), null, DataProtectionScope.CurrentUser)); Sync();
+        }
+        public static void Remove() { File.Delete(KeyFile); lock (gate) shelf = new Shelf(); Save(); }
+
+        // ---- looking at what is kept
+        public static bool Covers(Game g) { return g != null && ids.ContainsKey(g.Platform); }
+        public static bool Old { get { lock (gate) return Now - Kept.Checked > 600; } }
+        static SteamGame Show(Set s)
+        {
+            var g = new SteamGame { App = "ra:" + s.Id, Name = Regex.Replace(s.Title.Split('|')[0].Trim(), "^(.+?), (The|A|An)(?=:| -|$)", "$2 $1"), Console = s.Console, Have = s.Got, Most = s.Max, Seen = s.Last }; if (s.All == null) return g;
+            g.Medals = s.All.Select(o => new Medal { Id = "ra:" + o.Id, Name = o.Name, Text = o.Text, Icon = "\uE7C1", Badge = o.Badge, Got = o.When > 0, When = o.When, Extra = o.Points + (o.Points == 1 ? " point" : " points") }).ToList(); return g;
+        }
+        public static List<SteamGame> Games() { lock (gate) return !Ready ? new List<SteamGame>() : Kept.Games.Values.Where(s => s.Max > 0).Select(Show).ToList(); }
+        public static SteamGame Of(Game g) { if (!Covers(g) || !Ready) return null; int id = Find(g); lock (gate) { Set s; return id > 0 && Kept.Games.TryGetValue(id.ToString(), out s) && s.All != null && s.Max > 0 ? Show(s) : null; } }
+        // The site's number for a game: chosen or learnt before, else the one with the same name on the same console. 0: none, -1: the console's list is not here yet.
+        public static int Find(Game g)
+        {
+            lock (gate) { int id; if (Kept.Map.TryGetValue(g.Id, out id)) return id; Catalog c; if (!Covers(g)) return 0; if (!Kept.Lists.TryGetValue(ids[g.Platform].ToString(), out c)) return -1; string want = Plain(g.Title); foreach (var t in c.Titles) if (Names(t.Key).Contains(want)) return t.Value; return 0; }
+        }
+        public static void Choose(Game g, int id) { lock (gate) Kept.Map[g.Id] = id; Save(); }
+        // Names that share words with this one, the closest first.
+        public static List<KeyValuePair<string, int>> Near(Game g)
+        {
+            Func<string, HashSet<string>> words = s => new HashSet<string>(Regex.Split(Tidy(s), " ").Where(w => w.Length > 1)); var mine = words(g.Title); Catalog c;
+            lock (gate) return !Covers(g) || !Kept.Lists.TryGetValue(ids[g.Platform].ToString(), out c) ? new List<KeyValuePair<string, int>>() : c.Titles.Select(t => { var w = words(t.Key); return new { t, near = w.Count(mine.Contains) / (double)Math.Max(1, w.Union(mine).Count()) }; }).Where(x => x.near > .1).OrderByDescending(x => x.near).Take(9).Select(x => x.t).ToList();
+        }
+        static IEnumerable<string> Names(string title) { return title.Split('|').Select(Plain); }
+        // "Legend of Zelda, The: Majora's Mask (USA)" and "The Legend of Zelda - Majora's Mask" come out the same.
+        static string Tidy(string s)
+        {
+            s = Regex.Replace(s, @"\s*[\(\[][^\)\]]*[\)\]]", ""); s = Regex.Replace(s, "['\u2019\u00AE\u2122\u00A9.]", ""); s = new string(s.Normalize(NormalizationForm.FormD).Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray()).ToLowerInvariant().Replace("&", " and ");
+            s = Regex.Replace(s, "[^a-z0-9\u0080-\uFFFF]+", " "); s = Regex.Replace(s, @"\b(the|a|an)\b", " "); var roman = new[] { "ii", "iii", "iv", "", "vi", "vii", "viii", "ix" }; s = Regex.Replace(s, @"\b(ii|iii|iv|vi|vii|viii|ix)\b", m => (Array.IndexOf(roman, m.Value) + 2).ToString()); return Regex.Replace(s, " +", " ").Trim();
+        }
+        static string Plain(string s) { return Tidy(s).Replace(" ", ""); }
+
+        // ---- asking the site; all of it off the UI thread, one question at a time
+        public static void Sync()
+        {
+            string who = User; var l = new List<Dictionary<string, object>>(); int total = 1; for (int from = 0; from < total && from < 3000; from += 500) { var d = Ask(Key(), "API_GetUserCompletionProgress.php", "u", who, "c", "500", "o", from.ToString()) as Dictionary<string, object>; if (d == null) throw Odd(); total = Num(d, "Total"); l.AddRange(Many(d, "Results")); }
+            lock (gate)
+            {
+                foreach (var d in l) { var s = Slot(Num(d, "GameID")); s.Title = Str(d, "Title"); s.Console = Str(d, "ConsoleName"); int got = Num(d, "NumAwarded"); if (got != s.Got) s.Checked = 0; s.Got = got; s.Max = Num(d, "MaxPossible"); s.Last = Time(Str(d, "MostRecentAwardedDate")); }
+                Kept.Checked = Now;
+            }
+            Save();
+        }
+        static Set Slot(int id) { Set s; if (!Kept.Games.TryGetValue(id.ToString(), out s)) Kept.Games[id.ToString()] = s = new Set { Id = id, Title = "" }; return s; }
+        public static bool Stale(int id) { lock (gate) { Set s; return !Kept.Games.TryGetValue(id.ToString(), out s) || s.All == null || Now - s.Checked > 86400; } }
+        public static void Detail(int id)
+        {
+            var d = Ask(Key(), "API_GetGameInfoAndUserProgress.php", "u", User, "g", id.ToString()) as Dictionary<string, object>; if (d == null || Num(d, "ID") != id) throw Odd();
+            var all = Many(d, "Achievements").OrderBy(a => Num(a, "DisplayOrder")).Select(a => new One { Id = Num(a, "ID"), Points = Num(a, "Points"), Name = Str(a, "Title"), Text = Str(a, "Description"), Badge = Str(a, "BadgeName"), When = First(Time(Str(a, "DateEarned")), Time(Str(a, "DateEarnedHardcore"))) }).ToList();
+            lock (gate) { var s = Slot(id); s.Title = Str(d, "Title"); s.Console = Str(d, "ConsoleName"); s.All = all; s.Max = all.Count; int got = all.Count(o => o.When > 0); if (s.Last == 0 || got != s.Got) s.Last = all.Count == 0 ? 0 : all.Max(o => o.When); s.Got = got; s.Checked = Now; }     // the list is sorted by Last, and must not jump about for nothing Save();
+        }
+        static long First(long a, long b) { return a == 0 ? b : b == 0 ? a : Math.Min(a, b); }
+        // Makes sure a game's achievements are here. Returns its number, or 0 when the site has none by that name.
+        public static int Load(Game g)
+        {
+            if (!Covers(g)) return 0; string con = ids[g.Platform].ToString(); bool old; lock (gate) { Catalog c; old = !Kept.Lists.TryGetValue(con, out c) || Now - c.Checked > 30 * 86400; }
+            if (old && !Kept.Map.ContainsKey(g.Id))
+            {
+                var list = Ask(Key(), "API_GetGameList.php", "i", con, "f", "1") as IEnumerable; if (list == null) throw Odd(); var c = new Catalog { Checked = Now };
+                foreach (var d in list.OfType<Dictionary<string, object>>()) { string t = Str(d, "Title"); if (t != "" && t[0] != '~' && !t.Contains("[Subset")) c.Titles[t] = Num(d, "ID"); } lock (gate) Kept.Lists[con] = c; Save();
+            }
+            int id = Find(g); if (id > 0 && Stale(id)) Detail(id); return Math.Max(0, id);
+        }
+        public static List<Unlock> Recent(int minutes)
+        {
+            var l = Ask(Key(), "API_GetUserRecentAchievements.php", "u", User, "m", minutes.ToString()) as IEnumerable; if (l == null) throw Odd();
+            return l.OfType<Dictionary<string, object>>().Select(d => new Unlock { Id = Num(d, "AchievementID"), Game = Num(d, "GameID"), Name = Str(d, "Title"), Text = Str(d, "Description"), Badge = Str(d, "BadgeName"), Title = Str(d, "GameTitle"), When = Time(Str(d, "Date")) }).OrderBy(u => u.When).ToList();
+        }
+
+        // ---- badges: small pictures, fetched once
+        static string BadgeFile(string name) { return Path.Combine(Store.DataDir, "badges", name + ".png"); }
+        public static string Badge(string name) { if (string.IsNullOrEmpty(name) || !Regex.IsMatch(name, "^[A-Za-z0-9_]{1,20}$")) return null; string f = BadgeFile(name); return File.Exists(f) ? f : null; }
+        public static bool Fetch(IEnumerable<string> names)
+        {
+            bool any = false; foreach (string n in names.Where(n => !string.IsNullOrEmpty(n) && Regex.IsMatch(n, "^[A-Za-z0-9_]{1,20}$")).Distinct())
+            {
+                if (Badge(n) != null) continue; lock (missing) if (missing.Contains(n)) continue;
+                try { var b = Get(Media + "/Badge/" + n + ".png", 600000); if (b.Length < 8 || b[0] != 0x89 || b[1] != 'P') throw new InvalidDataException(); Directory.CreateDirectory(Path.Combine(Store.DataDir, "badges")); string tmp = BadgeFile(n) + ".part"; File.WriteAllBytes(tmp, b); if (!File.Exists(BadgeFile(n))) File.Move(tmp, BadgeFile(n)); else File.Delete(tmp); any = true; }
+                catch (Exception) { lock (missing) missing.Add(n); }        // the plain medal does; not asked again until Lounge restarts
+            }
+            return any;
+        }
+
+        // ---- plumbing
+        static Failure Odd() { return new Failure("RetroAchievements sent an answer that makes no sense."); }
+        static object Ask(string key, string page, params string[] query)
+        {
+            var q = new StringBuilder("?y=" + Uri.EscapeDataString(key)); for (int i = 0; i < query.Length; i += 2) q.Append("&" + query[i] + "=" + Uri.EscapeDataString(query[i + 1]));
+            try { lock (line) return json.DeserializeObject(Encoding.UTF8.GetString(Get(Server + "/API/" + page + q, 30000000))); }
+            catch (WebException e)
+            {
+                var r = e.Response as HttpWebResponse; int code = r == null ? 0 : (int)r.StatusCode;
+                throw new Failure(code == 401 || code == 403 || code == 419 ? "RetroAchievements refused the key." : code == 404 || code == 422 ? "RetroAchievements has nobody or nothing by that name." : code == 429 ? "RetroAchievements asks for a pause. Try again in a few minutes." : code == 0 ? "Could not reach RetroAchievements (" + e.Status + ")." : "RetroAchievements answered with error " + code + ".");
+            }
+            catch (ArgumentException) { throw Odd(); } catch (InvalidOperationException) { throw Odd(); } catch (IOException) { throw new Failure("The connection to RetroAchievements broke off."); }
+        }
+        static byte[] Get(string url, int limit)
+        {
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; var r = (HttpWebRequest)WebRequest.Create(url); r.UserAgent = "Lounge"; r.AllowAutoRedirect = false; r.Timeout = r.ReadWriteTimeout = 20000; r.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+            using (var a = r.GetResponse()) using (var s = a.GetResponseStream()) using (var m = new MemoryStream()) { var b = new byte[65536]; int n; while ((n = s.Read(b, 0, b.Length)) > 0) { m.Write(b, 0, n); if (m.Length > limit) throw new Failure("RetroAchievements sent a file that is too large."); } return m.ToArray(); }
+        }
+        // A list comes as [..] or, with numbers for names, as {..}.
+        static IEnumerable<Dictionary<string, object>> Many(Dictionary<string, object> d, string key) { object o; if (!d.TryGetValue(key, out o)) return new Dictionary<string, object>[0]; var m = o as Dictionary<string, object>; var l = m != null ? m.Values : o as IEnumerable; return l == null ? new Dictionary<string, object>[0] : l.OfType<Dictionary<string, object>>(); }
+        static string Str(Dictionary<string, object> d, string key) { object o; return d.TryGetValue(key, out o) && o != null ? Convert.ToString(o, CultureInfo.InvariantCulture) : ""; }
+        static int Num(Dictionary<string, object> d, string key) { double v; return double.TryParse(Str(d, key), NumberStyles.Any, CultureInfo.InvariantCulture, out v) ? (int)v : 0; }
+        static long Time(string s) { DateTimeOffset t; return s != "" && DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out t) ? t.ToUnixTimeSeconds() : 0; }
+    }
+
+    partial class MainWindow
+    {
+        bool retroBusy, retroAsking; DateTime retroRest; long retroPolled;
+        // Runs off the UI thread and reports back. Quiet work only leaves a line in the log.
+        void RetroWork(Action work, Action done, bool quiet = false, Action failed = null)
+        {
+            if (retroBusy) { if (!quiet) Toast("RetroAchievements is busy, try again in a moment"); return; } retroBusy = true;
+            Task.Run(work).ContinueWith(t => Post(() =>
+            {
+                retroBusy = false; var e = t.IsFaulted ? t.Exception.GetBaseException() : null; if (e == null) { if (done != null) done(); return; }
+                if (failed != null) failed(); string s = e is Retro.Failure ? e.Message : "RetroAchievements failed. See data\\log.txt."; if (quiet || !(e is Retro.Failure)) Store.Log("RetroAchievements: " + (e is Retro.Failure ? e.Message : e.GetType().Name + ": " + e.Message)); if (!quiet) Toast(s);
+            }));
+        }
+        public void RetroSync() { if (Retro.Ready && Retro.Old && !retroBusy) RetroWork(Retro.Sync, () => { page[6].Reload(); CheckMedals(); }, true); }
+        // From a game's menu: its achievements, or a choice of names when the site calls it something else.
+        void OpenRetro(Game g)
+        {
+            Toast("Asking RetroAchievements"); int id = 0; RetroWork(() => id = Retro.Load(g), () => { if (id > 0 && Retro.Of(g) != null) { ShowMedals("ra:" + id); return; } if (id > 0) { Toast("There are no achievements for it"); return; } PickRetro(g); });
+        }
+        void PickRetro(Game g)
+        {
+            var near = Retro.Near(g); if (near.Count == 0) { Toast("RetroAchievements has nothing like " + g.Title); return; }
+            menu.Show("Which one is it?", "RetroAchievements has no " + g.Title + " by that exact name.", () => near.Select(t => I(t.Key.Replace(" | ", " / "), () => { Retro.Choose(g, t.Value); OpenRetro(g); })).ToList());
+        }
+        // While a game runs: asked once a minute, as the site wants guests to go easy.
+        void RetroNews(Game g, bool last = false)
+        {
+            if (retroAsking || g == null || !Retro.Ready || !Retro.Covers(g) || DateTime.UtcNow < retroRest) return; long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), since = playingSince - 120; if (!last && (Pause.On || now - retroPolled < 60)) return;
+            retroPolled = now; retroAsking = true; var known = new HashSet<string>(told); List<Retro.Unlock> l = null;
+            Task.Run(() =>
+            {
+                l = Retro.Recent((int)Math.Min(1440, (now - since) / 60 + 2)).Where(u => u.When >= since && !known.Contains("ra:" + u.Id)).ToList(); if (l.Count == 0) return; Retro.Fetch(l.Select(u => u.Badge));
+                var games = l.Select(u => u.Game).Distinct().ToList(); if (games.Count == 1 && Retro.Find(g) <= 0) Retro.Choose(g, games[0]); foreach (int id in games) Retro.Detail(id);       // now it is known which game this is there
+            }).ContinueWith(t => Post(() =>
+            {
+                retroAsking = false; if (t.IsFaulted) { retroRest = DateTime.UtcNow.AddMinutes(5); Store.Log("RetroAchievements: " + (t.Exception.GetBaseException() is Retro.Failure ? t.Exception.GetBaseException().Message : t.Exception.GetBaseException().GetType().Name)); } if (l == null) return;
+                foreach (var u in l) if (told.Add("ra:" + u.Id)) { string id = "ra:" + u.Game; Notices.Post(new Notice { Kind = Alert.Medal, Icon = "\uE7C1", Badge = u.Badge, Title = u.Name, Text = u.Text == "" ? "Unlocked in " + u.Title : u.Text, Open = () => ShowMedals(id) }, Store.Settings.MedalNews && Store.Settings.RetroCards); }
+                if (l.Count > 0 && tab == 6) page[6].Reload();
+            }));
+        }
+        void RetroStart(Game g) { retroPolled = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); if (Retro.Ready && Retro.Covers(g)) RetroWork(() => Retro.Load(g), null, true); }
+
+        void RetroMenu()
+        {
+            bool on = Retro.Ready; menu.Show("RetroAchievements", on ? "Connected as " + Retro.User + ". " + Retro.Total.ToString("N0") + " unlocked." : "Achievements for old games, from retroachievements.org. It needs your own web key: sign in on the site, open Settings, copy the web API key, then choose Paste key.", () =>
+            {
+                if (!Retro.Ready) return new List<MenuItemDef> { I("Open the site's settings", () => { if (!test) System.Diagnostics.Process.Start(Retro.KeyPage); }, null, true), I("Paste key", PasteRetro) };
+                return new List<MenuItemDef> {
+                    I("See them", () => Go(6)), I("Update now", () => { Toast("Asking RetroAchievements"); RetroWork(Retro.Sync, () => { page[6].Reload(); CheckMedals(); Toast(Retro.Total.ToString("N0") + " unlocked"); }); }),
+                    I("Cards during a game", () => { Store.Settings.RetroCards = !Store.Settings.RetroCards; Store.SaveSettings(); }, Store.Settings.RetroCards ? "On" : "Off, the emulator shows its own", true),
+                    I("Remove key", () => Confirm("Remove the key?", "Lounge forgets your unlocks. Nothing changes on the site.", "Remove", () => { Retro.Remove(); page[6].Reload(); Toast("Key removed"); }), null, true) };
+            });
+        }
+        void PasteRetro()
+        {
+            string s = null; try { s = test ? fakeKey : System.Windows.Clipboard.GetText(); } catch (Exception) { } if (!Retro.LooksLikeKey(s)) { Toast("There is no key on the clipboard. Copy it from the site first."); return; }
+            naming.Ask("Your user name there", "", name => { Toast("Checking the key"); RetroWork(() => Retro.Connect(s, name), () => { Toast("RetroAchievements is ready, " + Retro.Total.ToString("N0") + " unlocked"); CheckMedals(); if (tab == 6) page[6].Reload(); }); });
+        }
+        string fakeKey;
+    }
+}

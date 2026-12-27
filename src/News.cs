@@ -18,7 +18,7 @@ namespace Lounge
         {
             Notices.Test = test; Notices.Scale = () => Scale; Notices.Worn = () => runner.Current != null && runner.Seen && !front ? Look.For(runner.Current.Platform) : Look.Now; Notices.Changed = () => { if (Loaded_) page[0].Reload(); };
             Toasts.Came = t => Post(() => Heard(t)); over.Trophies = Trophies; if (test) return;
-            medalTimer.Tick += (s, e) => { CheckMedals(); Remind(); }; steamTimer.Tick += (s, e) => { if (runner.Seen) SteamNews(runner.Current); }; medalTimer.Start(); steamTimer.Start(); Toasts.Start();
+            medalTimer.Tick += (s, e) => { CheckMedals(); Remind(); }; steamTimer.Tick += (s, e) => { if (runner.Seen) { SteamNews(runner.Current); RetroNews(runner.Current); } }; medalTimer.Start(); steamTimer.Start(); Toasts.Start();
         }
         bool GameInFront() { var g = runner.Current; if (g == null || !runner.Seen) return false; string p = Native.PathOf(Native.PidOf(Native.GetForegroundWindow())); return p != "" && g.Dirs.Any(d => Runner.Under(p, d)); }
         // On the desktop Windows shows its own cards, so there they are only added to the list.
@@ -43,12 +43,12 @@ namespace Lounge
             if (g == null || g.SteamId == null) return; long since = playingSince - 120;
             Task.Run(() => SteamMedals.Of(g)).ContinueWith(t => Post(() => { if (t.IsFaulted || t.Result == null) return; foreach (var m in t.Result.Medals.Where(m => m.Got && m.When >= since && told.Add(m.Id)).OrderBy(m => m.When)) Notices.Post(new Notice { Kind = Alert.Medal, Icon = m.Icon, Title = m.Name, Text = m.Text == "" ? "Steam achievement unlocked" : m.Text, Open = () => ShowMedals(g.SteamId) }, Store.Settings.MedalNews); }));
         }
-        void SteamLast(Game g) { if (g.SteamId == null) return; var d = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) }; d.Tick += (s, e) => { d.Stop(); SteamNews(g); }; d.Start(); }       // some games hand them over as they close
+        void LastNews(Game g) { if (g.SteamId == null && !Retro.Covers(g)) return; var d = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) }; d.Tick += (s, e) => { d.Stop(); SteamNews(g); RetroNews(g, true); }; d.Start(); }       // some games hand them over as they close
         public void ShowMedals(string app) { ((AchievementsPage)page[6]).Want = app; Go(6); }
         // For the overlay: the game's own from Steam, else the nearest of Lounge's.
         List<Medal> Trophies(Game g)
         {
-            var s = SteamMedals.Of(g); if (s != null) return s.Medals.Where(m => m.Got).OrderByDescending(m => m.When).Take(3).Concat(s.Medals.Where(m => !m.Got).Take(5)).ToList();
+            var s = SteamMedals.Of(g) ?? Retro.Of(g); if (s != null) return s.Medals.Where(m => m.Got).OrderByDescending(m => m.When).Take(3).Concat(s.Medals.Where(m => !m.Got).Take(5)).ToList();
             var l = Medals.All(All, Now()); return l.Where(m => m.Got).OrderByDescending(m => m.When).Take(3).Concat(l.Where(m => !m.Got).OrderByDescending(m => (double)m.Have / m.Need).Take(5)).ToList();
         }
 
