@@ -26,7 +26,7 @@ The selected game is shown as a 3D case, styled by platform. PC games get a box 
 
 The orb holds a sign for the choice that is lit: the last game with its cover, a disc, a gamepad, a clock that tells the time, a star, a magnifier or a gear.
 
-The clock is a solid object too: a glass dial with raised hands beside thick numerals that turn over as the time changes. It wears the colours of the console page that is open, and follows the 12 or 24 hour setting in Windows.
+The clock is a solid object too, and every console has its own: a flip clock for the NES, a ring of glass rods for the PlayStation 2, rolling cubes for the Nintendo 64, a ringed planet for the Saturn, keyboard keys for PC shops, and so on. Moving to another console shrinks one away and grows the next. It follows the 12 or 24 hour setting in Windows.
 
 **Night ambience** is a late autumn night: wind, dry leaves, slow chords, distant bells, a flute, an owl. Lounge makes its own small bank of samples when it starts and mixes them live, so it never repeats. It fades out for games and other programs. Set it in **Settings > Sounds**.
 

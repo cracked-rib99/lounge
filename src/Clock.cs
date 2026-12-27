@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -13,29 +12,22 @@ using System.Windows.Threading;
 
 namespace Lounge
 {
-    // The time as a solid object: a glass dial with raised hands, and thick numerals that turn over as they change.
-    // It takes its colours from the look being worn. One unit of the scene is one pixel of the 1080-high layout.
+    // The time as a solid object. Every look has its own model (see ClockModels); this holds the one being worn, sways it,
+    // and swaps it: the old one shrinks away and the new one grows in its place.
+    // One unit of the scene is one pixel of the 1080-high layout.
     class Clock : Canvas
     {
-        const double Tall = 92, R = 43, Gap = 20, Pad = 60, Far = 760, Em = 54, SmallEm = 26;
-        public static DateTime? Fixed;                          // tests only
+        const double Tall = 108, Pad = 60, Far = 760; public static DateTime? Fixed; public static int Slow = 1;   // both for tests only
         static DateTime Now { get { return Fixed ?? DateTime.Now; } }
-
-        class Cell { public char C; public double Em, X, Width; public readonly ModelVisual3D Body = new ModelVisual3D(); public readonly AxisAngleRotation3D Flip = new AxisAngleRotation3D(new Vector3D(1, 0, 0), 0); public readonly TranslateTransform3D Place = new TranslateTransform3D(); }
-        readonly Viewport3D view = new Viewport3D { ClipToBounds = false, IsHitTestVisible = false }; readonly ModelVisual3D all = new ModelVisual3D(), dial = new ModelVisual3D(), text = new ModelVisual3D(); readonly Ellipse glow = new Ellipse { Width = R * 3.3, Height = R * 3.3 };
-        readonly AxisAngleRotation3D turn = new AxisAngleRotation3D(new Vector3D(0, 1, 0), 0), tilt = new AxisAngleRotation3D(new Vector3D(1, 0, 0), 0), hour = Hand(), minute = Hand(), second = Hand(); readonly TranslateTransform3D dialAt = new TranslateTransform3D();
-        readonly List<Cell> cells = new List<Cell>(); readonly Dictionary<string, Model3DGroup> made = new Dictionary<string, Model3DGroup>(); readonly ScaleTransform zoom = new ScaleTransform(1, 1);
-        readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) }; string shown = ""; Look look; double t; Paint paint;
-
-        static AxisAngleRotation3D Hand() { return new AxisAngleRotation3D(new Vector3D(0, 0, 1), 0); }
+        readonly Viewport3D view = new Viewport3D { ClipToBounds = false, IsHitTestVisible = false }; readonly ModelVisual3D all = new ModelVisual3D(); readonly Ellipse glow = new Ellipse();
+        readonly AxisAngleRotation3D turn = new AxisAngleRotation3D(new Vector3D(0, 1, 0), 0), tilt = new AxisAngleRotation3D(new Vector3D(1, 0, 0), 0); readonly ScaleTransform zoom = new ScaleTransform(1, 1), pop = new ScaleTransform(1, 1);
+        readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) }; readonly Dictionary<Look, ClockModel> made = new Dictionary<Look, ClockModel>(); ClockModel worn; Look look; string shown; int second = -1; double t; bool leaving;
 
         public Clock()
         {
-            IsHitTestVisible = false; Height = Tall; LayoutTransform = zoom; VerticalAlignment = VerticalAlignment.Center; Children.Add(glow); Children.Add(view);
+            IsHitTestVisible = false; Height = Tall; LayoutTransform = zoom; RenderTransform = pop; RenderTransformOrigin = new Point(.5, .5); VerticalAlignment = VerticalAlignment.Center; Children.Add(glow); Children.Add(view);
             var lights = new Model3DGroup(); lights.Children.Add(new AmbientLight(Color.FromRgb(150, 150, 150))); lights.Children.Add(new DirectionalLight(Color.FromRgb(190, 190, 190), new Vector3D(.5, -.8, -.6))); lights.Children.Add(new DirectionalLight(Color.FromRgb(80, 80, 80), new Vector3D(-.8, .5, -.3)));
-            view.Children.Add(new ModelVisual3D { Content = lights }); view.Children.Add(all); all.Children.Add(dial); all.Children.Add(text);
-            var tg = new Transform3DGroup(); tg.Children.Add(new RotateTransform3D(turn)); tg.Children.Add(new RotateTransform3D(tilt)); all.Transform = tg;
-            var dg = new Transform3DGroup(); dg.Children.Add(new ScaleTransform3D(R / 100, R / 100, R / 100)); dg.Children.Add(dialAt); dial.Transform = dg;
+            view.Children.Add(new ModelVisual3D { Content = lights }); view.Children.Add(all); var tg = new Transform3DGroup(); tg.Children.Add(new RotateTransform3D(turn)); tg.Children.Add(new RotateTransform3D(tilt)); all.Transform = tg;
             timer.Tick += (s, e) => { t += .033; Pose(); }; Refresh();
         }
 
@@ -45,88 +37,37 @@ namespace Lounge
 
         void Pose()
         {
-            var n = Now; double s = n.Second;
-            if (Ui.NoAnim) { turn.Angle = -20; tilt.Angle = 9; }
-            else { turn.Angle = -17 + 13 * Math.Sin(t * .5); tilt.Angle = 8 + 4 * Math.Sin(t * .37 + 1); double k = Math.Min(1, n.Millisecond / 190.0) - 1; s += 2.7 * k * k * k + 1.7 * k * k; }   // each second lands with a small overshoot
-            second.Angle = -s * 6; minute.Angle = -(n.Minute * 6 + n.Second * .1); hour.Angle = -(n.Hour % 12 * 30 + n.Minute * .5);
+            double s = 0; var now = Time.Of(Now);
+            if (Ui.NoAnim) { turn.Angle = -20 * worn.Sway; tilt.Angle = 9; }
+            else { turn.Angle = (-16 + 13 * Math.Sin(t * .5)) * worn.Sway; tilt.Angle = 8 + 4 * Math.Sin(t * .37 + 1); double k = Math.Min(1, now.At.Millisecond / 190.0) - 1; s = 2.7 * k * k * k + 1.7 * k * k; }   // each second lands with a small overshoot
+            foreach (var p in worn.Parts) p.Step(now, now.At.Second + s, t);
         }
 
         // Called once a second, and when the look changes.
         public void Refresh()
         {
-            string now = Now.ToShortTimeString(); bool dressed = look != Look.Now;
-            if (dressed) { look = Look.Now; paint = new Paint(look); made.Clear(); Dress(); glow.Fill = paint.Halo; }
-            if (dressed || now != shown)
-            {
-                bool first = shown == ""; shown = now;
-                while (cells.Count > now.Length) { cells.RemoveAt(0); text.Children.RemoveAt(0); }      // counted from the right, so 9:59 turns over into 10:00
-                while (cells.Count < now.Length) { var cell = new Cell(); var g = new Transform3DGroup(); g.Children.Add(new RotateTransform3D(cell.Flip)); g.Children.Add(cell.Place); cell.Body.Transform = g; cells.Insert(0, cell); text.Children.Insert(0, cell.Body); }
-                for (int i = 0; i < now.Length; i++)
-                {
-                    var cell = cells[i]; if (cell.C == now[i] && !dressed) continue; cell.C = now[i]; cell.Em = char.IsDigit(now[i]) || now[i] == ':' || now[i] == '.' && i < 3 ? Em : SmallEm; cell.Width = Shape(cell.C).WidthIncludingTrailingWhitespace * cell.Em / 100 * (cell.C == ' ' ? 1.1 : 1) + cell.Em * .055;
-                    if (first || Ui.NoAnim) { cell.Flip.BeginAnimation(AxisAngleRotation3D.AngleProperty, null); cell.Body.Content = Glyph(cell.C, cell.Em); continue; }
-                    var c = cell; int wait = (now.Length - 1 - i) * 45;
-                    var a = new DoubleAnimation(0, 90, TimeSpan.FromMilliseconds(150)) { BeginTime = TimeSpan.FromMilliseconds(wait), EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } };
-                    a.Completed += (s, e) => { c.Body.Content = Glyph(c.C, c.Em); Ui.From(c.Flip, AxisAngleRotation3D.AngleProperty, -90, 0, 380); }; c.Flip.BeginAnimation(AxisAngleRotation3D.AngleProperty, a);
-                }
-                Arrange();
-            }
+            if (worn == null || look != Look.Now && Ui.NoAnim) Put(); else if (look != Look.Now) Change();
+            var now = Time.Of(Now); if (now.At.Second != second || now.Full != shown) { bool turned = now.Full != shown; second = now.At.Second; shown = now.Full; foreach (var p in worn.Parts) if (turned || p.EverySecond) p.Set(now, !Ui.NoAnim); Arrange(); }
             Pose();
         }
-
+        void Scale(double to, int ms, IEasingFunction ease, Action then = null)
+        {
+            var a = new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms * Slow)) { EasingFunction = ease }; if (then != null) a.Completed += (s, e) => then(); pop.BeginAnimation(ScaleTransform.ScaleXProperty, a); pop.BeginAnimation(ScaleTransform.ScaleYProperty, a.Clone());
+        }
+        void Change()
+        {
+            if (leaving) return; leaving = true;                // whatever is worn by the time it is gone comes next
+            Scale(0, 170, new CubicEase { EasingMode = EasingMode.EaseIn }, () => { leaving = false; Put(); Scale(1, 420, new BackEase { Amplitude = .45, EasingMode = EasingMode.EaseOut }); });
+        }
+        void Put()
+        {
+            look = Look.Now; if (!made.TryGetValue(look, out worn)) made[look] = worn = ClockModel.For(look); var now = Time.Of(Now); second = now.At.Second; shown = now.Full;
+            foreach (var p in worn.Parts) p.Set(now, false); all.Children.Clear(); foreach (var p in worn.Parts) all.Children.Add(p.Body); glow.Fill = worn.Halo; Width = 0; Arrange(); if (Ui.NoAnim) { pop.BeginAnimation(ScaleTransform.ScaleXProperty, null); pop.BeginAnimation(ScaleTransform.ScaleYProperty, null); } Pose();
+        }
         void Arrange()
         {
-            double w = R * 2 + Gap + cells.Sum(c => c.Width), x = -w / 2; Width = w; dialAt.OffsetX = x + R; x += R * 2 + Gap; Ui.At(glow, R - glow.Width / 2, Tall / 2 - glow.Height / 2);
-            foreach (var c in cells) { c.Place.OffsetX = x + c.Width / 2; c.Place.OffsetY = c.Em == Em ? 0 : -(Em - c.Em) * .355; x += c.Width; }   // small letters stand on the same line
-            view.Width = w + Pad * 2; view.Height = Tall + Pad * 2; Ui.At(view, -Pad, -Pad); view.Camera = new PerspectiveCamera(new Point3D(0, 0, Far), new Vector3D(0, 0, -1), new Vector3D(0, 1, 0), 2 * Math.Atan(view.Width / 2 / Far) * 180 / Math.PI);
-        }
-
-        // ---- the numerals, 100 units to the em, centred on the middle of a digit
-        static readonly Typeface face = new Typeface(Ui.Text, FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
-        static FormattedText Shape(char c) { return new FormattedText(c.ToString(), CultureInfo.CurrentCulture, FlowDirection.LeftToRight, face, 100, Brushes.Black, 1); }
-        Model3DGroup Glyph(char c, double em)
-        {
-            Model3DGroup m; string key = c + "/" + em; if (made.TryGetValue(key, out m)) return m;
-            var f = Shape(c); var g = f.BuildGeometry(new Point(-f.WidthIncludingTrailingWhitespace / 2, -f.Baseline + 35.5)); double k = em / 100;
-            m = new Model3DGroup(); if (!g.IsEmpty()) { var b = Solid.Make(g, 15, 2.4, paint.Face, paint.Side, paint.Line, 3.2).Clone(); b.Transform = new ScaleTransform3D(k, k, k); m.Children.Add(b); }
-            m.Freeze(); return made[key] = m;
-        }
-
-        // ---- the dial, 100 units from the middle to the edge
-        class Paint
-        {
-            public readonly Color[] Face; public readonly Color Side, Line, Fire; public readonly Brush Plate, Halo; public readonly bool Light;
-            public Paint(Look l)
-            {
-                Color k = Colors.Black, w = Colors.White; Light = l.Light;
-                Face = Light ? new[] { Look.Mix(l.Accent, w, .12), Look.Mix(l.Accent, k, .12), Look.Mix(l.Accent, k, .28), Look.Mix(l.Accent, k, .4) } : new[] { Look.Mix(l.Lit1, w, .72, 255), Look.Mix(l.Lit1, w, .12, 255), Look.Mix(l.Lit1, l.Lit2, .7, 255), l.Lit2 };
-                Side = Light ? Look.Mix(l.Accent, k, .55) : Look.Mix(l.Accent, k, .24); Line = Light ? Look.Mix(l.Accent, w, .5) : Look.Mix(l.Lit1, w, .85, 255); Fire = l == Look.Xbox ? Color.FromRgb(255, 186, 40) : Look.Mix(l.Accent, w, .35);
-                var p = new RadialGradientBrush { GradientOrigin = new Point(.5, .4) }; Color halo = l == Look.Xbox ? Color.FromRgb(104, 214, 24) : l.Glow, mid = Light ? w : Look.Mix(l.Glass2, l.Accent, .1, 255), rim = Light ? Look.Mix(w, l.Accent, .4) : Look.Mix(l.Glass1, l.Accent, .62, 255);
-                p.GradientStops.Add(new GradientStop(mid, .35)); p.GradientStops.Add(new GradientStop(Look.Mix(mid, rim, .3), .74)); p.GradientStops.Add(new GradientStop(rim, 1)); p.Freeze(); Plate = p;
-                var h = new RadialGradientBrush(Color.FromArgb((byte)(Light ? 50 : 100), halo.R, halo.G, halo.B), Color.FromArgb(0, halo.R, halo.G, halo.B)); h.GradientStops.Insert(1, new GradientStop(Color.FromArgb((byte)(Light ? 36 : 66), halo.R, halo.G, halo.B), .58)); h.Freeze(); Halo = h;
-            }
-        }
-        void Dress()
-        {
-            dial.Children.Clear(); Action<Model3D, AxisAngleRotation3D, double> add = (m, spin, z) => { var g = new Transform3DGroup(); if (spin != null) g.Children.Add(new RotateTransform3D(spin)); g.Children.Add(new TranslateTransform3D(0, 0, z)); dial.Children.Add(new ModelVisual3D { Content = m, Transform = g }); };
-            Func<double, double, double, double, double, Geometry> bar = (x, y, w, h, r) => new RectangleGeometry(new Rect(x, y, w, h), r, r);
-            add(Solid.Picture(90, 2.4, d => d.DrawEllipse(paint.Plate, null, new Point(), 90, 90)), null, -4); add(Rim(), null, 0);
-            var ticks = new GeometryGroup { FillRule = FillRule.Nonzero }; for (int i = 0; i < 12; i++) { bool big = i % 3 == 0; ticks.Children.Add(new RectangleGeometry(new Rect(big ? -4.5 : -2.5, -78, big ? 9 : 5, big ? 19 : 10), 2, 2, new RotateTransform(i * 30))); }
-            add(Solid.Make(ticks, 3, 2.4, paint.Face, paint.Side, null, 0), null, 0);
-            add(Solid.Make(bar(-6.5, -45, 13, 56, 6.5), 4, 2.4, paint.Face, paint.Side, paint.Line, 2.5), hour, 9); add(Solid.Make(bar(-4.8, -68, 9.6, 82, 4.8), 4, 2.4, paint.Face, paint.Side, paint.Line, 2), minute, 19);
-            var fire = new[] { Look.Mix(paint.Fire, Colors.White, .45), paint.Fire, paint.Fire, Look.Mix(paint.Fire, Colors.Black, .2) }; Color dark = Look.Mix(paint.Fire, Colors.Black, .45);
-            add(Solid.Make(bar(-1.9, -74, 3.8, 98, 1.9), 2, 2.4, fire, dark, null, 0), second, 27); add(Solid.Make(new EllipseGeometry(new Point(), 9.5, 9.5), 5, 2.4, fire, dark, null, 0), null, 30);
-            // the glass over it all
-            var shine = new LinearGradientBrush(Color.FromArgb((byte)(paint.Light ? 150 : 105), 255, 255, 255), Color.FromArgb(8, 255, 255, 255), 90); shine.Freeze();
-            add(Solid.Picture(90, 2.4, d => { d.PushTransform(new RotateTransform(-24)); d.DrawEllipse(shine, null, new Point(0, -48), 56, 28); d.Pop(); }), null, 38);
-        }
-        // A round tube around the dial, with a flared skirt behind it.
-        Model3D Rim()
-        {
-            var m = new MeshGeometry3D(); const int Around = 72; var p = new List<double[]>(); for (int i = 0; i <= 14; i++) { double a = Math.PI * (1.12 - i * 1.32 / 14); p.Add(new[] { 91 + 10 * Math.Cos(a), 8 + 12 * Math.Sin(a), Math.Cos(a), Math.Sin(a) }); } p.Add(new[] { 92.0, -20, 1, -.4 });
-            for (int i = 0; i <= Around; i++) foreach (var q in p) { double a = i * 2 * Math.PI / Around, c = Math.Cos(a), s = Math.Sin(a); m.Positions.Add(new Point3D(q[0] * c, q[0] * s, q[1])); m.Normals.Add(new Vector3D(q[2] * c, q[2] * s, q[3])); }
-            for (int i = 0; i < Around; i++) for (int j = 0; j < p.Count - 1; j++) { int a = i * p.Count + j, b = a + p.Count; foreach (int k in new[] { a, a + 1, b, a + 1, b + 1, b }) m.TriangleIndices.Add(k); }
-            var skin = new MaterialGroup(); skin.Children.Add(new DiffuseMaterial(Solid.B(paint.Light ? Color.FromRgb(214, 220, 224) : paint.Side))); skin.Children.Add(new SpecularMaterial(Solid.B(Color.FromRgb(210, 220, 190)), 26)); var g = new GeometryModel3D(m, skin) { BackMaterial = skin }; g.Freeze(); return g;
+            double w = worn.Arrange(); if (Math.Abs(w - Width) < .01) return; Width = w; var first = worn.Parts.OfType<Device>().FirstOrDefault() ?? worn.Parts.First(p => !p.Under); glow.Width = first.Width + 62; glow.Height = 142; Ui.At(glow, first.Width / 2 - glow.Width / 2, Tall / 2 - glow.Height / 2);
+            view.Width = w + Pad * 2; view.Height = Tall + Pad * 2; Ui.At(view, -Pad, -Pad); view.Camera = new PerspectiveCamera(new Point3D(0, 0, Far), new Vector3D(0, 0, -1), new Vector3D(0, 1, 0), 2 * Math.Atan(view.Width / 2 / Far) * 180 / Math.PI) { NearPlaneDistance = 300, FarPlaneDistance = 1300 };
         }
     }
 
@@ -159,7 +100,7 @@ namespace Lounge
             group.Freeze(); return group;
         }
         public static Model3D Picture(double half, double fine, Action<DrawingContext> draw) { var m = Sheet(new Rect(-half, -half, half * 2, half * 2), 0, fine, draw); m.Freeze(); return m; }
-        static GeometryModel3D Sheet(Rect box, double z, double fine, Action<DrawingContext> draw)
+        public static GeometryModel3D Sheet(Rect box, double z, double fine, Action<DrawingContext> draw)
         {
             int w = (int)Math.Ceiling(box.Width * fine), h = (int)Math.Ceiling(box.Height * fine); var v = new DrawingVisual();
             using (var c = v.RenderOpen()) { c.PushTransform(new MatrixTransform(w / box.Width, 0, 0, h / box.Height, -box.X * w / box.Width, -box.Y * h / box.Height)); draw(c); c.Pop(); }
@@ -167,5 +108,39 @@ namespace Lounge
             var m = new MeshGeometry3D { Positions = new Point3DCollection(new[] { new Point3D(box.Left, -box.Top, z), new Point3D(box.Left, -box.Bottom, z), new Point3D(box.Right, -box.Bottom, z), new Point3D(box.Right, -box.Top, z) }), TextureCoordinates = new PointCollection(new[] { new Point(0, 0), new Point(0, 1), new Point(1, 1), new Point(1, 0) }), TriangleIndices = new Int32Collection(new[] { 0, 1, 2, 0, 2, 3 }) };
             return new GeometryModel3D(m, new DiffuseMaterial(skin));
         }
+
+        // A colour as light falls on it from above: four steps for a painted face.
+        public static Color[] Shades(Color c, double up = .34, double down = .2) { return new[] { Look.Mix(c, Colors.White, up), Look.Mix(c, Colors.White, up * .3), c, Look.Mix(c, Colors.Black, down) }; }
+        public static Material Skin(Color c, double shine = 0) { if (shine <= 0) return new DiffuseMaterial(B(c)); var g = new MaterialGroup(); g.Children.Add(new DiffuseMaterial(B(c))); byte v = (byte)(shine * 255); g.Children.Add(new SpecularMaterial(B(Color.FromRgb(v, v, v)), 28)); return g; }
+        // Gives off its own light, over nothing or over a colour.
+        public static Material Lamp(Brush b, bool black = true) { var g = new MaterialGroup(); if (black) g.Children.Add(new DiffuseMaterial(Brushes.Black)); g.Children.Add(new EmissiveMaterial(b)); return g; }
+        // Four corners anticlockwise from top left.
+        public static GeometryModel3D Quad(Point3D a, Point3D b, Point3D c, Point3D d, Material m, double top = 0, double bottom = 1)
+        {
+            return new GeometryModel3D(new MeshGeometry3D { Positions = new Point3DCollection(new[] { a, b, c, d }), TextureCoordinates = new PointCollection(new[] { new Point(0, top), new Point(0, bottom), new Point(1, bottom), new Point(1, top) }), TriangleIndices = new Int32Collection(new[] { 0, 1, 2, 0, 2, 3 }) }, m);
+        }
+        public static GeometryModel3D Face(double w, double h, double z, Material m) { return Quad(new Point3D(-w / 2, h / 2, z), new Point3D(-w / 2, -h / 2, z), new Point3D(w / 2, -h / 2, z), new Point3D(w / 2, h / 2, z), m); }
+        // A block, narrower at the front when "taper" is below one. Skins: front, sides, top and bottom.
+        public static Model3DGroup Block(double w, double h, double d, Material front, Material side, Material cap, double taper = 1)
+        {
+            double x = w / 2, y = h / 2, z = d / 2, X = x * taper, Y = y * taper; var g = new Model3DGroup(); Point3D a = new Point3D(-X, Y, z), b = new Point3D(-X, -Y, z), c = new Point3D(X, -Y, z), e = new Point3D(X, Y, z), A = new Point3D(-x, y, -z), B = new Point3D(-x, -y, -z), C = new Point3D(x, -y, -z), E = new Point3D(x, y, -z);
+            g.Children.Add(Quad(E, C, B, A, front)); g.Children.Add(Quad(A, B, b, a, side)); g.Children.Add(Quad(e, c, C, E, side)); g.Children.Add(Quad(A, a, e, E, cap)); g.Children.Add(Quad(b, B, C, c, cap)); g.Children.Add(Quad(a, b, c, e, front)); return g;
+        }
+        // Turned on a lathe round the z axis. Each step: radius, height, and the direction it faces.
+        public static MeshGeometry3D Turned(IList<double[]> p, int around)
+        {
+            var m = new MeshGeometry3D();
+            for (int i = 0; i <= around; i++) for (int j = 0; j < p.Count; j++) { var q = p[j]; double a = i * 2 * Math.PI / around, c = Math.Cos(a), s = Math.Sin(a); m.Positions.Add(new Point3D(q[0] * c, q[0] * s, q[1])); m.Normals.Add(new Vector3D(q[2] * c, q[2] * s, q[3])); m.TextureCoordinates.Add(new Point(i / (double)around, j / (p.Count - 1.0))); }
+            for (int i = 0; i < around; i++) for (int j = 0; j < p.Count - 1; j++) { int a = i * p.Count + j, b = a + p.Count; foreach (int k in new[] { a, a + 1, b, a + 1, b + 1, b }) m.TriangleIndices.Add(k); }
+            return m;
+        }
+        public static GeometryModel3D Ball(double r, Material skin, int fine = 28) { var p = new List<double[]>(); for (int i = 0; i <= fine / 2; i++) { double a = Math.PI * (.5 - i / (fine / 2.0)); p.Add(new[] { r * Math.Cos(a), r * Math.Sin(a), Math.Cos(a), Math.Sin(a) }); } return new GeometryModel3D(Turned(p, fine), skin) { BackMaterial = skin }; }
+        // A round tube, "in" and "out" from the middle, with a skirt behind it.
+        public static GeometryModel3D Hoop(double inner, double outer, double high, Material skin)
+        {
+            double mid = (inner + outer) / 2, half = (outer - inner) / 2; var p = new List<double[]>(); for (int i = 0; i <= 14; i++) { double a = Math.PI * (1.12 - i * 1.32 / 14); p.Add(new[] { mid + half * Math.Cos(a), high * .66 + high * Math.Sin(a), Math.Cos(a), Math.Sin(a) }); } p.Add(new[] { mid, -20, 1, -.4 });
+            return new GeometryModel3D(Turned(p, 72), skin) { BackMaterial = skin };
+        }
+        public static Geometry Rounded(double w, double h, double r) { return new RectangleGeometry(new Rect(-w / 2, -h / 2, w, h), r, r); }
     }
 }

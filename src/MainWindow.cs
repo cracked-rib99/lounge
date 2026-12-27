@@ -21,7 +21,7 @@ using Path = System.IO.Path;
 [assembly: AssemblyProduct("Lounge")]
 [assembly: AssemblyDescription("Fullscreen game launcher")]
 [assembly: AssemblyCompany("Personal build")]
-[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.6.0.0")]
 
 namespace Lounge
 {
@@ -635,6 +635,8 @@ namespace Lounge
                 else if (s == "scanned") while (scanning) await Task.Delay(30);
                 else if (s.StartsWith("night:")) { var v = s.Split(':'); Store.Log(await Task.Run(() => Night.Save(Path.Combine(dir, "night" + v[2] + ".wav"), int.Parse(v[1]), int.Parse(v[2])))); }
                 else if (s == "hear") { Sound.Mute = false; Hear(); } else if (s == "hush") { Sound.Mute = true; Night.Play(false); } else if (s == "heard") Store.Log("night: " + Night.Played + " buffers played");
+                else if (s.StartsWith("slow:")) Clock.Slow = int.Parse(s.Substring(5));
+                else if (s.StartsWith("culture:")) Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo(s.Substring(8));
                 else if (s.StartsWith("time:")) { Clock.Fixed = DateTime.Today.Add(TimeSpan.Parse(s.Substring(5).Replace('.', ':'))); clock.Refresh(); }
                 else if (s == "fetched") while (GamesDb.Busy) await Task.Delay(300);
                 else if (s.StartsWith("keys:")) { var v = (FrameworkElement)panel.Keys.Content; var r = new RenderTargetBitmap((int)(v.ActualWidth * v.LayoutTransform.Value.M11) + 40, (int)(v.ActualHeight * v.LayoutTransform.Value.M22) + 40, 96, 96, PixelFormats.Pbgra32); r.Render(v); var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(5) + ".png"))) enc.Save(f); }
