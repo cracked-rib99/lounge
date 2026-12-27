@@ -4,6 +4,8 @@ $csc = Get-ChildItem "${env:ProgramFiles(x86)}\Microsoft Visual Studio\*\*\MSBui
 if (-not $csc) { throw 'Visual Studio Build Tools (C# compiler) not found.' }
 $fw = "$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $refs = 'WPF\PresentationFramework.dll','WPF\PresentationCore.dll','WPF\WindowsBase.dll','System.Xaml.dll','System.Web.Extensions.dll','System.Security.dll','System.Xml.Linq.dll','Microsoft.CSharp.dll' | ForEach-Object { "/r:$fw\$_" }
+$refs += 'System.Runtime.dll','System.Runtime.InteropServices.WindowsRuntime.dll' | ForEach-Object { "/r:$fw\$_" }
+$refs += 'Windows.UI.winmd','Windows.Foundation.winmd','Windows.ApplicationModel.winmd','Windows.Data.winmd' | ForEach-Object { "/r:$env:windir\System32\WinMetadata\$_" }     # part of Windows; for reading its notifications
 $icon = "$PSScriptRoot\lounge.ico"
 if (-not (Test-Path $icon)) {
     Add-Type -AssemblyName System.Drawing

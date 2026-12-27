@@ -45,7 +45,7 @@ namespace Lounge
         public bool UsePlayniteArt = true;
     }
 
-    public class Settings { public bool Sounds = true, ShowHidden = false, DbFronts = false, Discord = true, Intro = true, Stings = true, Music = true, Backups = true, Home = true; public int Ambience = 2, Saver = 5; public string Sort = "Name", DiscordId = null; }
+    public class Settings { public bool Sounds = true, ShowHidden = false, DbFronts = false, Discord = true, Intro = true, Stings = true, Music = true, Backups = true, Home = true, Notices = true, NoticeSound = true, MedalNews = true, PadNews = true, AppNews = false; public int Ambience = 2, Saver = 5, DiscordNews = 2, Remind = 0; public string Sort = "Name", DiscordId = null; }
 
     public static class Store
     {

@@ -60,7 +60,7 @@ namespace Lounge
 
         public void Show(Game g, long started)
         {
-            if (open) return; open = true; had = false; game = g; since = started; behind = Steam.Before(Native.GetForegroundWindow()); at = 0; panel.Quiet = Quiet; opened = DateTime.UtcNow; told = null; kit = Emulator.KitOf(g.Platform);
+            if (open) return; open = true; had = false; game = g; since = started; behind = Steam.Before(Native.GetForegroundWindow()); at = 0; panel.Quiet = Quiet; opened = DateTime.UtcNow; told = null; kit = Emulator.KitOf(g.Platform); steam = SteamMedals.Of(g);
             title.Text = g.Title; platform.Text = g.Platform; cover.Source = null; cover.Visibility = Visibility.Collapsed;
             if (g.Cover != null) Images.Load(g.Cover, () => open && game == g, p => { if (p == null) return; cover.Source = p; cover.Visibility = Visibility.Visible; });
             Dress(Look.For(g.Platform)); double s = Scale(); root.LayoutTransform = new ScaleTransform(s, s); Ui.Corners(box, 38); Say(""); Ask(0); Hint(); Tick();
@@ -110,6 +110,7 @@ namespace Lounge
         void Say(string s) { note.Text = s; note.Visibility = s == "" ? Visibility.Collapsed : Visibility.Visible; }
 
         public void Regain() { if (open && !Quiet) { Native.Float(me); Native.Focus(me); } }
+        public Func<Game, List<Medal>> Trophies; SteamGame steam;
         Emulator.Kit kit; int last;
         bool Front() { string path = Native.PathOf(Native.PidOf(Native.GetForegroundWindow())); return path != "" && game.Dirs.Any(d => Runner.Under(path, d)); }
         // The emulator does the work: back to the game, then its own keys.
@@ -135,11 +136,11 @@ namespace Lounge
         }
         int page; void Return() { if (page == 4) { Ask(3); return; } Ask(0); at = Math.Min(last, rows.Count - 1); Light(); }
 
-        // 0: the menu, 1: quitting, 2: loading a state, 3: the emulator's own things, 4: resetting
+        // 0: the menu, 1: quitting, 2: loading a state, 3: the emulator's own things, 4: resetting, 5: achievements
         void Ask(int page)
         {
             if (!asking) last = at; asking = page != 0; this.page = page; at = 0; var reset = kit == null ? null : kit.Tools.FirstOrDefault(t => t.Ask); Say(page == 4 ? "Reset the console? Anything not saved will be lost." : page == 1 ? "Quit " + game.Title + "? Anything not saved will be lost." : page == 2 ? "Load the saved state? What you did since then is lost." : "");
-            rows = page == 4 ? new List<Row> { new Row { Text = "Cancel", Run = Return }, new Row { Text = "Reset", Run = () => Press(reset.Press) } } : page == 3 ? kit.Tools.Select(t => new Row { Text = t.Text, Value = t.Note == null ? (Func<string>)null : () => t.Note, Run = () => { if (t.Ask) Ask(4); else Press(t.Press); } }).Concat(new[] { new Row { Text = "Back", Run = Return } }).ToList() : page == 2 ? new List<Row> { new Row { Text = "Cancel", Run = Return }, new Row { Text = "Load state", Run = () => State(false) } } : page == 1 ? new List<Row> { new Row { Text = "Cancel", Run = Return }, new Row { Text = "Quit", Run = Quit }, new Row { Text = "Force quit", Value = () => "If it is stuck", Run = () => { bool did = runner.Quit(true); if (did) ToLounge(); else Say("It could not be closed."); } } }
+            rows = page == 5 ? Trophies(game).Select(m => { bool secret = m.Hidden && !m.Got; return new Row { Text = secret ? "Secret achievement" : m.Name, Value = () => m.Got ? m.Date : m.Progress == "" ? "Locked" : m.Progress, Run = () => Say(secret || m.Text == "" ? "Keep playing to find out." : m.Text + ".") }; }).Concat(new[] { new Row { Text = "Back", Run = Return } }).ToList() : page == 4 ? new List<Row> { new Row { Text = "Cancel", Run = Return }, new Row { Text = "Reset", Run = () => Press(reset.Press) } } : page == 3 ? kit.Tools.Select(t => new Row { Text = t.Text, Value = t.Note == null ? (Func<string>)null : () => t.Note, Run = () => { if (t.Ask) Ask(4); else Press(t.Press); } }).Concat(new[] { new Row { Text = "Back", Run = Return } }).ToList() : page == 2 ? new List<Row> { new Row { Text = "Cancel", Run = Return }, new Row { Text = "Load state", Run = () => State(false) } } : page == 1 ? new List<Row> { new Row { Text = "Cancel", Run = Return }, new Row { Text = "Quit", Run = Quit }, new Row { Text = "Force quit", Value = () => "If it is stuck", Run = () => { bool did = runner.Quit(true); if (did) ToLounge(); else Say("It could not be closed."); } } }
                 : new List<Row> {
                     new Row { Text = "Resume game", Run = Resume },
                     new Row { Text = "Volume", Value = () => { int v = Volume.Level; return v < 0 ? "No sound device" : Volume.Muted ? "Muted" : "◄  " + v + "%  ►"; }, Run = () => { Volume.Muted = !Volume.Muted; Fill(); }, Turn = d => { Volume.Muted = false; Volume.Level = Math.Max(0, Math.Min(100, (int)Math.Round(Volume.Level / 5.0) * 5 + d * 5)); Fill(); } },
@@ -149,7 +150,7 @@ namespace Lounge
                     new Row { Text = "Quit game", Run = () => Ask(1) } };
             if (page == 0)
             {
-                rows.Insert(1, new Row { Text = "Take a picture", Run = Picture });
+                rows.Insert(1, new Row { Text = "Achievements", Value = () => steam == null ? null : steam.Got + " of " + steam.Medals.Count, Run = () => Ask(5) }); rows.Insert(1, new Row { Text = "Take a picture", Run = Picture });
                 if (kit != null && kit.Tools.Count > 0) rows.Insert(1, new Row { Text = kit.Name + " options", Run = () => Ask(3) });
                 if (kit != null && kit.Why == null)
                 {

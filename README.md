@@ -53,7 +53,7 @@ Controllers must be Xbox-compatible (XInput). PlayStation pads need DS4Windows o
 
 ## Overlay
 
-While a game you started from Lounge is running, the overlay opens on top of it dressed as its console, with that console's backdrop, badge, lettering and clock: the time, how long you have played, the volume, **Save state** and **Load state**, **Take a picture**, **Pause game**, Discord, **Go to Lounge** (the game keeps running) and **Quit game**. Left and right change the lit line, else the volume; B or Esc goes back to the game.
+While a game you started from Lounge is running, the overlay opens on top of it dressed as its console, with that console's backdrop, badge, lettering and clock: the time, how long you have played, the volume, **Save state** and **Load state**, **Take a picture**, **Achievements**, **Pause game**, Discord, **Go to Lounge** (the game keeps running) and **Quit game**. Left and right change the lit line, else the volume; B or Esc goes back to the game.
 
 - It is a window over the game; nothing is put into the game. Use borderless or windowed mode: a game in exclusive full screen may be minimised while the overlay is open.
 - The game is paused while the overlay is open, and stays paused if you go on to Lounge. It wakes when you return to it or switch to any other program, and by itself if Lounge crashes. Needs Windows 11.
@@ -65,6 +65,24 @@ While a game you started from Lounge is running, the overlay opens on top of it 
 - **Save state** and **Load state** work with Mednafen, Dolphin, DuckStation, PPSSPP, RMG and PCSX2. Lounge goes back to the game and presses the emulator's own keys. There are three slots, changed with left and right: they are the emulator's 9, 8 and 7 (8, 7 and 6 in Dolphin), so your own low slots are left alone. PPSSPP uses whichever slot is chosen in it. If you changed an emulator's keys, the choice is not offered.
 - **The emulator's options** (DuckStation, PCSX2, PPSSPP, RMG, Mednafen) hold fast forward, a reset, the emulator's own menu and, for PlayStation, the switch for the sticks, as far as each has them.
 - DuckStation, PCSX2, PPSSPP and Mednafen are set up once: Systems, pick the console, options, **Emulator options in the overlay**. This adds the keys F13 to F22 to the first two and takes the Home button out of the first three; Mednafen's fast forward key becomes on and off. The old settings are kept beside the new ones as `.before-lounge`.
+
+## Notifications
+
+Lounge tells you things with a card at the top of the screen, over a game too, in the colours of the console you are playing. Clicks go through it and it never takes the focus. A game in exclusive full screen hides it. More than three of a kind become one card. Set them in **Settings > Notifications**; **Extras > Notifications** lists them until Lounge closes.
+
+- **Achievements**: Lounge's own, and those a Steam game unlocks while you play it.
+- **Discord messages**: with the message, the sender only, or off. Lounge reads them from the notifications Discord gives to Windows, through Windows' own permission for that (Windows Settings > Privacy & security > Notifications). So Discord's desktop notifications must be on, and it follows your muted channels. Messages are never saved to disk, sent anywhere or dismissed. On the desktop no card is shown, as Windows shows its own.
+- **Other programs**: the same for everything else that notifies Windows. Off at first.
+- **Controller**: battery low, connected, disconnected.
+- **Play time reminder**: every 1, 2 or 3 hours. Off at first.
+
+## Achievements
+
+**Extras > Achievements** shows about 45 of Lounge's own, worth points, beside those of every Steam game you have played.
+
+- Lounge's come from your play history, library, collections and pictures; what you did before counts too. They are checked every 20 seconds, also in a game, and kept in `data\achievements.json`.
+- Steam's are read from the files Steam keeps on this PC (`appcache\stats`), for the account that is signed in. Nothing is asked of Steam or the internet, and only games Steam has stored here are listed.
+- RetroAchievements, for the emulators, are not read.
 
 ## Extras
 

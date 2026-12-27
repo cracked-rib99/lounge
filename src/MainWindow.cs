@@ -60,7 +60,7 @@ namespace Lounge
             items.Add(new Item { Text = "Systems", Value = Host.Platforms().Count().ToString(), Run = () => Host.Go(3) });
             items.Add(new Item { Text = "Recent", Run = () => Host.OpenList(ListPage.Recent) });
             items.Add(new Item { Text = "Favourites", Value = v.Count(g => g.State.Fav).ToString(), Run = () => Host.OpenList(ListPage.Favs) });
-            items.Add(new Item { Text = "Extras", Run = () => Host.ExtrasMenu() });
+            items.Add(new Item { Text = "Extras", Value = Notices.Unseen > 0 ? Notices.Unseen + " new" : null, Run = () => Host.ExtrasMenu() });
             items.Add(new Item { Text = "Search", Run = () => Host.Go(2) });
             items.Add(new Item { Text = "Settings", Run = () => Host.SystemMenu() });
             index = Math.Max(0, items.FindIndex(i => i.Text == keep)); body.Children.Clear(); rows.Clear(); pods.Clear();
@@ -248,7 +248,7 @@ namespace Lounge
             else { Left = 0; Top = 0; Width = SystemParameters.PrimaryScreenWidth; Height = SystemParameters.PrimaryScreenHeight; }
             root.Children.Add(new Backdrop { IsHitTestVisible = false }); root.Children.Add(scenery);
             var orbs = new Canvas { IsHitTestVisible = false }; orbs.Children.Add(Orb); orbs.Children.Add(badge); root.Children.Add(intro.Veil); root.Children.Add(orbs); root.Children.Add(burst); root.Children.Add(intro.Sparks);
-            page = new Page[] { new HubPage(this), new ListPage(this), new SearchPage(this), new SystemsPage(this), new PicturesPage(this), new HistoryPage(this) };
+            page = new Page[] { new HubPage(this), new ListPage(this), new SearchPage(this), new SystemsPage(this), new PicturesPage(this), new HistoryPage(this), new AchievementsPage(this) };
             foreach (var p in page) { p.Visibility = Visibility.Hidden; pages.Children.Add(p); }
             root.Children.Add(pages);
 
@@ -277,11 +277,11 @@ namespace Lounge
 
             runner.Started = () => { var g = runner.Current; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Post(() => { EndStarting(); Status(); Claim(true); if (g != null && runner.Current == g) Discord.Show(g, playingSince); }); };
             runner.NotDetected = () => Post(() => { EndStarting(); Status(); });
-            runner.Ended = g => Post(() => { Claim(false); KeepSaves(g, playingSince); stirred = DateTime.UtcNow; over.Dismiss(); Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (!test) Native.Focus(handle); });
+            runner.Ended = g => Post(() => { Claim(false); KeepSaves(g, playingSince); SteamLast(g); CheckMedals(); reminded = 0; stirred = DateTime.UtcNow; over.Dismiss(); Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (!test) Native.Focus(handle); });
             over = new Overlay(runner) { Left = Left, Top = Top, Width = Width, Height = Height, Quiet = test && !OnScreen, Scale = () => Scale, Glyph = Glyph, PadMode = () => PadMode, Battery = () => battery.Text, Mode = SetMode, Lounge = () => Native.Focus(handle), Gone = () => Wear(Own) }; Volume.Pretend = test; Pause.Pretend = test && !OnScreen; Closed += (s, e) => { runner.Finish(); Pause.Wake(); };
             // The game sleeps only while Lounge, the overlay or their Discord panel is in front. Switching to it, or to anything else, wakes it.
             var doze = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) }; doze.Tick += (s, e) => { if (!Pause.On || over.Open || panel.Open && !panel.Held || Pause.Pretend) return; var now = Native.GetForegroundWindow(); if (now != IntPtr.Zero && !panel.Live && Native.PidOf(now) != Process.GetCurrentProcess().Id) { Pause.Wake(); Status(); } }; doze.Start();
-            SourceInitialized += (s, e) => HwndSource.FromHwnd(handle).AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool done) => { if (msg == 0x312 && w.ToInt32() == OverKey) { done = true; SetMode(false); if (over.Open) over.Resume(); else if (front) runner.Resume(); else OpenOver(); } return IntPtr.Zero; });
+            StartNews(); SourceInitialized += (s, e) => HwndSource.FromHwnd(handle).AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool done) => { if (msg == 0x312 && w.ToInt32() == OverKey) { done = true; SetMode(false); if (over.Open) over.Resume(); else if (front) runner.Resume(); else OpenOver(); } return IntPtr.Zero; });
             if (!test)
             {
                 pads.IsForeground = () => front || panel.Live || over.Live; pads.Pointing = () => panel.Pointing || over.Pointing;
@@ -322,7 +322,7 @@ namespace Lounge
         public void HoldSign()
         {
             if (page == null || !Loaded_) return; var hub = (HubPage)page[0];
-            if (starting.Visibility == Visibility.Visible) Orb.Hold(null); else if (tab == 0) Orb.Hold(hub.Lit, hub.LitCover); else Orb.Hold(tab == 1 ? ((ListPage)page[1]).Sign : tab == 2 ? Emblem.Search : tab == 4 ? Emblem.Pictures : tab == 5 ? Emblem.History : Emblem.Systems);
+            if (starting.Visibility == Visibility.Visible) Orb.Hold(null); else if (tab == 0) Orb.Hold(hub.Lit, hub.LitCover); else Orb.Hold(tab == 1 ? ((ListPage)page[1]).Sign : tab == 2 ? Emblem.Search : tab == 4 ? Emblem.Pictures : tab == 5 ? Emblem.History : tab == 6 ? Emblem.Trophy : Emblem.Systems);
         }
         // Night sounds play while Lounge is what you are looking at: not over a game, another program or a Discord call.
         // A game's own music takes the place of the night while that game is picked.
@@ -351,7 +351,7 @@ namespace Lounge
         {
             clock.Refresh(); if (!test && front && !Blocked && !saver.On && Store.Settings.Saver > 0 && DateTime.UtcNow - stirred > TimeSpan.FromMinutes(Store.Settings.Saver)) saver.Start();
             battery.Text = !pads.Connected ? "" : pads.BatteryLevel < 0 ? "\uE7FC" : new[] { "\uE850", "\uE853", "\uE856", "\uE83F" }[Math.Min(3, pads.BatteryLevel)];
-            running.Text = runner.Current != null && runner.Seen ? (Pause.On ? "Paused: " : "Running: ") + runner.Current.Title : "";
+            if (!test) PadNews(pads.Connected, pads.BatteryLevel); running.Text = runner.Current != null && runner.Seen ? (Pause.On ? "Paused: " : "Running: ") + runner.Current.Title : "";
         }
 
         public void Rescan(bool say, Action after = null)
@@ -415,7 +415,7 @@ namespace Lounge
             return new Border { Child = t, Height = 34, MinWidth = 34, Padding = new Thickness(s.Length == 1 ? 0 : 11, 0, s.Length == 1 ? 0 : 11, 0), CornerRadius = new CornerRadius(17), Background = fill, BorderThickness = new Thickness(jewel ? 0 : 1.5), BorderBrush = Ui.Rim, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
         }
         void SetMode(bool pad) { if (pad) Cursor = Cursors.None; if (PadMode != pad) { PadMode = pad; ShowHints(); if (panel.Open) panel.Hint(); if (over.Open) over.Hint(); } }
-        public void Toast(string s) { toastText.Text = s; Ui.To(toast, OpacityProperty, 1); toastTimer.Stop(); toastTimer.Start(); }
+        public void Toast(string s) { if (!front && !test && !over.Open && runner.Current != null && runner.Seen) { Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s }); return; } toastText.Text = s; Ui.To(toast, OpacityProperty, 1); toastTimer.Stop(); toastTimer.Start(); }
 
         public void Play(Game g)
         {
@@ -446,6 +446,7 @@ namespace Lounge
                 if (GamesDb.Ready && !GamesDb.Busy) m.Add(I("Look up on TheGamesDB", () => DbPick(g)));
                 m.Add(I("Set cover", () => CoverMenu(g), MyArt.Has(g, false) || MyArt.Has(g, true) ? "Yours" : null, true));
                 m.Add(I("Collections", () => GameShelves(g), string.Join(", ", Shelves.All.Where(s => s.Games.Contains(g.Id)).Select(s => s.Name)), true)); m.Add(I("Game music", () => MusicMenu(g), Tunes.Of(g) == null ? null : "On", true)); m.Add(I("Saved games", () => SavesMenu(g), null, true));
+                var medals = SteamMedals.Of(g); if (medals != null) m.Add(I("Achievements", () => ShowMedals(g.SteamId), medals.Got + " of " + medals.Medals.Count));
                 MineItems(g, m);
                 string dir = g.Rom != null ? Path.GetDirectoryName(g.Rom) : g.Dirs.Select(d => d.EndsWith(".exe") ? Path.GetDirectoryName(d) : d).FirstOrDefault(Directory.Exists);
                 if (dir != null) m.Add(I("Open folder", () => { if (!test) Process.Start("explorer.exe", "\"" + dir + "\""); }));
@@ -510,6 +511,7 @@ namespace Lounge
                 m.Add(I("TheGamesDB", GamesDbMenu, GamesDb.Busy ? "Working" : !GamesDb.Ready ? "Not set up" : "On", true));
                 m.Add(I("Update anti-cheat list", UpdateAntiCheat, AntiCheat.Busy ? "Updating" : AntiCheat.When == 0 ? "Built-in copy" : Ui.Ago(AntiCheat.When)));
                 m.Add(I("Discord", DiscordMenu, !Discord.Ready ? "Not set up" : Store.Settings.Discord ? "On" : "Off", true));
+                m.Add(I("Notifications", NewsMenu, Store.Settings.Notices ? "On" : "Off", true));
                 m.Add(I("Sounds", SoundMenu, null, true));
                 m.Add(I("Start-up and screensaver", StartMenu, null, true));
                 m.Add(I("Power", () => menu.Show("Power", "", () => new List<MenuItemDef> {
@@ -683,6 +685,14 @@ namespace Lounge
                 else if (s == "state") Store.Log("state: overlay=" + over.Open + " live=" + over.Live + " lounge=" + front + " running=" + (runner.Current == null ? "none" : runner.Current.Title) + " look=" + Look.Now.Name + " paused=" + Pause.On + " " + Pause.Why);
                 else if (s.StartsWith("type:")) page[tab].Typed(s.Substring(5));
                 else if (s == "pad") SetMode(true); else if (s == "Home") HomeButton();
+                else if (s == "medals") { CheckMedals(); while (counting) await Task.Delay(20); }
+                else if (s == "steamnews") { playingSince = 0; SteamNews(runner.Current); await Task.Delay(500); }
+                else if (s.StartsWith("steamwatch:")) for (int i = int.Parse(s.Substring(11)); i > 0; i--) { SteamNews(runner.Current); await Task.Delay(1000); }
+                else if (s.StartsWith("padnews:")) { var v = s.Split(':'); PadNews(v[1] == "1", int.Parse(v[2])); }
+                else if (s.StartsWith("toast:")) { var v = s.Split(':'); Heard(new Toasts.Item { Key = v[1], App = v[2], Title = v[3], Text = v[4] }); }
+                else if (s == "next") Notices.Skip();
+                else if (s == "live") Notices.Test = false; else if (s == "cards") Store.Log("cards: " + Notices.All.Count + ", new " + Notices.Unseen + ", showing " + Notices.Showing);
+                else if (s.StartsWith("nshot:")) { await Task.Delay(250); var v = Notices.View; if (v == null) Store.Log("no card"); else { v.UpdateLayout(); var r = new RenderTargetBitmap(1000, 190, 96, 96, PixelFormats.Pbgra32); r.Render(v); var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) enc.Save(f); } }
                 else if (s.StartsWith("choose:")) menu.Pick(s.Substring(7));
                 else if (s.StartsWith("note:")) Store.Log(s.Substring(5) + ": " + string.Join(", ", All.GroupBy(g => g.Platform).Select(x => x.Key + " " + x.Count())));
                 else if (s == "keyboard") { var k = OwnedWindows.Count + Application.Current.Windows.Count; Store.Log("windows " + k + ", naming " + naming.Open); }
@@ -720,6 +730,7 @@ namespace Lounge
             MainWindow.OnScreen = Array.IndexOf(a, "--onscreen") >= 0;
             if (arg("--test") != null) DiscordPanel.App = arg("--discordapp");
             if (arg("--test") != null) Discord.Pipe = arg("--discord");             // a test never touches the real Discord
+            if (arg("--steam") != null) SteamMedals.Root = arg("--steam");           // tests only
             if (arg("--shots") != null) Shots.Root = arg("--shots");                 // tests only
             if (arg("--anticheat") != null && arg("--anticheat").StartsWith("http://localhost:")) AntiCheat.Source = arg("--anticheat");   // tests only
             if (arg("--gamesdb") != null && arg("--gamesdb").StartsWith("http://localhost:")) GamesDb.Server = arg("--gamesdb");   // tests only

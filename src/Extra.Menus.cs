@@ -15,7 +15,7 @@ namespace Lounge
         public void ExtrasMenu()
         {
             menu.CloseAll(); menu.Show("Extras", "", () => new List<MenuItemDef> {
-                I("Surprise me", () => Surprise(null)), I("Collections", ShelvesMenu, Shelves.All.Count == 0 ? "" : Shelves.All.Count.ToString(), true), I("Pictures", () => Go(4)), I("Play history", () => Go(5)), I("Ready to play", ReadyMenu, Unready() == 0 ? "All ready" : Unready() + " games cannot start", true), I("Start screensaver", () => saver.Start()) });
+                I("Surprise me", () => Surprise(null)), I("Collections", ShelvesMenu, Shelves.All.Count == 0 ? "" : Shelves.All.Count.ToString(), true), I("Achievements", () => Go(6)), I("Notifications", NoticeList, Notices.Unseen > 0 ? Notices.Unseen + " new" : "", true), I("Pictures", () => Go(4)), I("Play history", () => Go(5)), I("Ready to play", ReadyMenu, Unready() == 0 ? "All ready" : Unready() + " games cannot start", true), I("Start screensaver", () => saver.Start()) });
         }
 
         // ---- a game picked by chance. Ones never played come up more often.

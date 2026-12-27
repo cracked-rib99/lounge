@@ -89,6 +89,7 @@ namespace Lounge
             for (var x = GetWindow(h, 3); x != IntPtr.Zero; x = GetWindow(x, 3)) if (x == bar) return true; return false;       // 3: the next window above
         }
         public static void NeverActivate(IntPtr h) { SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x08000080); }
+        public static void Ghost(IntPtr h) { SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x080800A0); }       // never takes the focus, and clicks go through it
         public static void Mouse(int flags, int data) { Send(new Input { Data = data, Flags = flags }); }
         public static void MoveBy(int dx, int dy) { ScreenPoint p; GetCursorPos(out p); SetCursorPos(p.X + dx, p.Y + dy); }
         static void Send(params Input[] i) { SendInput((uint)i.Length, i, Marshal.SizeOf(typeof(Input))); }
