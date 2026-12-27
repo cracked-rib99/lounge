@@ -49,9 +49,18 @@ namespace Lounge
         // Asks who this is before anything is kept, so a wrong key or name leaves nothing behind.
         public static void Connect(string key, string name)
         {
-            key = key.Trim(); var d = Ask(key, "API_GetUserProfile.php", "u", name) as Dictionary<string, object>; if (d == null || Str(d, "User") == "") throw new Failure("RetroAchievements knows no user called " + name + ".");
+            key = key.Trim(); var d = Ask(key, "API_GetUserProfile.php", "u", name) as Dictionary<string, object>; if (d == null || Str(d, "User") == "") throw new Failure("RetroAchievements has nobody by that name.");
             lock (gate) shelf = new Shelf { User = Str(d, "User"), Points = Num(d, "TotalPoints") + Num(d, "TotalSoftcorePoints") }; Save(); File.WriteAllBytes(KeyFile, ProtectedData.Protect(Encoding.UTF8.GetBytes(key), null, DataProtectionScope.CurrentUser)); Sync();
         }
+        // The name an emulator is already signed in with, to save typing. Only that line is looked at; its login stays its own.
+        public static string Guess()
+        {
+            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments); var files = new List<string> { Path.Combine(docs, @"PCSX2\inis\PCSX2.ini"), Path.Combine(docs, @"DuckStation\settings.ini") };
+            foreach (var c in Store.Config().Consoles) try { string dir = Path.GetDirectoryName(Environment.ExpandEnvironmentVariables(c.Exe)); files.Add(Path.Combine(dir, @"inis\PCSX2.ini")); files.Add(Path.Combine(dir, "settings.ini")); } catch (ArgumentException) { }
+            foreach (string f in files.Distinct().Where(File.Exists)) try { bool mine = false; foreach (string l in File.ReadLines(f)) { if (l.StartsWith("[")) mine = l.StartsWith("[Achievements]") || l.StartsWith("[Cheevos]"); else if (mine && Regex.IsMatch(l, @"^\s*Username\s*=")) { string n = l.Substring(l.IndexOf('=') + 1).Trim(); if (GoodName(n)) return n; } } } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            return "";
+        }
+        public static bool GoodName(string s) { return Regex.IsMatch(s, "^[A-Za-z0-9]{2,20}$"); }
         public static void Remove() { File.Delete(KeyFile); lock (gate) shelf = new Shelf(); Save(); }
 
         // ---- looking at what is kept
@@ -217,9 +226,27 @@ namespace Lounge
         void PasteRetro()
         {
             string s = null; try { s = test ? fakeKey : System.Windows.Clipboard.GetText(); } catch (Exception) { } s = Retro.Clean(s); string wrong = Retro.Wrong(s); if (wrong != null) { Store.Log("RetroAchievements: no key in the pasted text, " + s.Length + " characters"); RetroWrong(wrong); return; }
-            naming.Ask("Your user name there", "", name => { Toast("Checking the key"); RetroWork(() => Retro.Connect(s, name), () => { Toast("RetroAchievements is ready, " + Retro.Total.ToString("N0") + " unlocked"); CheckMedals(); if (tab == 6) page[6].Reload(); }, false, why => RetroWrong(why + (why.EndsWith("refused the key.") ? " It may be an old one: press the button on the site again to copy the present one." : why.Contains("nobody") ? " Check the user name; it is the one on your profile there." : ""))); });
+            retroName = Retro.Guess(); NameRetro(s);
         }
-        void RetroWrong(string why) { menu.CloseAll(); menu.Show("That did not work", why, () => new List<MenuItemDef> { I("Paste key again", PasteRetro), I("Open the site's settings", () => { if (!test) System.Diagnostics.Process.Start(Retro.KeyPage); }, null, true), I("Close", () => { }) }); }
+        string retroName = "";
+        // The key waits in memory, so a wrong name can be put right without copying it again.
+        void NameRetro(string key)
+        {
+            naming.Ask("RetroAchievements user name", retroName, name =>
+            {
+                retroName = name = name.Trim(); if (!Retro.GoodName(name)) { RetroWrong("\u201C" + name + "\u201D cannot be a user name there: those are 2 to 20 letters and numbers, without spaces, and not an email address.", key); return; }
+                Toast("Checking the key"); RetroWork(() => Retro.Connect(key, name), () => { Toast("RetroAchievements is ready, " + Retro.Total.ToString("N0") + " unlocked"); CheckMedals(); if (tab == 6) page[6].Reload(); }, false, why =>
+                {
+                    if (Retro.Ready) { Toast("Connected, but the list did not come: " + why); return; }
+                    if (why.Contains("nobody")) RetroWrong("The key is right, but RetroAchievements has no user called \u201C" + name + "\u201D. Use the name on your profile there.", key); else RetroWrong(why + (why.EndsWith("refused the key.") ? " It may be an old one: press the button on the site again to copy the present one." : ""));
+                });
+            });
+        }
+        void RetroWrong(string why, string key = null)
+        {
+            var m = new List<MenuItemDef>(); if (key != null) m.Add(I("Correct the name", () => NameRetro(key))); m.Add(I("Paste key again", PasteRetro)); m.Add(I("Open the site's settings", () => { if (!test) System.Diagnostics.Process.Start(Retro.KeyPage); }, null, true)); m.Add(I("Close", () => { }));
+            menu.CloseAll(); menu.Show("That did not work", why, () => m);
+        }
         string fakeKey;
     }
 }

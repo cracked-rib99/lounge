@@ -89,7 +89,7 @@ Lounge tells you things with a card at the top of the screen, over a game too, i
 For old games, from [retroachievements.org](https://retroachievements.org). Off until you add your own web key:
 
 1. Sign in on the site, open **Settings**, and under **API Access** press the button with the Web API Key on it. That copies the whole key; the text on the button is shortened.
-2. In Lounge: **Settings > RetroAchievements > Paste key**, then type your user name there.
+2. In Lounge: **Settings > RetroAchievements > Paste key**, then check your user name there. If PCSX2 or DuckStation is already signed in, its name is filled in for you.
 
 Your games then appear on the achievements page, in a game's own menu, and in the overlay, with the site's badges. While you play, Lounge asks once a minute whether something was unlocked and shows a card; as most emulators show their own at once, **Cards during a game** can be turned off.
 
