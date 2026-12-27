@@ -238,7 +238,7 @@ namespace Lounge
             if (DryRun) return;
             try
             {
-                Process.Start(new ProcessStartInfo(g.Target, g.Args) { UseShellExecute = true, WorkingDirectory = Directory.Exists(g.WorkDir) ? g.WorkDir : "" });
+                Process.Start(new ProcessStartInfo(g.Target, GameSettings.Args(g)) { UseShellExecute = true, WorkingDirectory = Directory.Exists(g.WorkDir) ? g.WorkDir : "" });
             }
             catch { Current = null; throw; }
             g.State.Last = DateTimeOffset.UtcNow.ToUnixTimeSeconds();

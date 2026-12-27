@@ -73,7 +73,13 @@ While a game you started from Lounge is running, the overlay opens on top of it 
 - The usual settings are in plain words: picture, sound, speed, features and achievements. **Every setting** lists the rest of the file by the emulator's own names. Logins and the like are left out.
 - Changes count from the next game. Nothing is changed while the emulator runs, as it would write over it on closing.
 - Before the first change the file is kept as `*.before-settings`; **Put the old settings back** returns to it.
-- Controllers, settings for a single game, and the RetroAchievements sign-in are still done in the emulator, which Lounge can open.
+- Controllers and the RetroAchievements sign-in are still done in the emulator, which Lounge can open.
+
+**Settings for this game**, in a game's own menu, holds what that game should have different: resolution, speed, sound and so on, and for PlayStation 2 its patches and cheats. Everything else goes as set for the emulator, and **Back to the usual** undoes it all.
+
+- They are kept in the emulator's own files for single games, so they also count without Lounge. xemu has none: its are in `data\xemu`, and count when the game is started from Lounge. What is changed inside xemu during such a game is not kept.
+- PPSSPP keeps a full copy of its settings, buttons included, for such a game. Later changes to the usual ones do not reach it.
+- RMG has only the picture settings for single games, and DuckStation only some.
 
 **BIOS and system files** shows what each console needs and what is there. Lounge does not include or download any: you add files from your own consoles, and it checks each is of the right kind.
 

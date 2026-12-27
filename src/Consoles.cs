@@ -143,13 +143,13 @@ namespace Lounge
         }
         static bool Cube(byte[] b, int at) { return b.Length >= at + 4 && (at == 0x1C ? b[at] == 0xC2 && b[at + 1] == 0x33 && b[at + 2] == 0x9F && b[at + 3] == 0x3D : b[at] == 0x5D && b[at + 1] == 0x1C && b[at + 2] == 0x9E && b[at + 3] == 0xA3); }
         static byte[] Bytes(Stream s, long at, int n) { if (n <= 0 || at >= s.Length) return new byte[0]; s.Position = at; var b = new byte[n]; int got = 0, r; while (got < n && (r = s.Read(b, got, n - got)) > 0) got += r; Array.Resize(ref b, got); return b; }
-        static int[] Find(Func<int, int, byte[]> sectors, int[] dir, string name)
+        internal static int[] Find(Func<int, int, byte[]> sectors, int[] dir, string name)
         {
             var b = sectors(dir[0], Math.Max(0, Math.Min(dir[1], 65536)));
             for (int i = 0; i + 33 < b.Length; ) { int len = b[i]; if (len < 33) { i = (i / 2048 + 1) * 2048; continue; } if (i + 33 + b[i + 32] > b.Length) break; if (Encoding.ASCII.GetString(b, i + 33, b[i + 32]).Split(';')[0].Equals(name, StringComparison.OrdinalIgnoreCase)) return new[] { BitConverter.ToInt32(b, i + 2), BitConverter.ToInt32(b, i + 10) }; i += len; }
             return null;
         }
-        static void Sfo(byte[] b, DiscInfo d)
+        internal static void Sfo(byte[] b, DiscInfo d)
         {
             if (b.Length < 20 || b[1] != 'P' || b[2] != 'S' || b[3] != 'F') return; int keys = BitConverter.ToInt32(b, 8), data = BitConverter.ToInt32(b, 12), n = BitConverter.ToInt32(b, 16);
             for (int i = 0; i < n && 36 + i * 16 <= b.Length; i++)

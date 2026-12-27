@@ -11,10 +11,10 @@ namespace Lounge
     // One settings file of an emulator. Every byte stays as it was, but for the value that is changed.
     class Conf
     {
-        static readonly Encoding raw = Encoding.GetEncoding(28591); readonly string file, nl; readonly List<string> lines; readonly bool spaced;       // spaced: Mednafen's "key value", without sections
+        static readonly Encoding raw = Encoding.GetEncoding(28591); readonly string file, nl; readonly List<string> lines; readonly bool spaced; public bool Adds;       // Adds: new entries may be written there too.   spaced: Mednafen's "key value", without sections
         public Conf(string file, bool spaced) { this.file = file; this.spaced = spaced; string t = File.Exists(file) ? File.ReadAllText(file, raw) : ""; nl = t.Contains("\r\n") || t == "" ? "\r\n" : "\n"; lines = t.Replace("\r\n", "\n").Split('\n').ToList(); }
         static string Utf(string s) { return Encoding.UTF8.GetString(raw.GetBytes(s)); }
-        static string Raw(string s) { return raw.GetString(Encoding.UTF8.GetBytes(s)); }
+        static string Latin(string s) { return raw.GetString(Encoding.UTF8.GetBytes(s)); }
         static string Clean(string line) { return line.TrimStart('\u00EF', '\u00BB', '\u00BF', ' ', '\t').TrimEnd(); }
         static bool Head(string s) { return s.StartsWith("[") && s.EndsWith("]") && !s.StartsWith("[["); }
         class Spot { public int Line; public string Section, Key, Value; }
@@ -35,17 +35,26 @@ namespace Lounge
         public IEnumerable<KeyValuePair<string, string>> Of(string section) { return Spots().Where(s => spaced ? Part(s.Key) == section : s.Section == section).Select(s => new KeyValuePair<string, string>(s.Key, Bare(Utf(s.Value)))); }
         public bool Set(string section, string key, string value)
         {
-            var s = Spots().FirstOrDefault(x => x.Section == section && x.Key == key); value = Raw(value);
+            var s = Spots().FirstOrDefault(x => x.Section == section && x.Key == key); value = Latin(value);
             if (s != null)
             {
                 string old = s.Value; if (old.Length > 1 && (old[0] == '"' || old[0] == '\'') && Bare(value) == value) value = old[0] + value + old[0];       // stays in the quotes it had
                 string l = lines[s.Line]; int at = spaced ? l.IndexOf(' ') : l.IndexOf('='); int from = at + 1; while (!spaced && from < l.Length && l[from] == ' ') from++; if (old == "" && !spaced) from = Math.Min(l.Length, at + 1); lines[s.Line] = l.Substring(0, from) + (old == "" && !spaced && lines.Any(x => x.Contains(" = ")) ? " " : "") + value; return true;
             }
-            if (spaced) return false; string eq = lines.Count(x => x.Contains(" = ")) * 2 >= lines.Count(x => x.Contains("=")) ? " = " : "="; int head = lines.FindIndex(x => Clean(x) == "[" + section + "]");
+            if (spaced) { if (!Adds) return false; while (lines.Count > 0 && lines[lines.Count - 1].Trim() == "") lines.RemoveAt(lines.Count - 1); lines.Add(key + " " + value); lines.Add(""); return true; } string eq = lines.Count(x => x.Contains(" = ")) * 2 >= lines.Count(x => x.Contains("=")) ? " = " : "="; int head = lines.FindIndex(x => Clean(x) == "[" + section + "]");
             if (head < 0) { while (lines.Count > 0 && lines[lines.Count - 1].Trim() == "") lines.RemoveAt(lines.Count - 1); if (lines.Count > 0) lines.Add(""); lines.Add("[" + section + "]"); lines.Add(key + eq + value); lines.Add(""); return true; }
             int end = lines.FindIndex(head + 1, x => Head(Clean(x))); if (end < 0) end = lines.Count; while (end > head + 1 && lines[end - 1].Trim() == "") end--; lines.Insert(end, key + eq + value); return true;
         }
+        public bool Has(string section) { return Spots().Any(s => s.Section == section); }
+        // With its quotes.
+        public string Raw(string section, string key) { var s = Spots().FirstOrDefault(x => x.Section == section && x.Key == key); return s == null ? null : Utf(s.Value); }
+        public List<string> All(string section, string key) { return Spots().Where(x => x.Section == section && x.Key == key).Select(x => Utf(x.Value)).ToList(); }
+        public void Remove(string section, string key) { foreach (var i in Spots().Where(x => x.Section == section && x.Key == key).Select(x => x.Line).OrderByDescending(x => x).ToList()) lines.RemoveAt(i); }
+        public void Drop(string section) { int from = lines.FindIndex(x => Clean(x) == "[" + section + "]"); if (from < 0) return; int to = lines.FindIndex(from + 1, x => Head(Clean(x))); lines.RemoveRange(from, (to < 0 ? lines.Count : to) - from); }
+        // An entry that is there once for each value.
+        public void SetAll(string section, string key, List<string> values) { if (All(section, key).SequenceEqual(values)) return; Remove(section, key); foreach (var v in Enumerable.Reverse(values)) { Set(section, key + "\u0001", v); int i = lines.FindIndex(l => l.StartsWith(key + "\u0001")); lines[i] = lines[i].Replace("\u0001", ""); int head = lines.FindIndex(x => Clean(x) == "[" + section + "]"); string s = lines[i]; lines.RemoveAt(i); lines.Insert(head + 1, s); } }
         public static string Kept(string file) { return file + ".before-settings"; }
+        public void Write() { File.WriteAllText(file, string.Join(nl, lines), raw); }
         public void Save()
         {
             if (File.Exists(file)) { if (!File.Exists(Kept(file))) File.Copy(file, Kept(file)); } else Directory.CreateDirectory(Path.GetDirectoryName(file));

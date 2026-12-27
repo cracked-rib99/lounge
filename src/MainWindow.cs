@@ -445,6 +445,7 @@ namespace Lounge
                     I(g.State.Hidden ? "Unhide" : "Hide", () => { g.State.Hidden = !g.State.Hidden; Store.SaveStates(); Changed(); Toast(g.State.Hidden ? "Hidden. The menu can show hidden games." : "Visible again"); }) };
                 if (GamesDb.Ready && !GamesDb.Busy) m.Add(I("Look up on TheGamesDB", () => DbPick(g)));
                 m.Add(I("Set cover", () => CoverMenu(g), MyArt.Has(g, false) || MyArt.Has(g, true) ? "Yours" : null, true));
+                if (GameSettings.Can(g)) m.Add(I("Settings for this game", () => GameSettingsMenu(g), EmuSettings.Title(Emulator.Name(g.Target)), true));
                 m.Add(I("Collections", () => GameShelves(g), string.Join(", ", Shelves.All.Where(s => s.Games.Contains(g.Id)).Select(s => s.Name)), true)); m.Add(I("Game music", () => MusicMenu(g), Tunes.Of(g) == null ? null : "On", true)); m.Add(I("Saved games", () => SavesMenu(g), null, true));
                 var medals = SteamMedals.Of(g); if (medals != null) m.Add(I("Achievements", () => ShowMedals(g.SteamId), medals.Got + " of " + medals.Medals.Count)); else if (Retro.Ready && Retro.Covers(g)) { var r = Retro.Of(g); m.Add(I("Achievements", () => OpenRetro(g), r == null ? null : r.Got + " of " + r.Medals.Count)); }
                 MineItems(g, m);
