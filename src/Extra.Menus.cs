@@ -76,7 +76,11 @@ namespace Lounge
         int Unready() { return Platforms().Where(p => Emulator.Needs(p) != null).Sum(p => Visible.Count(g => g.Platform == p)); }
         void ReadyMenu()
         {
-            menu.Show("Ready to play", "What each console needs before its games can start.", () => Platforms().Where(p => Consoles.Of(p) != null).Select(p => new { p, need = Emulator.Needs(p), n = Visible.Count(g => g.Platform == p) }).OrderBy(x => x.need == null ? 1 : 0).ThenByDescending(x => x.n).Select(x => I(x.p, () => { if (x.need == "Needs a BIOS") BiosMenu(); else ConsoleMenu(Consoles.Of(x.p)); }, (x.need ?? "Ready") + ", " + x.n + (x.n == 1 ? " game" : " games"), true)).ToList());
+            menu.Show("Ready to play", "What each console needs before its games can start.", () => Platforms().Where(p => Consoles.Of(p) != null).Select(p => new { p, need = Emulator.Needs(p), n = Visible.Count(g => g.Platform == p) }).OrderBy(x => x.need == null ? 1 : 0).ThenByDescending(x => x.n).Select(x => I(x.p, () => { if (x.need == "Needs a BIOS") BiosMenu(); else if (x.need == "Needs Xbox files") XboxMenu(); else ConsoleMenu(Consoles.Of(x.p)); }, (x.need ?? "Ready") + ", " + x.n + (x.n == 1 ? " game" : " games"), true)).ToList());
+        }
+        void XboxMenu()
+        {
+            string exe = Emulator.Exe(Store.Console("Xbox")); menu.Show("Xbox files", "xemu needs these from your own Xbox. Put them back where they were, or open xemu and choose them under Settings, System.", () => Emulator.XboxFiles(exe).Select(f => f.Split('|')).Select(p => I(p[0], () => Toast(p[1]), p[1] == "not chosen" ? "Not chosen" : "Missing", true)).Concat(new[] { I("Open xemu", () => { if (!test) Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = System.IO.Path.GetDirectoryName(exe) }); }) }).ToList());
         }
         void BiosMenu()
         {

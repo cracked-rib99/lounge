@@ -69,7 +69,7 @@ namespace Lounge
         static string Root(Game g) { return Path.Combine(Store.DataDir, "saves", Shots.Folder(g.Id)); }
         public static bool Shared(Game g) { return Kind(g) == "pcsx2"; }                // one memory card for every game
         static string Kind(Game g) { return Consoles.Of(g.Platform) == null ? null : Emulator.Name(Emulator.Exe(Store.Console(g.Platform))); }
-        public static bool Known(Game g) { return !string.IsNullOrEmpty(g.State.SaveDir) || new[] { "pcsx2", "mednafen", "dolphin", "duckstation", "ppsspp" }.Contains(Kind(g)); }
+        public static bool Known(Game g) { return !string.IsNullOrEmpty(g.State.SaveDir) || new[] { "pcsx2", "mednafen", "dolphin", "duckstation", "ppsspp", "rmg" }.Contains(Kind(g)); }
 
         // The files to keep. since: for emulators whose files do not say which game they are for, only what changed while playing.
         static IEnumerable<string> Files(Game g, DateTime since)
@@ -80,6 +80,7 @@ namespace Lounge
             switch (kind)
             {
                 case "mednafen": return deep(Path.Combine(home, "sav")).Where(f => Path.GetFileName(f).StartsWith(rom + ".", StringComparison.OrdinalIgnoreCase));
+                case "rmg": return recent(Path.Combine(home, "Save", "Game"));
                 case "duckstation": return recent(Path.Combine(home, "memcards"));
                 case "ppsspp": return recent(Path.Combine(home, "PSP", "SAVEDATA")).Select(Path.GetDirectoryName).Distinct().SelectMany(d => Directory.GetFiles(d));
                 case "pcsx2":

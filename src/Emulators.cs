@@ -46,7 +46,15 @@ namespace Lounge
         {
             if (Consoles.Of(platform) == null) return null; var c = Store.Console(platform); string exe = Exe(c);
             if (exe == "") return "No emulator"; if (!File.Exists(exe)) return "Emulator missing";
+            if (Name(exe) == "xemu" && XboxFiles(exe).Count > 0) return "Needs Xbox files";
             return Name(exe) == "duckstation" && !HasBios(Path.Combine(Home(exe), "bios")) ? "Needs a BIOS" : null;
+        }
+        // The files from an Xbox that xemu is set to use, but which are not there.
+        public static List<string> XboxFiles(string exe)
+        {
+            string own = Path.Combine(Path.GetDirectoryName(exe), "xemu.toml"), toml = File.Exists(own) ? own : Path.Combine(Roaming, "xemu", "xemu", "xemu.toml"); var l = new List<string>();
+            foreach (var k in new[] { "bootrom_path|MCPX boot ROM", "flashrom_path|BIOS", "hdd_path|Hard disk" }) { var p = k.Split('|'); string f = (Ini(toml, "sys.files", p[0]) ?? "").Trim('\'', '"'); if (f == "" || !File.Exists(f)) l.Add(p[1] + "|" + (f == "" ? "not chosen" : f)); }
+            return l;
         }
         static bool HasBios(string dir) { return Directory.Exists(dir) && new DirectoryInfo(dir).GetFiles().Any(f => f.Length == PS1 || f.Length == PS2 || f.Length == PS3); }
         // DuckStation can start PlayStation games with the BIOS of a PlayStation 2. These are the ones PCSX2 has.
@@ -79,7 +87,7 @@ namespace Lounge
                 case "pcsx2": return Ini(Pcsx2Ini(exe), "Hotkeys", SaveBind) == SaveWith && Ini(Pcsx2Ini(exe), "Hotkeys", LoadBind) == LoadWith ? new Keys { Save = new[] { new[] { F1 + 6, Ctrl } }, Load = new[] { new[] { F1 + 10, Ctrl } } } : new Keys { Why = "Set up" };
                 case "duckstation": string s = Ini(Path.Combine(Home(exe), "settings.ini"), "Hotkeys", "SaveSelectedSaveState"), l = Ini(Path.Combine(Home(exe), "settings.ini"), "Hotkeys", "LoadSelectedSaveState"); if ((s ?? "Keyboard/F2") != "Keyboard/F2" || (l ?? "Keyboard/F1") != "Keyboard/F1") return new Keys { Why = "Its keys were changed" }; return new Keys { Save = new[] { f(2) }, Load = new[] { f(1) } };
                 case "ppsspp": return new Keys { Save = new[] { f(2) }, Load = new[] { f(4) } };
-                case "rmg": return new Keys { Save = new[] { new[] { (int)'9' }, f(5) }, Load = new[] { new[] { (int)'9' }, f(7) } };
+                case "rmg": return new Keys { Save = new[] { new[] { (int)'9', Ctrl }, f(5) }, Load = new[] { new[] { (int)'9', Ctrl }, f(7) } };
                 default: return new Keys { Why = "Not with " + Path.GetFileNameWithoutExtension(exe) };
             }
         }

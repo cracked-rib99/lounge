@@ -419,7 +419,7 @@ namespace Lounge
                 if (runner.Current == g) { runner.Resume(); return; }
                 Toast(runner.Current.Title + " is still running. Quit it from the menu first."); Sound.Back(); return;
             }
-            if (!runner.DryRun && Emulator.Needs(g.Platform) == "Needs a BIOS") { Sound.Ok(); BiosMenu(); return; }
+            if (!runner.DryRun) { var need = Emulator.Needs(g.Platform); if (need == "Needs a BIOS") { Sound.Ok(); BiosMenu(); return; } if (need == "Needs Xbox files") { Sound.Ok(); XboxMenu(); return; } }
             Sound.Ok();
             try { runner.Launch(g); } catch (Exception e) { Store.Log("Launch " + g.Title + ": " + e.Message); Toast("Could not start " + g.Title + ": " + e.Message); return; }
             toastTimer.Stop(); Ui.To(toast, OpacityProperty, 0, 80); startText.Text = g.Title.ToUpperInvariant(); startNote.Text = PadMode ? "Starting. Press B to go back. In the game, hold View + Menu for the overlay." : "Starting. Press Esc to go back. In the game, press Ctrl + Shift + L for the overlay.";

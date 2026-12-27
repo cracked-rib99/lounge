@@ -9,11 +9,11 @@ A fullscreen, controller-first game launcher for this PC, styled after the origi
 | Steam, GOG, Epic, Ubisoft, Xbox app, EA | Installed games are detected automatically |
 | Anything else on PC | Put a shortcut in `Desktop\GAMES` |
 | PlayStation 2 | Disc images in `F:\PS2\DVD`, played with PCSX2 |
-| Xbox | Disc images in `F:\XBOX`, played with xemu |
+| Xbox | Disc images in `F:\XBOX`, played with xemu, which needs files from an Xbox |
 | NES, Super Nintendo, Sega Genesis | `F:\NES`, `F:\SNES`, `F:\Sega Genesis`, played with Mednafen |
 | GameCube | `F:\GC`, played with Dolphin |
 | PlayStation | `F:\PSX`, played with DuckStation, which needs a BIOS (one from a PlayStation 2 works too) |
-| Nintendo 64, PSP | `F:\N64`, `F:\PSP`. No emulator chosen yet |
+| Nintendo 64, PSP | `F:\N64`, `F:\PSP`, played with RMG and PPSSPP |
 | Added by hand | **Settings > Add games**, or the last tile in Systems |
 
 28 consoles are known, from the Atari 2600 to the Switch. **Add games** takes one file, or a folder for a console; **Consoles and emulators** sets which program plays each. Common emulators are started full screen; any other is given the file. A console without an emulator still lists its games, and asks for one when you start a game. Lounge never moves or deletes game files.
