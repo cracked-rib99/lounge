@@ -65,8 +65,11 @@ namespace Lounge
         {
             this.saves = saves; Directory.CreateDirectory(system); Directory.CreateDirectory(saves); Inside.Load(); say = Said; ask = Asked; Inside.co_open(Inside.Text(system), Inside.Text(saves), Inside.Text(file), say, ask);
             string f = OwnFile(); dll = LoadLibraryExW(f, IntPtr.Zero, 0x1100); if (dll == IntPtr.Zero) throw new InvalidDataException(Path.GetFileName(file) + " could not be loaded (" + Marshal.GetLastWin32Error() + ")");      // looks for what it needs beside itself and in Windows only
+            bool xbox = Path.GetFileName(file).StartsWith("xemu") && Environment.GetEnvironmentVariable("LOUNGE_KEEP_CHECKS") == null; int n = Inside.co_guard(dll, fell, xbox ? 1 : 0); if (xbox && ((n & 255) == 0 || n >> 8 == 0)) Store.Log("Core: the checks to skip are not where they were (" + n + ")");
             F<SetCall>("retro_set_environment")(Inside.co_call(0));
         }
+        // A core found something wrong and ends the whole program. Nothing of it can be trusted any more, so Lounge starts anew and says what happened.
+        public static Action<string> GaveUp; static readonly Inside.Fell fell = p => { try { string t = Read(p); Store.Log("The core gave up: " + t); if (GaveUp != null) GaveUp(t); } finally { Process.GetCurrentProcess().Kill(); } };
         // A core that stayed in memory still remembers the last game and would not start another. Then the next game gets a copy of the core.
         string OwnFile()
         {

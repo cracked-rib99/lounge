@@ -29,6 +29,8 @@ namespace Lounge
         [StructLayout(LayoutKind.Sequential)] public struct Picture { public IntPtr Data; public int Wide, High, Pitch, Format, Fresh, Hard; public IntPtr View; public int TexWide, TexHigh, Flip; }
         [UnmanagedFunctionPointer(C)] public delegate void Say(int level, IntPtr text);
         [UnmanagedFunctionPointer(C)] public delegate int Ask(uint what, IntPtr data);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] public delegate void Fell(IntPtr text);
+        [DllImport(N, CallingConvention = C)] public static extern int co_guard(IntPtr dll, Fell fell, int xbox);
         [DllImport(N, CallingConvention = C)] public static extern void co_open(byte[] system, byte[] saves, byte[] file, Say s, Ask a);
         [DllImport(N, CallingConvention = C)] public static extern IntPtr co_call(int which);
         [DllImport(N, CallingConvention = C)] public static extern void co_set(byte[] key, byte[] value);

@@ -177,6 +177,7 @@ namespace Lounge
         {
             look.Tick += (s, e) => { var p = Player.Now; if (p != null && InGame && (Math.Abs(p.core.Aspect - shape) > .001 || smooth != Store.Settings.SmoothCore || display.Failed && display.IsVisible)) Arrange(p); }; direct = !test; runner.Prepare = p => { p.Goals.Told = n => Post(() => Earned(n)); if (direct) p.core.Screen = display; };
             runner.ToInner = () => { Pause.Wake(); ShowGame(true); if (!test) Native.Focus(handle); Status(); }; runner.Failed = e => Post(() => { EndStarting(); Status(); Toast(e); });
+            Core.GaveUp = t => { string more = Environment.GetEnvironmentVariable("LOUNGE_FELL"); if (test && more == null) return; var g = runner.Lost(); global::System.Diagnostics.Process.Start(global::System.Reflection.Assembly.GetExecutingAssembly().Location, "--fell " + global::System.Diagnostics.Process.GetCurrentProcess().Id + " \"" + (g == null ? "The game" : g.Title.Replace("\"", "")) + "\" " + (test ? more : "")); };
             runner.Go = g => { var p = Player.Now; return p != null && p.Shown && !Pause.On && (front || test || over.Open) && (!over.Open || g.State.NoPause); }; runner.Typing = () => front && !over.Open; Pause.Inside = () => Player.Now != null;
         }
 

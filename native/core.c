@@ -179,6 +179,54 @@ static bool env(unsigned what, void *data)
 }
 static bool env_first(unsigned what, void *data) { if ((what & 0xFFFF) == 44 || (what & 0xFFFF) == 42) return true; if (!data && (what & 0xFFFF) != 8 && (what & 0xFFFF) != 16 && (what & 0xFFFF) != 18 && (what & 0xFFFF) != 36 && (what & 0xFFFF) != 51) return false; return env(what, data); }
 
+/* ---- a core that gives up
+   A failed check inside a core shows a box of Windows and ends the program. Lounge hears of it first. The thread that failed never goes on. */
+typedef void (CALLBACK *fell_fn)(const char *); static fell_fn fell;
+static void gave_up(const char *what, const char *file, unsigned line) { char b[600]; _snprintf(b, sizeof b - 1, "%s (%s, %u)", what, file, line); b[sizeof b - 1] = 0; if (fell) fell(b); for (;;) Sleep(INFINITE); }
+static void gave_up_plain(void) { gave_up("abort", "?", 0); }
+/* A crash on a thread of the core's own, which nothing else would catch. */
+static LONG WINAPI crashed(EXCEPTION_POINTERS *p)
+{
+  static LONG once; char b[300], name[MAX_PATH] = "?"; HMODULE m = NULL; void *at = p->ExceptionRecord->ExceptionAddress; if (InterlockedExchange(&once, 1)) return EXCEPTION_CONTINUE_SEARCH;
+  if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)at, &m)) GetModuleFileNameA(m, name, MAX_PATH - 1);
+  _snprintf(b, sizeof b - 1, "crash %08lx in %.200s + %llx", p->ExceptionRecord->ExceptionCode, strrchr(name, 92) ? strrchr(name, 92) + 1 : name, m ? (unsigned long long)((char *)at - (char *)m) : (unsigned long long)at); b[sizeof b - 1] = 0; if (fell) fell(b); return EXCEPTION_CONTINUE_SEARCH;
+}
+static void swap_import(unsigned char *m, IMAGE_NT_HEADERS *nt, const char *name, void *to)
+{
+  IMAGE_DATA_DIRECTORY d = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT]; IMAGE_IMPORT_DESCRIPTOR *i; if (!d.VirtualAddress) return;
+  for (i = (IMAGE_IMPORT_DESCRIPTOR *)(m + d.VirtualAddress); i->Name; i++)
+  {
+    IMAGE_THUNK_DATA *n, *f; if (!i->OriginalFirstThunk) continue; n = (IMAGE_THUNK_DATA *)(m + i->OriginalFirstThunk); f = (IMAGE_THUNK_DATA *)(m + i->FirstThunk);
+    for (; n->u1.AddressOfData; n++, f++) { DWORD was; if (IMAGE_SNAP_BY_ORDINAL(n->u1.Ordinal) || strcmp((char *)((IMAGE_IMPORT_BY_NAME *)(m + n->u1.AddressOfData))->Name, name)) continue; if (VirtualProtect(f, sizeof *f, PAGE_READWRITE, &was)) { f->u1.Function = (ULONGLONG)to; VirtualProtect(f, sizeof *f, was, &was); } }
+  }
+}
+/* xemu gives up when a game draws into an area wider than its lines in memory, but only above the original resolution: at that one it goes on, and nothing is wrong
+   (xemu-project/xemu issue 3119; GTA III, Enter the Matrix). The check is found by its text: a jump to a block that loads line, file and this text for _assert. */
+static int skip_check(unsigned char *m, IMAGE_NT_HEADERS *nt, const char *text, int jump)
+{
+  IMAGE_SECTION_HEADER *s = IMAGE_FIRST_SECTION(nt); int i, k, blocks = 0, done = 0; size_t len = strlen(text) + 1; unsigned char *p, *end, *block[16];
+  for (i = 0; i < nt->FileHeader.NumberOfSections; i++) if (s[i].Characteristics & IMAGE_SCN_MEM_EXECUTE)
+    for (p = m + s[i].VirtualAddress + 13, end = m + s[i].VirtualAddress + s[i].Misc.VirtualSize - 7; p < end; p++) if (p[0] == 0x48 && p[1] == 0x8D && p[2] == 0x0D && p[-7] == 0x48 && p[-6] == 0x8D && p[-5] == 0x15 && p[-13] == 0x41 && p[-12] == 0xB8)
+    { unsigned char *t = p + 7 + *(int *)(p + 3); if (t >= m && t + len <= m + nt->OptionalHeader.SizeOfImage && !memcmp(t, text, len) && blocks < 16) block[blocks++] = p - 13; }
+  if (!blocks) return 0;
+  for (i = 0; i < nt->FileHeader.NumberOfSections; i++) if (s[i].Characteristics & IMAGE_SCN_MEM_EXECUTE)
+    for (p = m + s[i].VirtualAddress, end = p + s[i].Misc.VirtualSize - 6; p < end; p++) if (p[0] == 0x0F && p[1] == jump) for (k = 0; k < blocks; k++) if (p + 6 + *(int *)(p + 2) == block[k])
+    { DWORD was; if (VirtualProtect(p, 6, PAGE_EXECUTE_READWRITE, &was)) { static const unsigned char nop[6] = { 0x66, 0x0F, 0x1F, 0x44, 0, 0 }; memcpy(p, nop, 6); VirtualProtect(p, 6, was, &was); FlushInstructionCache(GetCurrentProcess(), p, 6); done++; } }
+  return done;
+}
+/* The other half of the same fault: a line is read back wider than the memory for it, OpenGL refuses, and the core stops at the next check for errors. Read what fits. */
+typedef void (APIENTRY *read_t)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *); static read_t real_read;
+static void APIENTRY read_pixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum t, void *to) { GLint line = 0; glGetIntegerv(GL_PACK_ROW_LENGTH, &line); real_read(x, y, line > 0 && w > line ? line : w, h, f, t, to); }
+static FARPROC WINAPI look_up(HMODULE m, const char *name) { FARPROC p = GetProcAddress(m, name); if (p && HIWORD((ULONG_PTR)name) | (ULONG_PTR)name >> 32 && !strcmp(name, "glReadPixels")) { real_read = (read_t)p; return (FARPROC)read_pixels; } return p; }
+OUT int co_guard(HMODULE dll, fell_fn f, int xbox)
+{
+  unsigned char *m = (unsigned char *)dll; IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(m + ((IMAGE_DOS_HEADER *)m)->e_lfanew); fell = f; swap_import(m, nt, "_assert", (void *)gave_up); swap_import(m, nt, "abort", (void *)gave_up_plain);
+  if (xbox) swap_import(m, nt, "GetProcAddress", (void *)look_up);
+  SetUnhandledExceptionFilter(crashed); if (!xbox) return 0;
+  /* An error OpenGL still remembers from an earlier call is no reason to end the game either. */
+  { int errors = skip_check(m, nt, "glGetError() == GL_NO_ERROR", 0x85), wide = skip_check(m, nt, "surface->pitch >= (surface->width * surface->fmt.bytes_per_pixel)", 0x82); return wide | errors << 8; }
+}
+
 /* ---- what Lounge calls, all on the thread that runs the game */
 OUT void co_open(const char *system, const char *saves, const char *file, say_fn s, ask_fn a)
 {

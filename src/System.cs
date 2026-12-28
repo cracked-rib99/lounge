@@ -274,6 +274,8 @@ namespace Lounge
 
         Stopwatch clock; long since, lastAlive, began;
         void Count(Game g) { long s = Math.Max(0, (lastAlive - since) / 1000 - Pause.Seconds); g.State.Seconds += s; Store.SaveStates(); History.Add(g, began, s); }
+        // A core takes Lounge down with it: the time played still counts.
+        public Game Lost() { var g = Current; if (g != null && Seen && clock != null) { lastAlive = clock.ElapsedMilliseconds; Count(g); } return g; }
         // Lounge closes while the game goes on: what was played so far still counts.
         public void Finish() { var g = Current; if (g == null || !Seen || DryRun && !Inner || clock == null) return; session++; var p = Player.Now; if (p != null) { lastAlive = clock.ElapsedMilliseconds; p.Close(); } Count(g); }
 

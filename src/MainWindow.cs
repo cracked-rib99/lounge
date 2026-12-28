@@ -243,7 +243,7 @@ namespace Lounge
         readonly DispatcherTimer toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.5) }, idle = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
         Page[] page; int tab; bool scanning; volatile bool front; readonly bool test; Point lastMouse = new Point(-1, -1); IntPtr handle;
 
-        public static bool Big;                                  // tests only: as large as the real screen, to measure speed
+        public static string Fell; public static bool Big;                                  // tests only: as large as the real screen, to measure speed
         public static bool OnScreen;                             // tests only: use the real screen and focus
         public MainWindow(bool test)
         {
@@ -270,7 +270,8 @@ namespace Lounge
             root.Children.Add(saver); saver.Games = () => Visible; saver.Changed = on => { Orb.Run(!on && front && Look.Now == Look.Xbox); scenery.Run(!on && front); clock.Run(!on && front); stirred = DateTime.UtcNow; };
             root.Children.Add(black); root.Children.Add(Pulse.Dot); Content = root;
 
-            SizeChanged += (s, e) => Fit(); Loaded += (s, e) => { Fit(); Orb.MoveTo(Mid, 440, test ? 460 : 8, 1); if (!test && Store.Settings.Intro) { intro.Play(Orb, splash, Mid); Ui.From((UIElement)clock.Parent, OpacityProperty, 0, 1, 900, 1700); Fade(1, 0, 300); } else if (!test) { Orb.MoveTo(Mid, 440, 460, 1000); Orb.Kick(true); Ui.From(splash, OpacityProperty, 0, 1, 600, 450); Fade(1, 0, 500); } Rescan(false); };
+            if (Fell != null) Loaded += (x, y) => { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; t.Tick += (s, e) => { t.Stop(); Toast(Fell + " stopped because of a fault in its core. Lounge was started again"); }; t.Start(); };
+            SizeChanged += (s, e) => Fit(); Loaded += (s, e) => { Fit(); Orb.MoveTo(Mid, 440, test ? 460 : 8, 1); if (!test && Store.Settings.Intro && Fell == null) { intro.Play(Orb, splash, Mid); Ui.From((UIElement)clock.Parent, OpacityProperty, 0, 1, 900, 1700); Fade(1, 0, 300); } else if (!test) { Orb.MoveTo(Mid, 440, 460, 1000); Orb.Kick(true); Ui.From(splash, OpacityProperty, 0, 1, 600, 450); Fade(1, 0, 500); } Rescan(false); };
             SourceInitialized += (s, e) => { handle = new WindowInteropHelper(this).Handle; if (!test || OnScreen || Big) pacer = new Display.Pacer(handle); };
             Activated += async (s, e) => { front = true; Hear(); if (InGame) Player.Now.Calm(); else { Orb.Run(Look.Now == Look.Xbox); scenery.Run(true); clock.Run(true); Pace(true); } if (panel.Open) { await Task.Delay(250); if (front) panel.Raise(); } }; Deactivated += (s, e) => { front = false; Hear(); Orb.Run(false); scenery.Run(false); clock.Run(false); Pace(false); };   // no drawing behind a game
             menu.Chose = () => Orb.Kick();
@@ -793,6 +794,7 @@ namespace Lounge
                 File.WriteAllLines(arg("--list"), new[] { games.Count + " games in " + sw.ElapsedMilliseconds + " ms" }.Concat(games.Select(g => string.Join(" | ", g.Platform, g.Title, g.Minutes + "m", g.LastPlayed, g.Cover ?? "NO COVER", g.Target + " " + g.Args, string.Join(";", g.Dirs)))));
                 return 0;
             }
+            if (arg("--fell") != null) { int old, i = Array.IndexOf(a, "--fell"); if (int.TryParse(a[i + 1], out old)) try { Process.GetProcessById(old).WaitForExit(10000); } catch (ArgumentException) { } if (i + 2 < a.Length) MainWindow.Fell = a[i + 2]; }     // see Core.GaveUp
             string script = arg("--test"); bool first; Mutex mutex = null; EventWaitHandle wake = null;
             if (script == null)
             {
