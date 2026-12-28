@@ -56,14 +56,22 @@ namespace Lounge
         static List<Core.Choice> Fitting(List<Core.Choice> l) { if (l != null) foreach (var c in l) { string[] fit; if (Fit.TryGetValue(c.Key, out fit)) { var v = fit.Where(x => c.Values.Contains(x)).ToArray(); if (v.Length > 0) c.Values = v; } } return l; }
         // Some options are only read when a game starts. until: what those had then, once they are changed.
         readonly Dictionary<string, string> until = new Dictionary<string, string>(); const string Later = "This takes effect when the game starts again";
-        static bool Waits(Core.Choice c) { return c.Text.IndexOf("(Restart", StringComparison.OrdinalIgnoreCase) >= 0 || c.Key == "pcsx2_renderer" || c.Key == "mupen64plus-43screensize" || c.Key == "mupen64plus-rdp-plugin"; }
-        static string Wait(Core.Choice c) { var n = Now; string was; return n != null && n.until.TryGetValue(c.Key, out was) && was != (Value(c.Key) ?? c.Values[0]) ? "  (next start)" : ""; }
+        static bool Waits(Core.Choice c) { return c.Text.IndexOf("(Restart", StringComparison.OrdinalIgnoreCase) >= 0 || c.Key == "pcsx2_bios" || c.Key == "pcsx2_system_memory" || c.Key == "pcsx2_renderer" || c.Key == "mupen64plus-43screensize" || c.Key == "mupen64plus-rdp-plugin"; }
+        static string Wait(Core.Choice c) { var n = Now; string was; return n != null && n.until.TryGetValue(c.Key, out was) && was != (Value(c.Key) ?? c.Values[0]) ? "  (next restart)" : ""; }
+        static void Note(Core.Choice c) { var n = Now; if (n != null && Waits(c) && n.core.Choices.Any(x => x.Key == c.Key) && !n.until.ContainsKey(c.Key)) n.until[c.Key] = Value(c.Key) ?? c.Values[0]; }
+        public static void PutBack(Unit u, List<Core.Choice> l) { foreach (var c in l) { Note(c); Store.Settings.CoreOptions.Remove(c.Key); } if (Wide(u.Platform)) Widen(u.Platform); Store.SaveSettings(); var n = Now; if (n != null && n.unit == u) n.core.Changed = true; }
+        // What still waits for the game to start again, as one text; empty when nothing does. Refused: what the player already said "not now" to.
+        public static string Waiting { get { var n = Now; if (n == null) return ""; var l = n.core.Choices.Where(c => Wait(c) != "").Select(c => c.Key + "=" + Value(c.Key)).ToList(); if (Late(n)) l.Add("shape"); return string.Join("|", l); } }
+        public static string Refused = ""; public static bool AskAgain { get { string w = Waiting; if (w == "") Refused = ""; return w != "" && w != Refused; } }
+        // A state brings the console's memory along, so what a game or the console only looks at while starting would stay as it was.
+        public static bool CanGoOn { get { var n = Now; return n != null && n.unit.Platform != "Xbox" && !new[] { "pcsx2_bios", "pcsx2_system_memory", "pcsx2_fastboot" }.Any(k => ("|" + Waiting).Contains("|" + k + "=")); } }
+        static bool Late(Player n) { return n.unit.Late && !Narrow(n.Game) && n.wide != Wide(n.unit.Platform); }
         // What a single game needs. GTA III lays its picture out 720 wide when the Xbox says the television is wide, but shows 640 of it: the right edge is missing.
         static bool Narrow(Game g) { return g.Platform == "Xbox" && global::System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(g.Rom), @"(Grand Theft Auto|GTA)[ _.-]*(III|3)(?![A-Za-z0-9])", global::System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
         // The shape of the picture: 4:3 like the televisions of the time, or 16:9. The PSP is wide by itself. Late: the console asks only when it starts.
         public static bool Shapes(string platform) { return On(platform) && Of(platform).Shape.Length > 0; }
         public static bool Wide(string platform) { return Store.Settings.Wide.Contains(platform); }
-        public static string Shape2(string platform) { var n = Now; return (Wide(platform) ? "16:9" : "4:3") + (n != null && n.unit.Platform == platform && n.unit.Late && !Narrow(n.Game) && n.wide != Wide(platform) ? "  (next start)" : ""); }
+        public static string Shape2(string platform) { var n = Now; return (Wide(platform) ? "16:9" : "4:3") + (n != null && n.unit.Platform == platform && Late(n) ? "  (next restart)" : ""); }
         // Gives what there is to say about it, or null.
         public static string Widen(string platform)
         {
@@ -78,7 +86,7 @@ namespace Lounge
         public static string Title(Core.Choice c) { string t = c.Text.Replace("Core-Provided ", "").Replace("Preferred ", ""); int at = t.IndexOf(" ("); return at > 3 ? t.Substring(0, at) : t; }
         public static void Next(Core.Choice c)
         {
-            var now = Now; bool mine = now != null && Waits(c) && now.core.Choices.Any(x => x.Key == c.Key); if (mine && !now.until.ContainsKey(c.Key)) now.until[c.Key] = Value(c.Key) ?? c.Values[0];
+            var now = Now; bool mine = now != null && Waits(c) && now.core.Choices.Any(x => x.Key == c.Key); Note(c);
             string v = Value(c.Key); int at = Math.Max(0, Array.IndexOf(c.Values, v)); at = (at + 1) % c.Values.Length; if (c.Values[at] == (First(c.Key) ?? c.Values[0])) Store.Settings.CoreOptions.Remove(c.Key); else Store.Settings.CoreOptions[c.Key] = c.Values[at]; Store.SaveSettings(); var n = Now; if (n != null) n.core.Changed = true; if (mine && Wait(c) != "" && Told != null) Told(Later);
         }
 
@@ -200,7 +208,7 @@ namespace Lounge
         async void GameIn(Player p)
         {
             bool on = await Task.Run(() => p.GoOn()); int left = 1300 - (int)(DateTime.UtcNow - began).TotalMilliseconds; if (left > 0 && !Ui.NoAnim) await Task.Delay(left); if (Player.Now != p) return;
-            if (starting.Visibility == Visibility.Visible) { Fade(0, 1, 220); await Task.Delay(Ui.NoAnim ? 1 : 240); if (Player.Now != p) { Fade(1, 0, 1); return; } if (starting.Visibility == Visibility.Visible) ShowGame(true); Fade(1, 0, 320); } if (!InGame) Pause.Freeze(p.Game); if (on) Toast("Going on where you left off");
+            if (starting.Visibility == Visibility.Visible) { Fade(0, 1, 220); await Task.Delay(Ui.NoAnim ? 1 : 240); if (Player.Now != p) { Fade(1, 0, 1); return; } if (starting.Visibility == Visibility.Visible) ShowGame(true); Fade(1, 0, 320); } if (!InGame) Pause.Freeze(p.Game); if (on) Toast("Going on where you left off"); else if (same) Toast("The game could not go on from there and started from the beginning"); same = false;
         }
         Rect GamePicture() { if (!InGame || !Stage.Framed(runner.Current.Platform)) return Rect.Empty; double k = Scale * PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11; return new Rect(Math.Round(place.X * k), Math.Round(place.Y * k), Math.Floor(place.Width * k), Math.Floor(place.Height * k)); }
         void SetUpPlayer()
@@ -218,8 +226,23 @@ namespace Lounge
             menu.Show(all ? "All settings of " + u.Name : "Settings of " + u.Name, "For " + u.Platform + " games. Some take effect the next time a game starts.", () =>
             {
                 var m = (all ? list : u.Main.Select(k => list.FirstOrDefault(c => c.Key == k)).Where(c => c != null)).Select(c => I(Player.Title(c), () => Player.Next(c), Player.Say(c), true)).ToList();
-                if (!all) { if (u.Platform == "Xbox") m.Insert(0, I("Boot ROM, BIOS and hard disk", XboxCoreMenu, XboxSay, true)); m.Insert(u.Platform == "Xbox" ? 1 : 0, I("Smooth picture", () => { Store.Settings.SmoothCore = !Store.Settings.SmoothCore; Store.SaveSettings(); }, Store.Settings.SmoothCore ? "On" : "Off", true)); if (Player.Shapes(u.Platform)) { int at = u.Platform == "Xbox" ? 1 : 0; m.Insert(at, I("Picture shape", () => { string t = Player.Widen(u.Platform); if (t != null) Toast(t); }, Player.Shape2(u.Platform), true)); m.Insert(at + 1, I("Side art", () => { Store.Settings.SideArt = !Store.Settings.SideArt; Store.SaveSettings(); }, Store.Settings.SideArt ? "On" : "Off", true)); } m.Add(I("All settings", () => CoreMenu(u, true), list.Count.ToString(), true)); m.Add(I("Put all back", () => { foreach (var c in list) Store.Settings.CoreOptions.Remove(c.Key); if (Player.Wide(u.Platform)) Player.Widen(u.Platform); Store.SaveSettings(); Toast("Everything is as " + u.Name + " comes"); }, null, true)); } return m;
-            });
+                if (!all) { if (u.Platform == "Xbox") m.Insert(0, I("Boot ROM, BIOS and hard disk", XboxCoreMenu, XboxSay, true)); m.Insert(u.Platform == "Xbox" ? 1 : 0, I("Smooth picture", () => { Store.Settings.SmoothCore = !Store.Settings.SmoothCore; Store.SaveSettings(); }, Store.Settings.SmoothCore ? "On" : "Off", true)); if (Player.Shapes(u.Platform)) { int at = u.Platform == "Xbox" ? 1 : 0; m.Insert(at, I("Picture shape", () => { string t = Player.Widen(u.Platform); if (t != null) Toast(t); }, Player.Shape2(u.Platform), true)); m.Insert(at + 1, I("Side art", () => { Store.Settings.SideArt = !Store.Settings.SideArt; Store.SaveSettings(); }, Store.Settings.SideArt ? "On" : "Off", true)); } m.Add(I("All settings", () => CoreMenu(u, true), list.Count.ToString(), true)); m.Add(I("Put all back", () => { Player.PutBack(u, list); Toast("Everything is as " + u.Name + " comes"); }, null, true)); } return m;
+            }, all ? null : (Action)AskRestart);
+        }
+        // Left the settings while something waits for the game to start again.
+        void AskRestart()
+        {
+            if (!Player.AskAgain) return; string w = Player.Waiting; bool on = Player.CanGoOn; var p = Player.Now;
+            menu.Show("Restart the game?", "Your changes to the settings take effect when " + p.Game.Title + " starts again." + (on ? "" : " Anything not saved in the game will be lost."), () =>
+            {
+                var m = new List<MenuItemDef>(); if (on) m.Add(I("Restart and go on from here", () => Again(true))); m.Add(I(on ? "Restart from the beginning" : "Restart the game", () => Again(false))); m.Add(I("Not now", () => { Player.Refused = w; menu.Back(); }, null, true)); if (!on) m.Reverse(); return m;      // nothing is lost by a press too many
+            }, () => Player.Refused = w);
+        }
+        // Ends the game and starts it again, from the same place if wanted. False when its place could not be kept; then it goes on running.
+        Game afresh; bool same;
+        bool Again(bool here)
+        {
+            var p = Player.Now; if (p == null) return false; if (here && !p.core.Keep(-1)) { Toast("The place in the game could not be kept, so it was not restarted"); return false; } Player.Refused = ""; afresh = p.Game; same = here; if (!runner.Quit(false)) { afresh = null; return false; } return true;
         }
         static string PadName(string s) { return s == "" ? "None" : s == "Back" ? "View" : s == "Start" ? "Menu" : s == "LS" || s == "RS" ? s[0] + " stick, pressed" : s.Contains("-") ? s[0] + " stick " + s.Substring(2) : s.Length > 2 ? "D-pad " + s.ToLowerInvariant() : s; }
         void CorePads(Player.Unit u, int player = 1)

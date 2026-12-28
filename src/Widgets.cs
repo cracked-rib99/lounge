@@ -263,7 +263,7 @@ namespace Lounge
     class Dialog : Grid
     {
         readonly StackPanel list = new StackPanel(); readonly TextBlock title = Ui.Head("", 34), sub = Ui.T("", 22, Ui.Dim); readonly ScaleTransform zoom = new ScaleTransform(1, 1);
-        class Level { public string Title, Sub; public Func<List<MenuItemDef>> Build; public int Index, Top; } const int Most = 12; Grid box; readonly TextBlock more = Ui.T("", 20, Ui.Dim);
+        class Level { public string Title, Sub; public Func<List<MenuItemDef>> Build; public Action Left; public int Index, Top; } const int Most = 12; Grid box; readonly TextBlock more = Ui.T("", 20, Ui.Dim);
         readonly Stack<Level> stack = new Stack<Level>(); List<MenuItemDef> items = new List<MenuItemDef>(); readonly List<Capsule> rows = new List<Capsule>();
         public bool Open { get { return stack.Count > 0; } }
         public object Token { get { return stack.Count > 0 ? stack.Peek() : null; } }   // tells whether the same box is still up
@@ -277,14 +277,15 @@ namespace Lounge
             var p = Ui.Panel(all, 38); ((Border)p.Children[1]).Background = Ui.Sheet; box = p; p.Width = 800; p.HorizontalAlignment = HorizontalAlignment.Center; p.VerticalAlignment = VerticalAlignment.Center; p.RenderTransform = zoom; p.RenderTransformOrigin = new Point(.5, .5);
             Children.Add(shade); Children.Add(p); Visibility = Visibility.Collapsed;
         }
-        public void Show(string t, string s, Func<List<MenuItemDef>> build)
+        // left: runs when this box is left by going back or closing it, not when a line in it closed it.
+        public void Show(string t, string s, Func<List<MenuItemDef>> build, Action left = null)
         {
-            bool first = !Open; stack.Push(new Level { Title = t, Sub = s, Build = build }); Fill(); Visibility = Visibility.Visible;
+            bool first = !Open; stack.Push(new Level { Title = t, Sub = s, Build = build, Left = left }); Fill(); Visibility = Visibility.Visible;
             IsHitTestVisible = true; for (int i = 0; i < rows.Count; i++) Ui.SlideIn(rows[i], 50, 200, (first ? 110 : 0) + i * 20);
             if (first) { Ui.From(this, OpacityProperty, 0, 1, 140); Ui.From(zoom, ScaleTransform.ScaleXProperty, .8, 1, 240); Ui.From(zoom, ScaleTransform.ScaleYProperty, .02, 1, 240); }
         }
-        public void Back() { stack.Pop(); if (Open) { Fill(); for (int i = 0; i < rows.Count; i++) Ui.SlideIn(rows[i], -50, 180, i * 15); } else Hide(); }
-        public void CloseAll() { if (!Open) return; stack.Clear(); Hide(); }
+        public void Back() { var gone = stack.Pop(); if (Open) { Fill(); for (int i = 0; i < rows.Count; i++) Ui.SlideIn(rows[i], -50, 180, i * 15); } else Hide(); if (gone.Left != null) gone.Left(); }
+        public void CloseAll(bool chosen = false) { if (!Open) return; var left = chosen ? null : stack.Select(l => l.Left).FirstOrDefault(l => l != null); stack.Clear(); Hide(); if (left != null) left(); }
         void Hide()
         {
             IsHitTestVisible = false; if (Ui.NoAnim) { Visibility = Visibility.Collapsed; return; }
@@ -314,7 +315,7 @@ namespace Lounge
         void Choose()
         {
             if (items.Count == 0) return; var it = items[stack.Peek().Index]; var level = stack.Peek(); Sound.Ok(); if (Chose != null) Chose();
-            if (it.Keep) { it.Run(); if (Open && stack.Peek() == level) Fill(); } else { CloseAll(); it.Run(); }
+            if (it.Keep) { it.Run(); if (Open && stack.Peek() == level) Fill(); } else { CloseAll(true); it.Run(); }
         }
         public void Do(Act a)
         {
