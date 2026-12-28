@@ -50,6 +50,8 @@ namespace Lounge
         // What a core starts with, unless Lounge begins elsewhere: a television hid the outer lines of the NES, and games leave rubbish there.
         static string First(string key) { string v; if (key == "pcsx2_bios") return Bring.Ps2Bios; foreach (var u in Units) if (u.Start.TryGetValue(key, out v)) return v; return null; }
         public static string Value(string key) { string v; return Store.Settings.CoreOptions.TryGetValue(key, out v) ? v : First(key); }
+        // What a single game needs. GTA III lays its picture out 720 wide when the Xbox says the television is wide, but shows 640 of it: the right edge is missing.
+        static string Own(Game g, string key) { return key == "xemu_video_aspect" && g.Platform == "Xbox" && global::System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(g.Rom), @"(Grand Theft Auto|GTA)[ _.-]*(III|3)(?![A-Za-z0-9])", global::System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? "4:3" : null; }
         public static List<Core.Choice> Choices(Unit u) { var n = Now; if (n != null && n.unit == u) return n.core.Choices; return Core.Ask(Dll(u), Path.Combine(Cores, "system"), Folder(u.Platform), u.Stays); }
         public static string Say(Core.Choice c) { string v = Value(c.Key); v = v != null && c.Values.Contains(v) ? v : c.Values[0]; v = v.Replace(" (Default)", "").Replace(" (Recommended)", ""); string l = v.ToLowerInvariant(); return l == "disabled" || l == "none" ? "Off" : l == "enabled" ? "On" : v == "" ? v : char.ToUpperInvariant(v[0]) + v.Substring(1); }
         public static string Title(Core.Choice c) { string t = c.Text.Replace("Core-Provided ", "").Replace("Preferred ", ""); int at = t.IndexOf(" ("); return at > 3 ? t.Substring(0, at) : t; }
@@ -79,7 +81,7 @@ namespace Lounge
         public static volatile Player Now;
         public readonly Game Game; readonly Unit unit; public readonly Core core; public volatile bool Shown; public Func<bool> Typing = () => false; bool failed;
         volatile Tuple<Press, string>[][] map; readonly int[] pad = { -1, -1 }; long looked = -9999; readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew(); readonly int[] buzz = new int[2]; volatile bool calm; int pretend = -1;
-        public Player(Game g) { Game = g; unit = Of(g.Platform); core = new Core(Dll(unit)) { Want = Value, Older = size => Bring.Older(Game, size), Port = unit.Port, Stays = unit.Stays }; core.Poll = Poll; core.Each = Shake; core.Rested = Still; Goals = new Goals(core, g.Platform, g.Rom); core.Loaded = Goals.Begin; core.Leaving = Goals.End; core.Aside = Goals.Aside; core.Astate = Goals.Astate; core.Restarted = Goals.Reset; Learn(); }
+        public Player(Game g) { Game = g; unit = Of(g.Platform); core = new Core(Dll(unit)) { Want = key => Own(g, key) ?? Value(key), Older = size => Bring.Older(Game, size), Port = unit.Port, Stays = unit.Stays }; core.Poll = Poll; core.Each = Shake; core.Rested = Still; Goals = new Goals(core, g.Platform, g.Rom); core.Loaded = Goals.Begin; core.Leaving = Goals.End; core.Aside = Goals.Aside; core.Astate = Goals.Astate; core.Restarted = Goals.Reset; Learn(); }
         void Learn() { map = new[] { 1, 2 }.Select(n => unit.Buttons.Select(p => Tuple.Create(p, Button(unit, n, p))).ToArray()).ToArray(); }
         // ready: null, or what went wrong. ended comes only after a start that went well.
         public void Start(Func<bool> go, Action<string> ready, Action<string> ended)
