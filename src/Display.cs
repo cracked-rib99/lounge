@@ -69,6 +69,7 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
         }
         // Keeps a screen with a variable refresh rate (FreeSync) at full speed while the menus are open. Such a screen waits for Lounge and WPF waits for the screen, and together
         // they sink to some 20 pictures a second. A single black pixel, shown anew for every picture of the screen, sets the pace. It has to be inside Lounge's window: in one of its own it makes things worse.
+        // Three pictures wait in line and it rests after a quick one. Both were measured on such a screen: with one in line, or without the rest, the screen stood still for up to 60 ms at times.
         internal class Pacer
         {
             readonly IntPtr owner; IntPtr window; readonly System.Threading.ManualResetEventSlim go = new System.Threading.ManualResetEventSlim(); System.Threading.Thread thread; public volatile int Shown;
@@ -84,8 +85,8 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
                 go.Wait(); IntPtr chain = IntPtr.Zero, device = IntPtr.Zero, context = IntPtr.Zero, target = IntPtr.Zero, p = IntPtr.Zero; int level; bool odd = false;
                 try
                 {
-                    var d = new SwapDesc { Wide = 1, High = 1, Format = 87, Count = 1, Usage = 0x20, Buffers = 2, Window = window, Windowed = 1, Effect = 4 }; Ok(D3D11CreateDeviceAndSwapChain(IntPtr.Zero, 1, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, ref d, out chain, out device, out level, out context), "Direct3D");
-                    var id = new Guid("77db970f-6276-48ba-ba28-070143b4392c"); if (V<Query>(device, 0)(device, ref id, out p) >= 0) { V<Int1>(p, 12)(p, 1); Free(ref p); } id = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c"); Ok(V<GetB>(chain, 9)(chain, 0, ref id, out p), "buffer"); try { Ok(V<MakeV>(device, 9)(device, p, IntPtr.Zero, out target), "target"); } finally { Free(ref p); }
+                    var d = new SwapDesc { Wide = 1, High = 1, Format = 87, Count = 1, Usage = 0x20, Buffers = 4, Window = window, Windowed = 1, Effect = 4 }; Ok(D3D11CreateDeviceAndSwapChain(IntPtr.Zero, 1, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, ref d, out chain, out device, out level, out context), "Direct3D");
+                    var id = new Guid("77db970f-6276-48ba-ba28-070143b4392c"); if (V<Query>(device, 0)(device, ref id, out p) >= 0) { V<Int1>(p, 12)(p, 3); Free(ref p); } id = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c"); Ok(V<GetB>(chain, 9)(chain, 0, ref id, out p), "buffer"); try { Ok(V<MakeV>(device, 9)(device, p, IntPtr.Zero, out target), "target"); } finally { Free(ref p); }
                     var ink = new[] { new float[] { 0, 0, 0, 1 }, new float[] { 0, .01f, 0, 1 } }; var clock = Stopwatch.StartNew(); double was = 0;
                     while (true)
                     {
