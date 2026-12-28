@@ -96,11 +96,13 @@ namespace Lounge
             shown = g; Shape(g); art.Material = null; cover = null; printed = real = false; Color shell, print; Colours(g.Platform, out shell, out print); back.Material = new DiffuseMaterial(new SolidColorBrush(print));
             yaw.Angle = 0; speed = 0; if (held) Print();
             front.Material = new DiffuseMaterial(Across(shell, 1.5, .04, .5, .052, 1.15, .07, 1, 1, .85)); sides.Material = new DiffuseMaterial(Across(shell, 1.5, .1, 1, .44, .9, .5, .35, .56, 1)); spine.Material = new DiffuseMaterial(new SolidColorBrush(print));
-            Ui.From(swing, AxisAngleRotation3D.AngleProperty, 78, 0, 520);
+            Turn(swing, 78, 520);
             var done = Press.Kept(Key(g)); if (done != null) { Put(g, done); return; }
             Print(g, "side|" + Key(g), () => new[] { Side(g, null, print) }, p => { if (cover == null) spine.Material = new DiffuseMaterial(new ImageBrush(p[0])); });
             if (g.Cover == null) Dress(null); else Images.Load(g.Cover, () => shown == g, Dress);
         }
+        // In step with the gentle turning, at 60 a second: drawing the box more often than that makes the screen wait.
+        static void Turn(AxisAngleRotation3D r, double from, int ms) { if (Ui.NoAnim) { Ui.From(r, AxisAngleRotation3D.AngleProperty, from, 0, ms); return; } var k = new DoubleAnimation(from, 0, TimeSpan.FromMilliseconds(ms)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } }; Timeline.SetDesiredFrameRate(k, 60); r.BeginAnimation(AxisAngleRotation3D.AngleProperty, k); }
         string Key(Game g) { return g.Id + "|" + g.Cover + "|" + g.Boxed + "|" + Edition + "|" + shape; }
         static BitmapSource Side(Game g, BitmapSource front, Color print) { return Ps2Box.Is(g) ? Shot(Ps2Box.Spine(g, front), 100, 1000) : PcBox.Is(g) ? Shot(PcBox.Spine(g, front), 100, 1000) : Shot(Spine(g, print), 150, 1000); }
         async void Print(Game g, string key, Func<BitmapSource[]> make, Action<BitmapSource[]> use)

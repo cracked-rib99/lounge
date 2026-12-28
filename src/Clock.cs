@@ -31,6 +31,7 @@ namespace Lounge
             timer = new Beat(30, dt => { t += dt; Pose(); }); Refresh();
         }
 
+        public bool Calm { set { timer.Calm = value; } }
         public void Run(bool on) { if (on && !Ui.NoAnim) timer.Start(); else timer.Stop(); }
         // Larger on the opening page, where there is room for it.
         public void Size(double scale, int ms) { Ui.To(zoom, ScaleTransform.ScaleXProperty, scale, ms); Ui.To(zoom, ScaleTransform.ScaleYProperty, scale, ms); }

@@ -82,7 +82,6 @@ namespace Lounge
         public string LitCover { get { return index < items.Count && items[index].Game != null ? items[index].Game.Cover : null; } }
         public override void Arrive()
         {
-            Ui.From(body, OpacityProperty, 0, 1, 220, 120);
             for (int i = 0; i < rows.Count; i++)
             {
                 Ui.SlideIn(rows[i], 260, 380, 160 + i * 45); var z = new ScaleTransform(1, 1); pods[i].RenderTransform = z; Ui.From(z, ScaleTransform.ScaleXProperty, 0, 1, 320, 120 + i * 45); Ui.From(z, ScaleTransform.ScaleYProperty, 0, 1, 320, 120 + i * 45);
@@ -129,13 +128,18 @@ namespace Lounge
             string f = filters[filter], s = Store.Settings.Sort; var shelf = Shelves.Of(f); IEnumerable<Game> l = Host.Visible;
             if (f == Recent) l = l.Where(g => g.LastPlayed > 0).OrderByDescending(g => g.LastPlayed).Take(40);
             else { l = l.Where(g => f == All || (f == Favs ? g.State.Fav : shelf != null ? shelf.Games.Contains(g.Id) : g.Platform == f)); if (s == Sorts[1]) l = l.OrderByDescending(g => g.LastPlayed); else if (s == Sorts[2]) l = l.OrderByDescending(g => g.Minutes); }
-            if (Showing) { Host.Wear(Worn); Host.HoldSign(); } title.Set(f, Worn); tabs.Children.Clear();
+            if (Showing) { Host.Wear(Worn); Host.HoldSign(); } title.Set(f, Worn);
+            if (!tabs.Children.Cast<Border>().Select(b => ((TextBlock)b.Child).Text).SequenceEqual(filters)) { tabs.Children.Clear(); for (int i = 0; i < filters.Count; i++) tabs.Children.Add(Tab(i)); }
             for (int i = 0; i < filters.Count; i++)
             {
-                int at = i; bool on = i == filter; var b = new Border { Child = Ui.T(filters[i], 21, on ? Ui.Ink : Ui.Dim, on), CornerRadius = new CornerRadius(3 + 16 * Worn.Round), Height = 38, Padding = new Thickness(18, 6, 18, 0), Margin = new Thickness(0, 0, 4, 0), Background = on ? Ui.Lit : Brushes.Transparent, Cursor = Cursors.Hand };
-                b.MouseLeftButtonUp += (o, e) => { int d = at < filter ? -110 : 110; filter = at; Sound.Move(); Apply(null); list.Cascade(d); }; tabs.Children.Add(b);
+                bool on = i == filter; var b = (Border)tabs.Children[i]; var t = (TextBlock)b.Child; b.CornerRadius = new CornerRadius(3 + 16 * Worn.Round); b.Background = on ? Ui.Lit : Brushes.Transparent; t.Foreground = on ? Ui.Ink : Ui.Dim; t.FontWeight = on ? FontWeights.Bold : FontWeights.Normal;
             }
             Centre(); list.SetItems(l.ToList(), keep, f == Favs ? "No favourites yet. Pick a game and press " + (Host.PadMode ? "X" : "F") + "." : f == Recent ? "Nothing played yet." : shelf != null ? "Empty. Open a game's options and choose Collections to add it." : "No games found. Use Add games in Settings.");
+        }
+        Border Tab(int at)
+        {
+            var b = new Border { Child = Ui.T(filters[at], 21), Height = 38, Padding = new Thickness(18, 6, 18, 0), Margin = new Thickness(0, 0, 4, 0), Cursor = Cursors.Hand };
+            b.MouseLeftButtonUp += (o, e) => { int d = at < filter ? -110 : 110; filter = at; Sound.Move(); Apply(null); list.Cascade(d); }; return b;
         }
         public string Sign { get { return filters[filter] == Recent ? Emblem.Recent : filters[filter] == Favs ? Emblem.Favs : Emblem.Games; } }
         public bool Showing; static bool Own(string f) { return f != All && f != Recent && f != Favs && Shelves.Of(f) == null; } public Game Picked { get { return list.Current; } }   // Own: a platform, with a look of its own
@@ -264,7 +268,7 @@ namespace Lounge
             panel.Scale = () => Scale; panel.Cover = on => { hints.Opacity = on ? 0 : 1; hints.BeginAnimation(OpacityProperty, null); }; panel.Glyph = Glyph; panel.PadMode = () => PadMode; panel.Say = Toast; panel.ToFront = () => Native.Focus(handle); panel.Quiet = test && !OnScreen; Closing += (s, e) => panel.Close();
             root.Children.Add(Ui.Place(splash, 0, 0, 0, 90, HorizontalAlignment.Center, VerticalAlignment.Bottom));
             root.Children.Add(saver); saver.Games = () => Visible; saver.Changed = on => { Orb.Run(!on && front && Look.Now == Look.Xbox); scenery.Run(!on && front); clock.Run(!on && front); stirred = DateTime.UtcNow; };
-            root.Children.Add(black); Content = root;
+            root.Children.Add(black); root.Children.Add(Pulse.Dot); Content = root;
 
             SizeChanged += (s, e) => Fit(); Loaded += (s, e) => { Fit(); Orb.MoveTo(Mid, 440, test ? 460 : 8, 1); if (!test && Store.Settings.Intro) { intro.Play(Orb, splash, Mid); Ui.From((UIElement)clock.Parent, OpacityProperty, 0, 1, 900, 1700); Fade(1, 0, 300); } else if (!test) { Orb.MoveTo(Mid, 440, 460, 1000); Orb.Kick(true); Ui.From(splash, OpacityProperty, 0, 1, 600, 450); Fade(1, 0, 500); } Rescan(false); };
             SourceInitialized += (s, e) => handle = new WindowInteropHelper(this).Handle;
@@ -381,12 +385,6 @@ namespace Lounge
         volatile bool skipped; Action again;                                         // asked for while a scan was running
         public void Changed() { Visible = All.Where(g => !g.State.Hidden || Store.Settings.ShowHidden).ToList(); foreach (var p in page) p.Reload(); }
         bool tracing; double lastFrame; readonly List<double> gaps = new List<double>(), stalls = new List<double>(); TimeSpan spent; readonly Stopwatch measured = new Stopwatch();   // for the fps test step
-        void Leave(Page p)
-        {
-            if (p.Visibility != Visibility.Visible) return;
-            if (Ui.NoAnim) { p.Visibility = Visibility.Hidden; return; }
-            var a = new System.Windows.Media.Animation.DoubleAnimation(0, TimeSpan.FromMilliseconds(150)); a.Completed += (s, e) => { if (page[tab] != p) p.Visibility = Visibility.Hidden; }; p.BeginAnimation(OpacityProperty, a);
-        }
         // The whole screen to or from black.
         void Fade(double from, double to, int ms) { black.Visibility = Visibility.Visible; Ui.From(black, OpacityProperty, from, to, ms); }
         void Leave() { if (test || Ui.NoAnim) { Close(); return; } leaving = true; Hear(); Sound.Back(); Orb.MoveTo(Mid, 540, 4, 420); Fade(0, 1, 380); var d = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(430) }; d.Tick += (s, e) => { d.Stop(); Close(); }; d.Start(); }
@@ -394,7 +392,7 @@ namespace Lounge
         public void Go(int n)
         {
             bool moved = page[n].Visibility != Visibility.Visible || n != tab; tab = n; menu.CloseAll(); var list = (ListPage)page[1]; list.Showing = n == 1; Wear(n == 1 ? list.Worn : Look.Xbox); PlaceOrb(); HoldSign();
-            for (int i = 0; i < page.Length; i++) if (i == n) { page[i].BeginAnimation(OpacityProperty, null); page[i].Visibility = Visibility.Visible; } else Leave(page[i]);
+            for (int i = 0; i < page.Length; i++) if (i == n) { page[i].BeginAnimation(OpacityProperty, null); page[i].Visibility = Visibility.Visible; } else page[i].Visibility = Visibility.Hidden;      // at once: fading a whole page out makes the screen wait, and the next one is coming in anyway
             page[n].Entered(); if (moved) page[n].Arrive(); Hear(); ShowHints(); if (moved) Ui.From(hints, OpacityProperty, 0, 1, 300, 260);
         }
         public void Bare(bool on) { ((UIElement)clock.Parent).Visibility = on ? Visibility.Hidden : Visibility.Visible; }      // a picture fills the screen
@@ -675,7 +673,7 @@ namespace Lounge
                 if (s.StartsWith("fps:"))   // logs how evenly frames came since the last one
                 {
                     if (!tracing) { tracing = true; new Thread(() => { while (true) { var w = Stopwatch.StartNew(); Dispatcher.Invoke(DispatcherPriority.Input, new Action(() => { })); lock (gaps) stalls.Add(w.Elapsed.TotalMilliseconds); Thread.Sleep(4); } }) { IsBackground = true }.Start(); CompositionTarget.Rendering += (o, e) => { var at = ((RenderingEventArgs)e).RenderingTime.TotalMilliseconds; if (lastFrame > 0 && at > lastFrame) gaps.Add(at - lastFrame); if (at > lastFrame) lastFrame = at; }; }
-                    else if (gaps.Count > 0) { var by = gaps.OrderBy(v => v).ToList(); Store.Log("fps " + s.Substring(4) + ": " + (1000 / gaps.Average()).ToString("0") + " average, 95% of frames within " + by[(int)(by.Count * .95)].ToString("0") + " ms, longest " + by.Last().ToString("0") + " ms, input waited up to " + stalls.DefaultIfEmpty(0).Max().ToString("0") + " ms, processor " + ((Process.GetCurrentProcess().TotalProcessorTime - spent).TotalMilliseconds / measured.Elapsed.TotalSeconds / 10).ToString("0") + "% of a core"); }
+                    else if (gaps.Count > 0) { var by = gaps.OrderBy(v => v).ToList(); Store.Log("fps " + s.Substring(4) + ": " + (1000 / gaps.Average()).ToString("0") + " average, 95% of frames within " + by[(int)(by.Count * .95)].ToString("0") + " ms, lost refreshes " + by.Sum(v => Math.Max(0, (int)Math.Round(v / 8.333) - 1)) + ", longest " + by.Last().ToString("0") + " ms, input waited up to " + stalls.DefaultIfEmpty(0).Max().ToString("0") + " ms, processor " + ((Process.GetCurrentProcess().TotalProcessorTime - spent).TotalMilliseconds / measured.Elapsed.TotalSeconds / 10).ToString("0") + "% of a core"); }
                     gaps.Clear(); lock (gaps) stalls.Clear(); spent = Process.GetCurrentProcess().TotalProcessorTime; measured.Restart(); continue;
                 }
                 if (s == "mem") { using (var q = Process.GetCurrentProcess()) Store.Log("fps memory " + (q.PrivateMemorySize64 >> 20) + " MB"); continue; }

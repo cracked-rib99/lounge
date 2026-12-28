@@ -39,12 +39,27 @@ namespace Lounge
         public static void Clean() { GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); }
     }
 
+    // After a frame in which nothing changed, WPF loses step with the screen and misses the next one. So while anything moves, a dot nobody can see moves in every frame.
+    static class Pulse
+    {
+        static readonly TranslateTransform move = new TranslateTransform(); static int needed; static bool odd;
+        public static readonly System.Windows.Shapes.Rectangle Dot = new System.Windows.Shapes.Rectangle { Width = 2, Height = 2, Fill = Brushes.Black, Opacity = .01, IsHitTestVisible = false, HorizontalAlignment = System.Windows.HorizontalAlignment.Left, VerticalAlignment = System.Windows.VerticalAlignment.Top, RenderTransform = move };
+        public static void Need(int by) { bool was = needed > 0; needed += by; if (needed > 0 == was) return; if (was) CompositionTarget.Rendering -= Tick; else CompositionTarget.Rendering += Tick; }
+        static void Tick(object o, EventArgs e) { odd = !odd; move.X = odd ? 1 : 0; }
+    }
+
     // Moves things evenly: in step with the screen. A timer of Windows only comes every 47 ms or so.
     class Beat
     {
         readonly Action<double> step; bool on; TimeSpan last; public double Gap; public Beat(double rate, Action<double> step) { this.step = step; Gap = .93 / rate; }      // rate: steps a second at most
-        public void Start() { if (on) return; on = true; last = TimeSpan.Zero; CompositionTarget.Rendering += Tick; }
-        public void Stop() { if (!on) return; on = false; CompositionTarget.Rendering -= Tick; }
+        public bool Calm; DispatcherTimer slow;      // Calm: beside a running game, where drawing in every frame of the screen would take power from it
+        public void Start()
+        {
+            if (on) return; on = true; last = TimeSpan.Zero;
+            if (Calm) { if (slow == null) { slow = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) }; var w = Stopwatch.StartNew(); slow.Tick += (s, e) => { double dt = Math.Min(.1, w.Elapsed.TotalSeconds); w.Restart(); step(dt); }; } slow.Start(); return; }
+            Pulse.Need(1); CompositionTarget.Rendering += Tick;
+        }
+        public void Stop() { if (!on) return; on = false; if (Calm) { slow.Stop(); return; } Pulse.Need(-1); CompositionTarget.Rendering -= Tick; }
         void Tick(object o, EventArgs e) { var now = ((RenderingEventArgs)e).RenderingTime; double dt = (now - last).TotalSeconds; if (last != TimeSpan.Zero && dt < Gap) return; bool first = last == TimeSpan.Zero; last = now; step(first ? 0 : Math.Min(.1, dt)); }
     }
 }

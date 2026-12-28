@@ -26,7 +26,7 @@ namespace Lounge
         public static readonly Brush Glass = G(Look.Xbox.Glass1, Look.Xbox.Glass2), Lit = G(Look.Xbox.Lit1, Look.Xbox.Lit2), Edge = G(Look.Xbox.Edge1, Look.Xbox.Edge2), Sheet = G(Look.Xbox.Sheet1, Look.Xbox.Sheet2);
         static Brush B2(byte a, Color c) { return S(Color.FromArgb(a, c.R, c.G, c.B)); }
         // Panels keep to the look's corners, from square to fully round.
-        public static void Corners(Grid panel, double radius) { double r = 4 + (radius - 4) * Look.Now.Round; ((Border)((Decorator)panel.Children[0]).Child).CornerRadius = ((Border)panel.Children[1]).CornerRadius = new CornerRadius(r); ((Border)panel.Children[2]).CornerRadius = new CornerRadius(Math.Max(0, r - 7)); }
+        public static void Corners(Grid panel, double radius) { double r = 4 + (radius - 4) * Look.Now.Round; ((Aura)panel.Children[0]).Corner = r; ((Border)panel.Children[1]).CornerRadius = new CornerRadius(r); ((Border)panel.Children[2]).CornerRadius = new CornerRadius(Math.Max(0, r - 7)); }
         public static bool NoAnim;
 
         public static Brush B(byte a, byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromArgb(a, r, g, b)); x.Freeze(); return x; }
@@ -71,7 +71,7 @@ namespace Lounge
         public static Grid Panel(UIElement content, double radius = 30)
         {
             var g = new Grid(); var c = new CornerRadius(radius);
-            g.Children.Add(new Decorator { Child = new Border { CornerRadius = c, BorderThickness = new Thickness(5), BorderBrush = Glow, Effect = new BlurEffect { Radius = 26 } }, CacheMode = new BitmapCache(.75), IsHitTestVisible = false });       // kept as a picture, or it would be blurred again whenever a line inside changes
+            g.Children.Add(new Aura { Corner = radius });
             g.Children.Add(new Border { CornerRadius = c, BorderThickness = new Thickness(3), BorderBrush = Edge, Background = Glass });
             g.Children.Add(new Border { CornerRadius = new CornerRadius(radius - 7), BorderThickness = new Thickness(1), BorderBrush = Hair, Margin = new Thickness(8), IsHitTestVisible = false });
             g.Children.Add(content); return g;
@@ -124,7 +124,7 @@ namespace Lounge
     // A capsule-shaped line: label on the left, value on the right. Lights up when selected.
     class Capsule : Grid
     {
-        readonly Border body; readonly TextBlock label, value; bool lit; readonly bool bare;
+        readonly Border body; readonly Halo halo; readonly TextBlock label, value; bool lit; readonly bool bare;
         public Capsule(double height, double size, bool bare)
         {
             this.bare = bare; Height = height; Cursor = Cursors.Hand; Background = Brushes.Transparent;
@@ -133,7 +133,7 @@ namespace Lounge
             value.Margin = new Thickness(24, 0, 0, 0); value.TextAlignment = TextAlignment.Right; value.MaxWidth = 430;
             var g = new Grid { Margin = new Thickness(height * .42, 0, height * .42, 0) };
             g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); Grid.SetColumn(value, 1); g.Children.Add(label); g.Children.Add(value);
-            body = new Border { CornerRadius = new CornerRadius(height / 2 * Look.Now.Round), BorderThickness = new Thickness(bare ? 0 : 3), BorderBrush = Ui.Edge }; Children.Add(body); Children.Add(g); Light(true); Light(false);
+            body = new Border { CornerRadius = new CornerRadius(height / 2 * Look.Now.Round), BorderThickness = new Thickness(bare ? 0 : 3), BorderBrush = Ui.Edge }; halo = new Halo(bare); Children.Add(halo); Children.Add(body); Children.Add(g); Light(true); Light(false);
         }
         public void Corners() { body.CornerRadius = new CornerRadius(Height / 2 * Look.Now.Round); if (lit) { lit = false; Light(true); } }
         public void Set(string l, string v) { label.Text = l; value.Text = v ?? ""; }
@@ -141,15 +141,74 @@ namespace Lounge
         {
             if (on == lit) return; lit = on;
             body.Background = on ? Ui.Lit : bare ? null : Ui.Glass; label.Foreground = on ? Ui.Ink : Ui.Body; value.Foreground = on ? Ui.Ink : Ui.Dim;
-            body.Effect = on ? Ui.Halo(bare) : null;
+            halo.Opacity = on ? 1 : 0; if (on) halo.Dress(Height, body.CornerRadius.TopLeft);
         }
     }
 
-    // The glow round a lit line, made once for each colour.
-    static partial class Ui
+    // The glow round a lit line. It is blurred once for each colour and shape, and stretched to the line's width: blurring it at every step made the screen wait.
+    class Halo : FrameworkElement
     {
-        static readonly Dictionary<string, Effect> halos = new Dictionary<string, Effect>();
-        public static Effect Halo(bool small) { Effect e; string k = Lime + "|" + small; if (!halos.TryGetValue(k, out e)) { halos[k] = e = new DropShadowEffect { Color = Lime, BlurRadius = small ? 22 : 46, ShadowDepth = 0, Opacity = small ? .7 : .95 }; e.Freeze(); } return e; }
+        static readonly Dictionary<string, ImageSource[]> made = new Dictionary<string, ImageSource[]>(); readonly bool small; ImageSource[] worn; string want; double reach, height, corner;
+        public Halo(bool small) { this.small = small; IsHitTestVisible = false; Opacity = 0; reach = small ? 26 : 50; Loaded += (s, e) => Again(); IsVisibleChanged += (s, e) => Again(); }
+        void Again() { if (Opacity > 0) Dress(height, corner); }
+        public async void Dress(double height, double corner)
+        {
+            this.height = height; this.corner = corner; if (!IsLoaded || !IsVisible) return;      // while the window is being built, what is waited for would come back on another thread
+            var c = Ui.Lime; string key = want = c + "|" + small + "|" + height + "|" + corner; ImageSource[] p;
+            if (!made.TryGetValue(key, out p)) { p = await Press.Run(() => Blur(c, height, corner)); if (p == null) return; made[key] = p; }
+            if (want != key || worn == p) return; worn = p; InvalidateVisual();
+        }
+        const double K = 2, Mid = 8; double Ends { get { return Math.Max(reach, 1) * 2; } }
+        ImageSource[] Blur(Color c, double h, double corner)
+        {
+            double w = 2 * Ends + Mid; var b = new Border { Width = w, Height = h, CornerRadius = new CornerRadius(corner), Background = new SolidColorBrush(c), Margin = new Thickness(reach), Effect = new DropShadowEffect { Color = c, BlurRadius = small ? 22 : 46, ShadowDepth = 0, Opacity = small ? .7 : .95 } };
+            var all = new Size(w + 2 * reach, h + 2 * reach); var g = new Grid(); g.Children.Add(b); g.Measure(all); g.Arrange(new Rect(all)); var r = new RenderTargetBitmap((int)(all.Width * K), (int)(all.Height * K), 96 * K, 96 * K, PixelFormats.Pbgra32); r.Render(g); r.Freeze();
+            int e = (int)((reach + Ends) * K), m = (int)(Mid * K); return new[] { new Int32Rect(0, 0, e, r.PixelHeight), new Int32Rect(e, 0, m, r.PixelHeight), new Int32Rect(e + m, 0, e, r.PixelHeight) }.Select(x => { var part = new WriteableBitmap(new CroppedBitmap(r, x)); part.Freeze(); return (ImageSource)part; }).ToArray();
+        }
+        protected override void OnRender(DrawingContext d)
+        {
+            if (worn == null) return; double w = ActualWidth, h = ActualHeight, e = reach + Ends; if (w < 2 * Ends) return;
+            d.DrawImage(worn[0], new Rect(-reach, -reach, e, h + 2 * reach)); d.DrawImage(worn[1], new Rect(Ends, -reach, w - 2 * Ends, h + 2 * reach)); d.DrawImage(worn[2], new Rect(w - Ends, -reach, e, h + 2 * reach));
+        }
+        protected override void OnRenderSizeChanged(SizeChangedInfo i) { base.OnRenderSizeChanged(i); InvalidateVisual(); }
+    }
+
+    // The glow round a panel, made the same way: the corners are kept, the sides stretched. When the look changes, the new one fades in over the old.
+    class Aura : Grid
+    {
+        class Ring : FrameworkElement
+        {
+            public ImageSource[] P;
+            protected override void OnRender(DrawingContext d)
+            {
+                double w = ActualWidth, h = ActualHeight; if (P == null || w <= 0 || h <= 0) return;
+                if (w < 2 * End || h < 2 * End)      // too small for all of the corners: each fills its quarter
+                {
+                    double n = End + Reach, cx = w / 2, cy = h / 2; for (int i = 0; i < 4; i++) { bool r = i % 2 > 0, b = i > 1; d.PushClip(new RectangleGeometry(new Rect(new Point(r ? cx : -Reach, b ? cy : -Reach), new Point(r ? w + Reach : cx, b ? h + Reach : cy)))); d.DrawImage(P[(b ? 6 : 0) + (r ? 2 : 0)], new Rect(r ? w + Reach - n : -Reach, b ? h + Reach - n : -Reach, n, n)); if (w >= 2 * End && !r) d.DrawImage(P[b ? 7 : 1], new Rect(End, b ? h + Reach - n : -Reach, w - 2 * End, n)); d.Pop(); if (w >= 2 * End && r) { d.PushClip(new RectangleGeometry(new Rect(new Point(cx, b ? cy : -Reach), new Point(w - End, b ? h + Reach : cy)))); d.DrawImage(P[b ? 7 : 1], new Rect(End, b ? h + Reach - n : -Reach, w - 2 * End, n)); d.Pop(); } }
+                    return;
+                }
+                double[] x = { -Reach, End, w - End, w + Reach }, y = { -Reach, End, h - End, h + Reach };
+                for (int i = 0; i < 9; i++) if (i != 4) { int c = i % 3, r = i / 3; d.DrawImage(P[i], new Rect(x[c], y[r], x[c + 1] - x[c], y[r + 1] - y[r])); }
+            }
+            protected override void OnRenderSizeChanged(SizeChangedInfo i) { base.OnRenderSizeChanged(i); InvalidateVisual(); }
+        }
+        const double Reach = 30, End = 62, Mid = 8, K = 1; static readonly Dictionary<string, ImageSource[]> made = new Dictionary<string, ImageSource[]>(); Ring now; string want; double corner; bool seen;
+        public Aura() { IsHitTestVisible = false; IsVisibleChanged += (s, e) => Dress(); Action<Look> l = x => Dress(); Loaded += (s, e) => { if (seen) return; seen = true; Look.Changed += l; Dress(); }; Unloaded += (s, e) => { if (seen) Look.Changed -= l; seen = false; }; }
+        public double Corner { set { if (corner == value) return; corner = value; Dress(); } }
+        async void Dress()
+        {
+            if (!seen || !IsVisible) return;
+            var c = Look.Now.Glow; c.A = 150; double r = corner; string key = c + "|" + r; if (want == key) return; want = key; ImageSource[] p;
+            if (!made.TryGetValue(key, out p)) { p = await Press.Run(() => Blur(c, r)); if (p == null) return; made[key] = p; } if (want != key) return;
+            var old = now; now = new Ring { P = p }; Children.Add(now); if (old == null) return; if (Ui.NoAnim) { Children.Clear(); Children.Add(now); return; }
+            var mine = now; Ui.From(mine, OpacityProperty, 0, 1, 260); var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(260)); a.Completed += (s, e) => Children.Remove(old); old.BeginAnimation(OpacityProperty, a);
+        }
+        static ImageSource[] Blur(Color c, double corner)
+        {
+            double w = 2 * End + Mid, all = w + 2 * Reach; var b = new Border { Width = w, Height = w, CornerRadius = new CornerRadius(corner), BorderThickness = new Thickness(5), BorderBrush = new SolidColorBrush(c), Margin = new Thickness(Reach), Effect = new BlurEffect { Radius = 26 } };
+            var g = new Grid(); g.Children.Add(b); g.Measure(new Size(all, all)); g.Arrange(new Rect(0, 0, all, all)); var r = new RenderTargetBitmap((int)(all * K), (int)(all * K), 96 * K, 96 * K, PixelFormats.Pbgra32); r.Render(g); r.Freeze();
+            int e = (int)((Reach + End) * K), m = (int)(Mid * K); int[] at = { 0, e, e + m }, size = { e, m, e }; return Enumerable.Range(0, 9).Select(i => { var part = new WriteableBitmap(new CroppedBitmap(r, new Int32Rect(at[i % 3], at[i / 3], size[i % 3], size[i / 3]))); part.Freeze(); return (ImageSource)part; }).ToArray();
+        }
     }
 
     // A framed list of games. A fixed set of lines is reused while scrolling, so length does not matter.

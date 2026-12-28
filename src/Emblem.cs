@@ -17,9 +17,11 @@ namespace Lounge
     {
         public const string Play = "Continue", Games = "Games", Systems = "Systems", Recent = "Recent", Favs = "Favourites", Search = "Search", Settings = "Settings", Extras = "Extras", Pictures = "Pictures", History = "Play history", Trophy = "Achievements";
         const double D = 400;                               // the orb's core at scale 1
-        readonly Ellipse lens, picture; readonly Viewport3D view; readonly ModelVisual3D holder = new ModelVisual3D();
+        readonly Ellipse lens, picture; readonly Dictionary<string, Viewport3D> views = new Dictionary<string, Viewport3D>(); Viewport3D view; readonly Transform3DGroup pose = new Transform3DGroup();      // each sign has a view of its own that stays, so showing it again sends nothing to the graphics card
         readonly AxisAngleRotation3D turn = new AxisAngleRotation3D(new Vector3D(0, 1, 0), 0), tilt = new AxisAngleRotation3D(new Vector3D(1, 0, 0), 0), roll = new AxisAngleRotation3D(new Vector3D(0, 0, 1), 0), flip = new AxisAngleRotation3D(new Vector3D(0, 1, 0), 0);
         string shown, cover, wanted; int minute; double spin, t; static readonly Dictionary<string, Model3DGroup> made = new Dictionary<string, Model3DGroup>();
+
+        static readonly Brush fade = Fade(); static Brush Fade() { var fade = new RadialGradientBrush(Color.FromArgb(150, 0, 0, 0), Color.FromArgb(0, 0, 0, 0)); fade.GradientStops.Insert(1, new GradientStop(Color.FromArgb(140, 0, 0, 0), .6)); fade.Freeze(); return fade; }
 
         public Emblem()
         {
@@ -27,12 +29,15 @@ namespace Lounge
             var dark = new RadialGradientBrush { GradientOrigin = new Point(.5, .42) };
             dark.GradientStops.Add(new GradientStop(Color.FromArgb(238, 58, 124, 6), 0)); dark.GradientStops.Add(new GradientStop(Color.FromArgb(236, 14, 54, 0), .48)); dark.GradientStops.Add(new GradientStop(Color.FromArgb(190, 14, 56, 0), .68)); dark.GradientStops.Add(new GradientStop(Color.FromArgb(0, 60, 120, 0), 1)); dark.Freeze();
             lens = new Ellipse { Width = D * .97, Height = D * .97, Fill = dark }; Children.Add(Ui.At(lens, -lens.Width / 2, -lens.Height / 2));
-            var fade = new RadialGradientBrush(Color.FromArgb(150, 0, 0, 0), Color.FromArgb(0, 0, 0, 0)); fade.GradientStops.Insert(1, new GradientStop(Color.FromArgb(140, 0, 0, 0), .6)); fade.Freeze();
-            picture = new Ellipse { Width = D * .9, Height = D * .9, OpacityMask = fade }; Children.Add(Ui.At(picture, -picture.Width / 2, -picture.Height / 2));
+            picture = new Ellipse { Width = D * .9, Height = D * .9 }; Children.Add(Ui.At(picture, -picture.Width / 2, -picture.Height / 2));
 
-            view = new Viewport3D { Width = D, Height = D, ClipToBounds = false, Camera = new PerspectiveCamera(new Point3D(0, 0, 640), new Vector3D(0, 0, -1), new Vector3D(0, 1, 0), 34) };
+            foreach (var r in new[] { roll, turn, tilt, flip }) pose.Children.Add(new RotateTransform3D(r)); Pose();
+        }
+        Viewport3D View()
+        {
+            var view = new Viewport3D { Width = D, Height = D, ClipToBounds = false, Camera = new PerspectiveCamera(new Point3D(0, 0, 640), new Vector3D(0, 0, -1), new Vector3D(0, 1, 0), 34) };
             var lights = new Model3DGroup(); lights.Children.Add(new AmbientLight(Color.FromRgb(158, 158, 158))); lights.Children.Add(new DirectionalLight(Color.FromRgb(190, 190, 190), new Vector3D(.5, -.8, -.6))); lights.Children.Add(new DirectionalLight(Color.FromRgb(70, 70, 70), new Vector3D(-.8, .5, -.3))); view.Children.Add(new ModelVisual3D { Content = lights });
-            var tg = new Transform3DGroup(); foreach (var r in new[] { roll, turn, tilt, flip }) tg.Children.Add(new RotateTransform3D(r)); holder.Transform = tg; view.Children.Add(holder); Children.Add(Ui.At(view, -D / 2, -D / 2)); Pose();
+            view.Children.Add(new ModelVisual3D { Transform = pose }); Children.Add(Ui.At(view, -D / 2, -D / 2)); return view;
         }
 
         // Called on every frame of the orb.
@@ -55,14 +60,17 @@ namespace Lounge
         void In() { Ui.From(flip, AxisAngleRotation3D.AngleProperty, -90, 0, 340); }
         void Swap(string what)
         {
-            shown = what; spin = 0; minute = DateTime.Now.Minute; string key = what == Recent ? "" : what; Model3DGroup m; if (!made.TryGetValue(key, out m) || key == "") made[key] = m = Build(what); holder.Content = m; Pose();
+            shown = what; spin = 0; minute = DateTime.Now.Minute; string key = what == Recent ? "" : what; Model3DGroup m; if (!made.TryGetValue(key, out m) || key == "") made[key] = m = Build(what);
+            Viewport3D next; if (!views.TryGetValue(key, out next)) views[key] = next = View(); var held = (ModelVisual3D)next.Children[1]; if (held.Content != m) held.Content = m; if (view != null && view != next) view.Visibility = Visibility.Hidden; view = next; view.Visibility = Visibility.Visible; Pose();
         }
         void Cover(string path)
         {
             picture.Visibility = path == null ? Visibility.Collapsed : Visibility.Visible; if (path == null) return; if (path == cover && picture.Fill != null) { Ui.To(picture, OpacityProperty, 1, 260); return; }
-            Action<BitmapSource> put = b => { if (b == null) return; var f = new ImageBrush(b) { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Top, Viewbox = new Rect(0, .06, 1, .94) }; f.Freeze(); picture.Fill = f; if (wanted == Play) Ui.To(picture, OpacityProperty, 1, 260); };
-            Func<BitmapSource> load = () => { try { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 420; b.UriSource = new Uri(path); b.EndInit(); b.Freeze(); return b; } catch (Exception) { return null; } };
-            picture.Fill = null; if (Ui.NoAnim) put(load()); else Task.Run(load).ContinueWith(x => Dispatcher.BeginInvoke((Action)(() => { if (cover == path) put(x.Result); })));
+            Action<BitmapSource> put = b => { if (b == null) return; var f = new ImageBrush(b); f.Freeze(); picture.Fill = f; if (wanted == Play) Ui.To(picture, OpacityProperty, 1, 260); };
+            Func<BitmapSource> load = () => { try { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 420; b.UriSource = new Uri(path); b.EndInit(); b.Freeze();
+                // Faded towards the edge here, once: a mask on the window would be worked out again in every frame.
+                var f = new ImageBrush(b) { Stretch = Stretch.UniformToFill, AlignmentY = AlignmentY.Top, Viewbox = new Rect(0, .06, 1, .94) }; const int N = 720; var v = new DrawingVisual(); using (var d = v.RenderOpen()) { d.PushOpacityMask(fade); d.DrawEllipse(f, null, new Point(N / 2, N / 2), N / 2, N / 2); } var r = new RenderTargetBitmap(N, N, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze(); return r; } catch (Exception) { return null; } };
+            picture.Fill = null; if (Ui.NoAnim) put(load()); else Press.Run(load).ContinueWith(x => Dispatcher.BeginInvoke((Action)(() => { if (cover == path) put(x.Result); })));
         }
 
         // ---- the signs, about 100 units from the middle to the edge, y down

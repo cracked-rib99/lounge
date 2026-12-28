@@ -17,7 +17,7 @@ namespace Lounge
     // What stands around a game that is shown inside Lounge: the console's own look, the title and the clock.
     class Frame : Grid
     {
-        readonly Clock clock = new Clock(); public Frame() { tick.Tick += (s, e) => clock.Refresh(); }
+        readonly Clock clock = new Clock { Calm = true }; public Frame() { tick.Tick += (s, e) => clock.Refresh(); }
         public void Dress(Game g, Rect hole, UIElement[] hint)
         {
             Children.Clear(); var l = Look.For(g.Platform); Func<Color, Brush> b = c => { var x = new SolidColorBrush(c); x.Freeze(); return x; }; var art = l.Layers();

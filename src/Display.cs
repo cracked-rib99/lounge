@@ -67,11 +67,6 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
             id = new Guid("7b7166ec-21c7-44ae-b21a-c9ae321ae369"); if (V<Query>(chain, 6)(chain, ref id, out p) >= 0) { V<Assoc>(p, 8)(p, window, 3); Free(ref p); }                       // Alt + Enter is not for DXGI
             vs = Compile("vs", "vs_4_0", 12); ps = Compile("ps", "ps_4_0", 15); var s = new SampDesc { Filter = 0x14, U = 3, V = 3, W = 3, Compare = 1, Aniso = 1, Max = float.MaxValue }; Ok(V<MakeS>(device, 23)(device, ref s, out sampler), "sampler"); var c = new BufDesc { Size = 32, Bind = 4 }; Ok(V<MakeB>(device, 3)(device, ref c, IntPtr.Zero, out constants), "constants"); Target();
         }
-        public static byte[] Build(string text, string entry, string kind)
-        {
-            var t = Encoding.ASCII.GetBytes(text); IntPtr code, bad; int e = D3DCompile(t, (UIntPtr)t.Length, null, IntPtr.Zero, IntPtr.Zero, entry, kind, 0, 0, out code, out bad); if (e < 0 && bad != IntPtr.Zero) Store.Log("Shader: " + Marshal.PtrToStringAnsi(V<Ptr>(bad, 3)(bad))); Free(ref bad); Ok(e, "shader");
-            var b = new byte[(int)V<Ptr>(code, 4)(code)]; Marshal.Copy(V<Ptr>(code, 3)(code), b, 0, b.Length); Free(ref code); return b;
-        }
         IntPtr Compile(string entry, string kind, int slot)
         {
             var b = Encoding.ASCII.GetBytes(Shader); IntPtr code, bad, r; int e = D3DCompile(b, (UIntPtr)b.Length, null, IntPtr.Zero, IntPtr.Zero, entry, kind, 0, 0, out code, out bad); if (e < 0 && bad != IntPtr.Zero) Store.Log("Shader: " + Marshal.PtrToStringAnsi(V<Ptr>(bad, 3)(bad))); Free(ref bad); Ok(e, "shader");
