@@ -54,7 +54,7 @@ namespace Lounge
         [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out Native.Rect r);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
         [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090")] class TaskbarList { }
-        [ComImport, Guid("56FDF342-FD6D-11d0-958A-006097C9A090"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ITaskbar { void HrInit(); void AddTab(IntPtr h); void DeleteTab(IntPtr h); }
+        [ComImport, Guid("602D4995-B13A-429b-A66E-1935E44F4317"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ITaskbar { void HrInit(); void AddTab(IntPtr h); void DeleteTab(IntPtr h); void ActivateTab(IntPtr h); void SetActiveAlt(IntPtr h); void MarkFullscreenWindow(IntPtr h, [MarshalAs(UnmanagedType.Bool)] bool full); }
         const uint Quiet = 0x0010 | 0x4000;                         // without the focus, and without waiting for the other program
 
         // ---- the choice, per console
@@ -126,7 +126,7 @@ namespace Lounge
 
         void Loop(Game g, int mine)
         {
-            ours = false; var clock = Stopwatch.StartNew(); var pids = new HashSet<int>(); long look = 0, settled = -1, wrong = 0, still = 0; Native.Rect last = new Native.Rect(); Native.Rect was = new Native.Rect(); bool placed = false; var hidden = new HashSet<IntPtr>(); ITaskbar bar = null; try { bar = (ITaskbar)new TaskbarList(); bar.HrInit(); } catch (Exception) { bar = null; }      // no taskbar, nothing to take away
+            ours = false; var clock = Stopwatch.StartNew(); var pids = new HashSet<int>(); long look = 0, settled = -1, wrong = 0, still = 0; Native.Rect last = new Native.Rect(); Native.Rect was = new Native.Rect(); bool placed = false; IntPtr told = IntPtr.Zero; bool toldFramed = false; long covered = 0; ITaskbar bar = null; try { bar = (ITaskbar)new TaskbarList(); bar.HrInit(); } catch (Exception) { bar = null; }      // no taskbar, nothing to take away
             Raise();
             for (; session == mine; Thread.Sleep(holding ? 60 : 150))
             {
@@ -139,15 +139,20 @@ namespace Lounge
                     if (win == IntPtr.Zero) continue; var r = Native.Rect.Of(win); if (!Same(r, last)) { last = r; still = now; } bool full = now - still > 7000 || r.Left <= 0 && r.Top <= 0 && r.Right >= ScreenW && r.Bottom >= ScreenH; if (!full && !(own && Framed(g.Platform) && Size(win) > 90000)) { settled = -1; continue; }
                     if (settled < 0 || !Same(r, was)) { settled = now; was = r; continue; } if (now - settled < 450) continue;
                     if (Framed(g.Platform)) { Arrange(true); for (int i = 0; i < 12 && !Right(true); i++) { Thread.Sleep(80); Arrange(true); } }
-                    if (bar != null && hidden.Add(win)) try { bar.DeleteTab(win); } catch (Exception) { }       // the game has no button of its own on the taskbar
                     Say2("ready after " + now + " ms"); Reveal(); continue;
                 }
-                if (win == IntPtr.Zero) { if (shown) { placed = false; Cover(false); } continue; } if (Busy()) continue; if (bar != null && hidden.Add(win)) try { bar.DeleteTab(win); } catch (Exception) { }
+                if (win == IntPtr.Zero) { if (shown) { placed = false; Cover(false); } continue; } if (Busy()) continue;
                 bool framed = Framed(g.Platform);
+                if (bar != null && (told != win || toldFramed != framed))
+                {
+                    // Inside Lounge the game has no button of its own on the taskbar. On the whole screen it needs one: Windows only moves the taskbar out of the way for windows that it lists there.
+                    told = win; toldFramed = framed; try { bar.MarkFullscreenWindow(win, !framed); if (framed) bar.DeleteTab(win); else bar.AddTab(win); } catch (Exception) { }
+                }
                 if (gameFront)
                 {
                     Lower(); if (Dialog(front)) continue;                 // a question of the emulator stays in front
-                    if (!framed && !ours) continue; if (!Right(framed)) { if (wrong == 0) wrong = now; if (now - wrong < 4000 || (now / 150) % 14 == 0) Arrange(framed); } else { wrong = 0; if (!framed) ours = false; }
+                    if (!framed && !ours) { if (!Native.TaskbarCovers(win)) covered = 0; else if (covered == 0) covered = now; else if (now - covered > 300) { if (Native.IsFloating(win)) SetWindowPos(win, new IntPtr(-2), 0, 0, 0, 0, 0x0003 | Quiet); SetWindowPos(win, new IntPtr(-1), 0, 0, 0, 0, 0x0003 | Quiet); covered = now; } continue; }      // Windows left the taskbar over the game
+                    if (!Right(framed)) { if (wrong == 0) wrong = now; if (now - wrong < 4000 || (now / 150) % 14 == 0) Arrange(framed); } else { wrong = 0; if (!framed) ours = false; }
                     placed = framed;
                 }
                 else if ((placed || Native.IsFloating(win)) && front != IntPtr.Zero) { placed = false; Back(front, mineFront); }
