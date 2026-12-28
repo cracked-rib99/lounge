@@ -54,7 +54,7 @@ namespace Lounge
         public override void Reload()
         {
             string keep = index < items.Count ? items[index].Text : null; var v = Host.Visible; items = new List<Item>();
-            var last = v.Where(g => g.LastPlayed > 0).OrderByDescending(g => g.LastPlayed).FirstOrDefault();
+            var last = Host.Playing ?? v.Where(g => g.LastPlayed > 0).OrderByDescending(g => g.LastPlayed).FirstOrDefault();
             if (last != null) items.Add(new Item { Text = "Continue", Value = last.Title, Game = last, Run = () => Host.Play(last) });
             items.Add(new Item { Text = "Games", Value = v.Count.ToString(), Run = () => Host.OpenList(ListPage.All) });
             items.Add(new Item { Text = "Systems", Value = Host.Platforms().Count().ToString(), Run = () => Host.Go(3) });
@@ -87,6 +87,8 @@ namespace Lounge
                 Ui.SlideIn(rows[i], 260, 380, 160 + i * 45); var z = new ScaleTransform(1, 1); pods[i].RenderTransform = z; Ui.From(z, ScaleTransform.ScaleXProperty, 0, 1, 320, 120 + i * 45); Ui.From(z, ScaleTransform.ScaleYProperty, 0, 1, 320, 120 + i * 45);
             }
         }
+        // A game has started: Continue leads back to it.
+        public void Playing() { index = 0; Reload(); index = 0; Paint(); }
         void Choose() { Host.Orb.Kick(); if (items[index].Game == null) Sound.Ok(); items[index].Run(); }
         public override void Do(Act a)
         {
@@ -281,7 +283,7 @@ namespace Lounge
             idle.Tick += (s, e) => { idle.Stop(); Cursor = Cursors.None; };
             var tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; tick.Tick += (s, e) => Status(); tick.Start(); Status();
 
-            runner.Started = () => { var g = runner.Current; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Post(() => { if (Player.Now != null) GameIn(Player.Now); else if (!stage.Holding) EndStarting(); Status(); Claim(true); if (g != null && runner.Current == g) { Discord.Show(g, playingSince); RetroStart(g); Images.Forget(); Look.Trim(); Press.Made(); } }); };
+            runner.Started = () => { var g = runner.Current; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Post(() => { if (Player.Now != null) GameIn(Player.Now); else if (!stage.Holding) EndStarting(); Status(); ((HubPage)page[0]).Playing(); Claim(true); if (g != null && runner.Current == g) { Discord.Show(g, playingSince); RetroStart(g); Images.Forget(); Look.Trim(); Press.Made(); } }); };
             runner.NotDetected = () => Post(() => { stage.End(); EndStarting(); Status(); });
             runner.Ended = g => Post(() => { ShowGame(false); stage.End(); GiveBack(); Claim(false); KeepSaves(g, playingSince); LastNews(g); CheckMedals(); reminded = 0; stirred = DateTime.UtcNow; over.Dismiss(); Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (!test) Native.Focus(handle); var next = afresh; afresh = null; if (next == g) Play(g); });
             over = new Overlay(runner) { Left = Left, Top = Top, Width = Width, Height = Height, Quiet = test && !OnScreen, Scale = () => Scale, Glyph = Glyph, PadMode = () => PadMode, Battery = () => battery.Text, Mode = SetMode, Lounge = () => { if (InGame) { Pause.Freeze(runner.Current); ShowGame(false); } Native.Focus(handle); }, Gone = () => Wear(Own) }; Volume.Pretend = test; Pause.Pretend = test && !OnScreen; Closed += (s, e) => { runner.Finish(); Pause.Wake(); stage.Release(); stage.Close(); };
@@ -364,6 +366,7 @@ namespace Lounge
         void PlaceOrb(int ms = 620) { clock.Size(tab == 0 ? 1.3 : 1, ms); Ui.To(corner, TranslateTransform.YProperty, tab == 0 ? 22 : 0, ms); if (tab == 0) MoveOrb(480, 540, 470, ms); else MoveOrb(156, 118, 80, ms); }
         void EndStarting() { if (starting.Visibility != Visibility.Visible) return; if (stage.Holding) stage.LetGo(false); starting.Visibility = Visibility.Collapsed; pages.Visibility = hints.Visibility = Visibility.Visible; Wear(Own); PlaceOrb(); HoldSign(); Hear(); page[tab].Arrive(); }
 
+        public Game Playing { get { return runner != null && runner.Seen ? runner.Current : null; } }      // the game that runs, also while Lounge is in front
         void Status()
         {
             if (InGame && front) Native.SetThreadExecutionState(3); clock.Refresh(); if (!test && front && !Blocked && !saver.On && Store.Settings.Saver > 0 && DateTime.UtcNow - stirred > TimeSpan.FromMinutes(Store.Settings.Saver)) saver.Start();

@@ -156,6 +156,8 @@ namespace Lounge
         void Hear() { IntPtr p; int n = Inside.co_sound(out p); if (n == 0) { if (Frames > 200) silent++; return; } if (sounds + n > sound.Length) Array.Resize(ref sound, (sounds + n) * 2); Marshal.Copy(p, sound, sounds, n); sounds += n; given += n / 2; if (n / 2 > most) most = n / 2; } long given; int most, silent;
 
         public Display Screen;                                        // draws in step with the screen; without it, whoever shows Picture keeps the time
+        readonly int[] spread = new int[1000];                        // how many frames took how long, in tenths of a millisecond
+        string Over(double part) { long all = spread.Sum(x => (long)x), n = 0; int i = spread.Length; while (i > 0 && n <= all * part) n += spread[--i]; return (i / 10.0).ToString("0.0"); }
         public string Pace = "";                                      // how it went, for the log
         void Loop()
         {
@@ -172,14 +174,14 @@ namespace Lounge
                 if (along && last > 0) { gaps.Add(now - last); if (now - last > (every + .5) / hz) late++; if (gaps.Count == 45) { gaps.Sort(); double mid = gaps[22] * hz / every; gaps.Clear(); if (Math.Abs(mid - 1) > .08) { never = mid < 1; apart = now + 20; next = 0; if (free == 0) Store.Log("Display: the screen does not set the pace (" + mid.ToString("0.00") + ")"); } } }
                 // Too quick means nothing holds the pictures back, as on a screen with a variable refresh rate: every new try would make the game race for a moment, so there is none.
                 last = now; if (along) step++; else free++;
-                ran = true; if (Poll != null) Poll(); int times = Fast ? 4 : 1; sounds = 0; for (int i = 0; i < times; i++) { sounds = 0; Frame(); Hear(); } double took = clock.ElapsedTicks / tick - now; work += took; if (took > times / Fps) slow++;
+                ran = true; if (Poll != null) Poll(); int times = Fast ? 4 : 1; sounds = 0; for (int i = 0; i < times; i++) { sounds = 0; Frame(); Hear(); } double took = clock.ElapsedTicks / tick - now; work += took; if (took > times / Fps) slow++; if (Frames > 200) spread[Math.Min(spread.Length - 1, (int)(took * 10000))]++;
                 // The sound card has a clock of its own. Along with the screen, the sound is stretched by a hair to fit; else the game follows it.
                 double fill = Fill = speaker.Write(sound, sounds, along ? Fps * every / hz : 1, along);
                 if (Screen != null && !Screen.Show(this, along ? every : 0)) { if (Inside.co_lost() != 0) throw new InvalidDataException("The graphics driver was restarted"); if (along) { apart = now + .2; gaps.Clear(); } } if (along) next = 0; else next += 1 / Fps * (1 + Math.Max(-.005, Math.Min(.005, (fill - .045) * .12)));
                 if (clock.ElapsedMilliseconds - saved > 5000) { saved = clock.ElapsedMilliseconds; Flush(); }
                 if (speaker.Fresh) { speaker.Fresh = false; next = last = 0; }      // opening the sound took a moment that need not be caught up
             }
-            Pace = Fps.ToString("0.00") + " frames a second on " + hz.ToString("0.##") + " Hz: " + step + " in step, " + late + " of them late, " + free + " by the clock, " + (work * 1000 / Math.Max(1, step + free)).ToString("0.0") + " ms of work each, " + slow + " took too long, sound ran dry " + speaker.Dry + " times, " + (given * Fps / Math.Max(1, Frames)).ToString("0") + " of " + Rate.ToString("0") + " samples a second, " + most + " at most, none in " + silent + " frames, " + Wide + " x " + High + (Hard ? " on the card" : "");
+            Pace = Fps.ToString("0.00") + " frames a second on " + hz.ToString("0.##") + " Hz: " + step + " in step, " + late + " of them late, " + free + " by the clock, " + (work * 1000 / Math.Max(1, step + free)).ToString("0.0") + " ms of work each, one in a hundred over " + Over(.01) + ", " + slow + " took too long, sound ran dry " + speaker.Dry + " times, " + (given * Fps / Math.Max(1, Frames)).ToString("0") + " of " + Rate.ToString("0") + " samples a second, " + most + " at most, none in " + silent + " frames, " + Wide + " x " + High + (Hard ? " on the card" : "");
         }
 
         // ---- what the core says and asks, see native\core.c
