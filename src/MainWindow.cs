@@ -271,8 +271,8 @@ namespace Lounge
             root.Children.Add(black); root.Children.Add(Pulse.Dot); Content = root;
 
             SizeChanged += (s, e) => Fit(); Loaded += (s, e) => { Fit(); Orb.MoveTo(Mid, 440, test ? 460 : 8, 1); if (!test && Store.Settings.Intro) { intro.Play(Orb, splash, Mid); Ui.From((UIElement)clock.Parent, OpacityProperty, 0, 1, 900, 1700); Fade(1, 0, 300); } else if (!test) { Orb.MoveTo(Mid, 440, 460, 1000); Orb.Kick(true); Ui.From(splash, OpacityProperty, 0, 1, 600, 450); Fade(1, 0, 500); } Rescan(false); };
-            SourceInitialized += (s, e) => handle = new WindowInteropHelper(this).Handle;
-            Activated += async (s, e) => { front = true; Hear(); if (InGame) Player.Now.Calm(); else { Orb.Run(Look.Now == Look.Xbox); scenery.Run(true); clock.Run(true); } if (panel.Open) { await Task.Delay(250); if (front) panel.Raise(); } }; Deactivated += (s, e) => { front = false; Hear(); Orb.Run(false); scenery.Run(false); clock.Run(false); };   // no drawing behind a game
+            SourceInitialized += (s, e) => { handle = new WindowInteropHelper(this).Handle; if (!test || OnScreen || Big) pacer = new Display.Pacer(handle); };
+            Activated += async (s, e) => { front = true; Hear(); if (InGame) Player.Now.Calm(); else { Orb.Run(Look.Now == Look.Xbox); scenery.Run(true); clock.Run(true); Pace(true); } if (panel.Open) { await Task.Delay(250); if (front) panel.Raise(); } }; Deactivated += (s, e) => { front = false; Hear(); Orb.Run(false); scenery.Run(false); clock.Run(false); Pace(false); };   // no drawing behind a game
             menu.Chose = () => Orb.Kick();
             PreviewKeyDown += OnKey; PreviewTextInput += (s, e) => { if (!Blocked && page[tab].Typed(e.Text)) e.Handled = true; };
             MouseWheel += (s, e) => { if (InGame || Stir()) return; SetMode(false); Handle(e.Delta > 0 ? Act.Up : Act.Down); };
@@ -311,6 +311,7 @@ namespace Lounge
             var g = runner.Current; if (!Store.Settings.Home || g == null || !runner.Seen || g.SteamId != null) return; Native.SetThreadExecutionState(3); Steam.Guard(() => { if (over.Open) over.Regain(); else runner.Resume(); });
             SetMode(true); if (over.Open) over.Resume(); else if (front && !InGame) runner.Resume(); else OpenOver();
         }
+        Display.Pacer pacer; void Pace(bool on) { if (pacer != null) pacer.Run(on); }
         readonly Stage stage = new Stage();
         async void GiveBack() { for (int i = 0; i < 40 && !Stage.GiveBack(); i++) await Task.Delay(500); }
         // The game is there behind Lounge: darken, and step aside.
@@ -506,7 +507,7 @@ namespace Lounge
         async void RecordFrames()
         {
             Toast("Recording for 30 seconds. Use the menus as usual."); await Task.Delay(300);
-            try { var r = await Frames.Record(this, 30, Place, true, Path.Combine(Store.DataDir, "frames.txt")); if (r != null) Toast(r); } catch (Exception e) { Store.Log("Recording: " + e); Toast("The recording failed. See data\\log.txt."); }
+            try { var r = await Frames.Record(this, 30, Place, true, Path.Combine(Store.DataDir, "frames.txt"), () => pacer == null ? 0 : pacer.Shown); if (r != null) Toast(r); } catch (Exception e) { Store.Log("Recording: " + e); Toast("The recording failed. See data\\log.txt."); }
         }
         string Place() { return InGame ? "a game" : saver.On ? "screensaver" : over.Open ? "overlay" : (new[] { "main menu", "games", "search", "systems", "pictures", "history", "achievements" }[tab]) + (scanning ? " scanning" : "") + (menu.Open ? " + menu" : "") + (panel.Open ? " + Discord" : "") + (front ? "" : " behind"); }
         public void SystemMenu()
@@ -686,10 +687,10 @@ namespace Lounge
                     else if (gaps.Count > 0) { var by = gaps.OrderBy(v => v).ToList(); Store.Log("fps " + s.Substring(4) + ": " + (1000 / gaps.Average()).ToString("0") + " average, 95% of frames within " + by[(int)(by.Count * .95)].ToString("0") + " ms, lost refreshes " + by.Sum(v => Math.Max(0, (int)Math.Round(v / 8.333) - 1)) + ", longest " + by.Last().ToString("0") + " ms, input waited up to " + stalls.DefaultIfEmpty(0).Max().ToString("0") + " ms, processor " + ((Process.GetCurrentProcess().TotalProcessorTime - spent).TotalMilliseconds / measured.Elapsed.TotalSeconds / 10).ToString("0") + "% of a core"); }
                     gaps.Clear(); lock (gaps) stalls.Clear(); spent = Process.GetCurrentProcess().TotalProcessorTime; measured.Restart(); continue;
                 }
-                if (s.StartsWith("record:")) { var v = s.Split(':'); var f = Frames.Record(this, int.Parse(v[1]), Place, v.Length > 2, Path.Combine(dir, "frames.txt")); recording = f; continue; }
+                if (s.StartsWith("record:")) { var v = s.Split(':'); var f = Frames.Record(this, int.Parse(v[1]), Place, v.Length > 2, Path.Combine(dir, "frames.txt"), () => pacer == null ? 0 : pacer.Shown); recording = f; continue; }
                 if (s == "recorded") { Store.Log("Record: " + await recording); continue; }
                 if (s == "mem") { using (var q = Process.GetCurrentProcess()) Store.Log("fps memory " + (q.PrivateMemorySize64 >> 20) + " MB"); continue; }
-                if (s == "anim") { Ui.NoAnim = false; CaseView.Force = true; Orb.Run(true); clock.Run(true); continue; }
+                if (s == "anim") { Ui.NoAnim = false; CaseView.Force = true; Orb.Run(true); clock.Run(true); Pace(true); continue; }
                 if (s.StartsWith("shot:") || s.StartsWith("snap:"))
                 {
                     for (int i = 0, calm = 0; s[1] == 'h' && i < 200 && calm < 5; i++) { await Task.Delay(20); calm = Images.Pending == 0 ? calm + 1 : 0; }

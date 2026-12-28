@@ -127,7 +127,7 @@ namespace Lounge
             var p = Player.Now; if (p == null) on = false; if (on) { EndStarting(); Arrange(p); }
             game.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (p != null) { if (on) p.Calm(); p.Shown = on; } frame.Run(on && Stage.Framed(p.Game.Platform));
             if (on != drawing) { drawing = on; if (on) look.Start(); else { look.Stop(); CompositionTarget.Rendering -= Draw; } } if (!on) { bitmap = null; screen.Source = null; }
-            bool alive = !on && front; Orb.Run(alive && Look.Now == Look.Xbox); scenery.Run(alive); clock.Run(alive); Hear(); if (on) { stirred = DateTime.UtcNow; Cursor = Cursors.None; }
+            bool alive = !on && front; Orb.Run(alive && Look.Now == Look.Xbox); scenery.Run(alive); clock.Run(alive); Pace(alive); Hear(); if (on) { stirred = DateTime.UtcNow; Cursor = Cursors.None; }
         }
         void Arrange(Player p)
         {

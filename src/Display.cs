@@ -67,6 +67,36 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
             id = new Guid("7b7166ec-21c7-44ae-b21a-c9ae321ae369"); if (V<Query>(chain, 6)(chain, ref id, out p) >= 0) { V<Assoc>(p, 8)(p, window, 3); Free(ref p); }                       // Alt + Enter is not for DXGI
             vs = Compile("vs", "vs_4_0", 12); ps = Compile("ps", "ps_4_0", 15); var s = new SampDesc { Filter = 0x14, U = 3, V = 3, W = 3, Compare = 1, Aniso = 1, Max = float.MaxValue }; Ok(V<MakeS>(device, 23)(device, ref s, out sampler), "sampler"); var c = new BufDesc { Size = 32, Bind = 4 }; Ok(V<MakeB>(device, 3)(device, ref c, IntPtr.Zero, out constants), "constants"); Target();
         }
+        // Keeps a screen with a variable refresh rate (FreeSync) at full speed while the menus are open. Such a screen waits for Lounge and WPF waits for the screen, and together
+        // they sink to some 20 pictures a second. A single black pixel, shown anew for every picture of the screen, sets the pace. It has to be inside Lounge's window: in one of its own it makes things worse.
+        internal class Pacer
+        {
+            readonly IntPtr owner; IntPtr window; readonly System.Threading.ManualResetEventSlim go = new System.Threading.ManualResetEventSlim(); System.Threading.Thread thread; public volatile int Shown;
+            public Pacer(IntPtr owner) { this.owner = owner; }
+            // On the window's thread.
+            public void Run(bool on)
+            {
+                if (!on) { go.Reset(); return; } if (thread == null) { window = CreateWindowExW(0, "static", "", 0x40000000 | 0x10000000 | 0x08000000, 0, 0, 1, 1, owner, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); if (window == IntPtr.Zero) return; thread = new System.Threading.Thread(Loop) { IsBackground = true, Name = "pace" }; thread.Start(); } go.Set();
+            }
+            void Loop() { for (int i = 0; i < 4; i++) { try { Show(); } catch (Exception e) { Store.Log("Pacer: " + e.Message + " 0x" + e.HResult.ToString("X8")); if (!(e is COMException)) return; } System.Threading.Thread.Sleep(2000); } }       // the graphics driver may have been restarted
+            void Show()
+            {
+                go.Wait(); IntPtr chain = IntPtr.Zero, device = IntPtr.Zero, context = IntPtr.Zero, target = IntPtr.Zero, p = IntPtr.Zero; int level; bool odd = false;
+                try
+                {
+                    var d = new SwapDesc { Wide = 1, High = 1, Format = 87, Count = 1, Usage = 0x20, Buffers = 2, Window = window, Windowed = 1, Effect = 4 }; Ok(D3D11CreateDeviceAndSwapChain(IntPtr.Zero, 1, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, ref d, out chain, out device, out level, out context), "Direct3D");
+                    var id = new Guid("77db970f-6276-48ba-ba28-070143b4392c"); if (V<Query>(device, 0)(device, ref id, out p) >= 0) { V<Int1>(p, 12)(p, 1); Free(ref p); } id = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c"); Ok(V<GetB>(chain, 9)(chain, 0, ref id, out p), "buffer"); try { Ok(V<MakeV>(device, 9)(device, p, IntPtr.Zero, out target), "target"); } finally { Free(ref p); }
+                    var ink = new[] { new float[] { 0, 0, 0, 1 }, new float[] { 0, .01f, 0, 1 } }; var clock = Stopwatch.StartNew(); double was = 0;
+                    while (true)
+                    {
+                        if (!go.IsSet) { go.Wait(); was = clock.Elapsed.TotalMilliseconds; } odd = !odd; V<ClearC>(context, 50)(context, target, ink[odd ? 1 : 0]); int r = V<Int2>(chain, 8)(chain, 1, 0); Ok(r, "present"); Shown++;
+                        double now = clock.Elapsed.TotalMilliseconds; if (r != 0 || now - was < 1) System.Threading.Thread.Sleep(8); was = clock.Elapsed.TotalMilliseconds;      // covered by something else: then nothing holds this back
+                    }
+                }
+                finally { Free(ref target); Free(ref chain); Free(ref context); Free(ref device); }
+            }
+        }
+        delegate void ClearC(IntPtr o, IntPtr view, float[] colour);
         IntPtr Compile(string entry, string kind, int slot)
         {
             var b = Encoding.ASCII.GetBytes(Shader); IntPtr code, bad, r; int e = D3DCompile(b, (UIntPtr)b.Length, null, IntPtr.Zero, IntPtr.Zero, entry, kind, 0, 0, out code, out bad); if (e < 0 && bad != IntPtr.Zero) Store.Log("Shader: " + Marshal.PtrToStringAnsi(V<Ptr>(bad, 3)(bad))); Free(ref bad); Ok(e, "shader");
