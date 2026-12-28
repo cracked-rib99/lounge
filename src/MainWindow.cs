@@ -717,6 +717,8 @@ namespace Lounge
                 else if (s == "frames") Store.Log("frames " + (Player.Now == null ? "none" : Player.Now.core.Frames + " drawn " + seen + " paused " + Pause.On));
                 else if (s == "direct" || s == "beat") { direct = true; Display.Beat = s == "beat"; }
                 else if (s.StartsWith("gshot:")) { var got = new TaskCompletionSource<BitmapSource>(); display.Wanted = b => got.TrySetResult(b); if (await Task.WhenAny(got.Task, Task.Delay(3000)) == got.Task) { var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(got.Task.Result)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) e.Save(f); } else Store.Log("no picture"); }
+                else if (s.StartsWith("opt:")) { var v = s.Substring(4).Split('='); Store.Settings.CoreOptions[v[0]] = v[1]; Player.Now.core.Changed = true; }
+                else if (s.StartsWith("down:")) { int b = int.Parse(s.Substring(5)); Player.Now.Press2(b); }
                 else if (s.StartsWith("widen:")) Store.Log("widen " + (Player.Widen(s.Substring(6)) ?? "now"));
                 else if (s.StartsWith("whole:"))          // all of the window, with the game's picture in its place
                 {

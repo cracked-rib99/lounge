@@ -108,6 +108,7 @@ namespace Lounge
             clock.Refresh(); battery.Text = Battery(); long m = Math.Max(0, (DateTimeOffset.UtcNow.ToUnixTimeSeconds() - since - Pause.Seconds) / 60);
             string now = Pause.On ? "Paused" + (m < 1 ? "" : " after " + (m < 60 ? m + " min" : m / 60 + " h " + m % 60 + " min")) : m < 1 ? "Just started" : "Playing for " + (m < 60 ? m + " min" : m / 60 + " h " + m % 60 + " min"), before = game.Minutes > 0 ? Ui.Hours(game) + " before" : null; played.Text = before == null ? now : now + "\n" + before;
         }
+        public void Tell(string s) { Say(s + "."); }
         void Say(string s) { note.Text = s; note.Visibility = s == "" ? Visibility.Collapsed : Visibility.Visible; }
 
         public void Regain() { if (open && !Quiet) { Native.Float(me); Native.Focus(me); } }
