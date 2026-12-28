@@ -13,7 +13,7 @@ namespace Lounge
     // What is printed may only use brushes made for it: those of Ui belong to the window.
     static class Press
     {
-        static Dispatcher worker; static readonly object gate = new object();
+        public static volatile bool Working; static Dispatcher worker; static readonly object gate = new object();
         static Dispatcher Worker()
         {
             lock (gate)
@@ -25,7 +25,7 @@ namespace Lounge
         public static Task<T> Run<T>(Func<T> make, Func<bool> wanted = null) where T : class
         {
             Made(); if (Ui.NoAnim) return Task.FromResult(make());        // tests wait for everything
-            return Worker().InvokeAsync(() => { if (wanted != null && !wanted()) return null; try { return make(); } catch (Exception e) { Store.Log("Print: " + e.GetType().Name + ": " + e.Message); return null; } }).Task;
+            return Worker().InvokeAsync(() => { if (wanted != null && !wanted()) return null; Working = true; try { return make(); } catch (Exception e) { Store.Log("Print: " + e.GetType().Name + ": " + e.Message); return null; } finally { Working = false; } }).Task;
         }
 
         // The last labels, so going back to a game shows its box at once.

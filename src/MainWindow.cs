@@ -502,6 +502,13 @@ namespace Lounge
             catch (Exception e) { Store.Log("Cover for " + g.Title + ": " + e.GetType().Name + ": " + e.Message); Toast("That picture could not be used"); }
         }
         static string StartupLink { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Lounge.lnk"); } }
+        // Thirty seconds of how evenly the menus run, for finding the cause of stutter.
+        async void RecordFrames()
+        {
+            Toast("Recording for 30 seconds. Use the menus as usual."); await Task.Delay(300);
+            try { var r = await Frames.Record(this, 30, Place, true, Path.Combine(Store.DataDir, "frames.txt")); if (r != null) Toast(r); } catch (Exception e) { Store.Log("Recording: " + e); Toast("The recording failed. See data\\log.txt."); }
+        }
+        string Place() { return InGame ? "a game" : saver.On ? "screensaver" : over.Open ? "overlay" : (new[] { "main menu", "games", "search", "systems", "pictures", "history", "achievements" }[tab]) + (scanning ? " scanning" : "") + (menu.Open ? " + menu" : "") + (panel.Open ? " + Discord" : "") + (front ? "" : " behind"); }
         public void SystemMenu()
         {
             menu.CloseAll(); Sound.Ok();
@@ -526,6 +533,7 @@ namespace Lounge
                 m.Add(I("Notifications", NewsMenu, Store.Settings.Notices ? "On" : "Off", true));
                 m.Add(I("Sounds", SoundMenu, null, true));
                 m.Add(I("Start-up and screensaver", StartMenu, null, true));
+                m.Add(I("Record stutter", RecordFrames, Frames.On ? "Recording" : "30 seconds"));
                 m.Add(I("Power", () => menu.Show("Power", "", () => new List<MenuItemDef> {
                     I("Sleep", () => { if (!test) Native.SetSuspendState(false, false, false); }),
                     I("Restart", () => Confirm("Restart the PC?", "", "Restart", () => Shutdown("/r")), null, true), I("Shut down", () => Confirm("Shut down the PC?", "", "Shut down", () => Shutdown("/s")), null, true) }), null, true));
@@ -638,6 +646,7 @@ namespace Lounge
         void OpenDiscord() { menu.CloseAll(); Sound.Ok(); panel.Show(handle); }
         void Handle(Act a)
         {
+            if (Frames.On) Frames.Did(a);
             if (over.Open) { over.Do(a); return; } if (Stir()) return;
             if (starting.Visibility == Visibility.Visible) { if (a == Act.Back) { EndStarting(); Sound.Back(); } return; }
             if (!Loaded_) { if (a == Act.Accept || a == Act.Back || a == Act.Menu) { skipped = true; intro.Skip(); } return; }
@@ -665,6 +674,7 @@ namespace Lounge
         }
 
         // Test hook: "Right,Right,shot:home,type:halo" drives the page and saves pictures, without starting any game.
+        Task<string> recording;
         public async Task Script(string steps, string dir)
         {
             while (!Loaded_) await Task.Delay(50);
@@ -676,6 +686,8 @@ namespace Lounge
                     else if (gaps.Count > 0) { var by = gaps.OrderBy(v => v).ToList(); Store.Log("fps " + s.Substring(4) + ": " + (1000 / gaps.Average()).ToString("0") + " average, 95% of frames within " + by[(int)(by.Count * .95)].ToString("0") + " ms, lost refreshes " + by.Sum(v => Math.Max(0, (int)Math.Round(v / 8.333) - 1)) + ", longest " + by.Last().ToString("0") + " ms, input waited up to " + stalls.DefaultIfEmpty(0).Max().ToString("0") + " ms, processor " + ((Process.GetCurrentProcess().TotalProcessorTime - spent).TotalMilliseconds / measured.Elapsed.TotalSeconds / 10).ToString("0") + "% of a core"); }
                     gaps.Clear(); lock (gaps) stalls.Clear(); spent = Process.GetCurrentProcess().TotalProcessorTime; measured.Restart(); continue;
                 }
+                if (s.StartsWith("record:")) { var v = s.Split(':'); var f = Frames.Record(this, int.Parse(v[1]), Place, v.Length > 2, Path.Combine(dir, "frames.txt")); recording = f; continue; }
+                if (s == "recorded") { Store.Log("Record: " + await recording); continue; }
                 if (s == "mem") { using (var q = Process.GetCurrentProcess()) Store.Log("fps memory " + (q.PrivateMemorySize64 >> 20) + " MB"); continue; }
                 if (s == "anim") { Ui.NoAnim = false; CaseView.Force = true; Orb.Run(true); clock.Run(true); continue; }
                 if (s.StartsWith("shot:") || s.StartsWith("snap:"))

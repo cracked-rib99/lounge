@@ -36,8 +36,8 @@ namespace Lounge
         delegate void Update(IntPtr o, IntPtr res, int sub, IntPtr box, IntPtr data, int row, int depth); delegate void Copy(IntPtr o, IntPtr to, IntPtr from); delegate int Map(IntPtr o, IntPtr r, int sub, int type, int flags, out Mapped m); delegate void Unmap(IntPtr o, IntPtr r, int sub); delegate void Plain(IntPtr o);
 
         static readonly System.Collections.Concurrent.ConcurrentDictionary<Tuple<IntPtr, Type>, Delegate> calls = new System.Collections.Concurrent.ConcurrentDictionary<Tuple<IntPtr, Type>, Delegate>();       // a method of a COM object by its place in the table
-        static T V<T>(IntPtr o, int slot) where T : class { var p = Marshal.ReadIntPtr(Marshal.ReadIntPtr(o), slot * IntPtr.Size); var key = Tuple.Create(p, typeof(T)); Delegate d; if (!calls.TryGetValue(key, out d)) calls[key] = d = Marshal.GetDelegateForFunctionPointer(p, typeof(T)); return d as T; }
-        static void Free(ref IntPtr p) { if (p != IntPtr.Zero) V<Rel>(p, 2)(p); p = IntPtr.Zero; }
+        internal static T V<T>(IntPtr o, int slot) where T : class { var p = Marshal.ReadIntPtr(Marshal.ReadIntPtr(o), slot * IntPtr.Size); var key = Tuple.Create(p, typeof(T)); Delegate d; if (!calls.TryGetValue(key, out d)) calls[key] = d = Marshal.GetDelegateForFunctionPointer(p, typeof(T)); return d as T; }
+        internal static void Free(ref IntPtr p) { if (p != IntPtr.Zero) V<Rel>(p, 2)(p); p = IntPtr.Zero; }
         static void Ok(int r, string what) { if (r < 0) throw new COMException(what, r); }
 
         // Every pixel of the game gets the same width, whatever the size: only the edge between two is blended. Smooth blends all of it.
