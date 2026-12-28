@@ -70,7 +70,7 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
         // Keeps a screen with a variable refresh rate (FreeSync) at full speed while the menus are open. Such a screen waits for Lounge and WPF waits for the screen, and together
         // they sink to some 20 pictures a second. A single black pixel, shown anew again and again, sets the pace. It has to be inside Lounge's window: in one of its own it makes things worse.
         // Three pictures may wait in line, and it rests after a quick one. All measured on such a screen: with one in line, without the rest, or at 40 a second the screen stood still at times.
-        // At rest 60 a second are best: at 114 Lounge missed a few refreshes every second. But after a late picture the screen can stay at those 60 for a while, so it is 114 whenever something happens or that begins.
+        // At rest 60 a second are best: at 114 Lounge missed a few refreshes every second. But after a late picture the screen can stay at those 60 for a while, so it is 80 whenever something happens or that begins.
         internal class Pacer
         {
             [DllImport("winmm.dll", EntryPoint = "timeBeginPeriod")] static extern int Finer(int ms); [DllImport("winmm.dll", EntryPoint = "timeEndPeriod")] static extern int Coarser(int ms);
@@ -94,7 +94,7 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
                     while (true)
                     {
                         if (!go.IsSet) { Coarser(1); go.Wait(); Finer(1); was = clock.Elapsed.TotalMilliseconds; } odd = !odd; V<ClearC>(context, 50)(context, target, ink[odd ? 1 : 0]); int r = V<Int2>(chain, 8)(chain, 1, 0); Ok(r, "present"); Shown++;
-                        double now = clock.Elapsed.TotalMilliseconds; if (r != 0 || now - was < 1) System.Threading.Thread.Sleep(unchecked(Environment.TickCount - hurried) < 1000 ? 8 : 16); was = clock.Elapsed.TotalMilliseconds;      // covered by something else: then nothing holds this back
+                        double now = clock.Elapsed.TotalMilliseconds; if (r != 0 || now - was < 1) System.Threading.Thread.Sleep(unchecked(Environment.TickCount - hurried) < 1000 ? 12 : 16); was = clock.Elapsed.TotalMilliseconds;      // covered by something else: then nothing holds this back
                     }
                 }
                 finally { Coarser(1); Free(ref target); Free(ref chain); Free(ref context); Free(ref device); }
