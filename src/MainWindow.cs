@@ -709,6 +709,7 @@ namespace Lounge
                 else if (s == "goals") { var o = Player.Now.Goals; Store.Log("goals live=" + o.Live + " " + o.Title + ": " + string.Join(" | ", o.List.Select(m => m.Name + (m.Got ? " got" : "") + " " + m.Extra))); }
                 else if (s.StartsWith("hashes:")) { string h = s.Substring(7); foreach (var g in All.Where(x => x.Platform == h && x.Rom != null)) Store.Log("hash " + (await Task.Run(() => Goals.Hash(h, g.Rom)) ?? "none") + " " + System.IO.Path.GetFileName(g.Rom)); }
                 else if (s == "backup") { var g = runner.Current ?? Player.Now.Game; Store.Log("backup: " + (Backups.Make(g, DateTime.UtcNow.AddYears(-20)) ?? "made, " + Backups.Of(g)[0].Size + " bytes")); }
+                else if (s.StartsWith("xbox:")) { var v = s.Substring(5).Split(new[] { ':' }, 2); await XboxAdd(XboxFile.All[int.Parse(v[0])], v[1]); await Task.Delay(300); Store.Log("xbox " + v[0] + " " + System.IO.Path.GetFileName(v[1]) + ": " + (Emulator.Needs("Xbox") ?? "ready")); }
                 else if (s == "coresdone") { while (Cores.Busy) await Task.Delay(50); await Task.Delay(300); Store.Log("cores: " + string.Join(" | ", Player.Units.Select(u => u.File + " " + Cores.Say(u) + " " + Cores.Built(u) + (Cores.HasOld(u) ? " +old" : "")))); }
                 else if (s == "hints") { var c = Player.Now.core; Store.Log("Buttons: " + string.Join("; ", c.Hints) + " | " + c.Frames + " frames"); }
                 else if (s.StartsWith("hold:")) { var v = s.Split(':'); await Task.Run(() => Player.Now.Hold(int.Parse(v[1]), int.Parse(v[2]))); }

@@ -102,10 +102,11 @@ namespace Lounge
         }
         void CoreOne(Player.Unit u)
         {
-            menu.Show(u.Name, Cores.Here(u) ? "Plays " + u.Platform + " games." : "Plays " + u.Platform + " games inside Lounge. " + (u.Platform.StartsWith("PlayStation") ? "It needs the console's BIOS from you." : ""), () =>
+            menu.Show(u.Name, Cores.Here(u) ? "Plays " + u.Platform + " games." : "Plays " + u.Platform + " games inside Lounge. " + (u.Platform.StartsWith("PlayStation") || u.Platform == "Xbox" ? "It needs the console's BIOS from you." : ""), () =>
             {
                 var m = new List<MenuItemDef>(); if (Cores.Busy) { m.Add(I("Working", () => { }, Cores.Step, true)); return m; }
                 m.Add(I(Cores.Here(u) ? "Update" : "Download", () => GetCores(new List<Player.Unit> { u }), Cores.Built(u) == "unknown" ? Cores.Say(u) : Cores.Say(u) == "Up to date" ? "Up to date, " + Cores.Built(u) : "Here: " + Cores.Built(u), true));
+                if (u.Platform == "Xbox") m.Add(I("Boot ROM, BIOS and hard disk", XboxCoreMenu, XboxSay, true));
                 if (Cores.Here(u) && Cores.HasOld(u)) m.Add(I("Use the build from before", () => CoreWork(() => { Cores.Back(u); return u.Name + " is the build from before again"; }), null, true)); return m;
             });
         }

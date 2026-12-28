@@ -80,7 +80,7 @@ namespace Lounge
         }
         void XboxMenu()
         {
-            FirmMenu(new List<string> { "Xbox" });
+            if (Player.On("Xbox")) XboxCoreMenu(); else FirmMenu(new List<string> { "Xbox" });
         }
         void BiosMenu()
         {

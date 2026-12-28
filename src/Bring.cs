@@ -48,7 +48,7 @@ namespace Lounge
             {
                 string to = Path.Combine(system, "xemu"), exe = Emulator.Exe(Store.Console(platform)), toml = exe == "" ? null : Emulator.XboxToml(exe); Func<string, string> set = key => { string f = toml == null ? null : (Emulator.Ini(toml, "sys.files", key) ?? "").Trim('\'', '"'); return !string.IsNullOrEmpty(f) && File.Exists(f) ? f : null; };
                 foreach (var p in Xbox) { string f = Path.Combine(to, p.Value); if (!File.Exists(f) && set(p.Key) != null) { Copy(set(p.Key), f); Store.Log("Taken along: " + set(p.Key)); } }
-                if (NoXbox(system)) return "Xbox games need two files from your own Xbox. Put mcpx_1.0.bin and Complex_4627v1.03.bin in " + to;
+                if (NoXbox(system)) return "Xbox games need two files from your own Xbox. Add them under Settings > Cores > Xbox";
                 // Without a hard disk xemu makes an empty one. If the old one, with the saves on it, turns up later, it takes that one's place, and the other is kept beside it.
                 string disk = Path.Combine(to, "xbox_hdd.qcow2"), made = disk + ".made", own = set("hdd_path");
                 if (own != null && File.Exists(disk) && File.Exists(made)) { string aside = Path.Combine(to, "xbox_hdd.made-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".qcow2"); File.Move(disk, aside); Store.Log("The hard disk made before is kept as " + aside); }
