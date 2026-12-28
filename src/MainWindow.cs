@@ -717,6 +717,13 @@ namespace Lounge
                 else if (s == "frames") Store.Log("frames " + (Player.Now == null ? "none" : Player.Now.core.Frames + " drawn " + seen + " paused " + Pause.On));
                 else if (s == "direct" || s == "beat") { direct = true; Display.Beat = s == "beat"; }
                 else if (s.StartsWith("gshot:")) { var got = new TaskCompletionSource<BitmapSource>(); display.Wanted = b => got.TrySetResult(b); if (await Task.WhenAny(got.Task, Task.Delay(3000)) == got.Task) { var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(got.Task.Result)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) e.Save(f); } else Store.Log("no picture"); }
+                else if (s.StartsWith("widen:")) Store.Log("widen " + (Player.Widen(s.Substring(6)) ?? "now"));
+                else if (s.StartsWith("whole:"))          // all of the window, with the game's picture in its place
+                {
+                    var got = new TaskCompletionSource<BitmapSource>(); display.Wanted = b => got.TrySetResult(b); bool ok = await Task.WhenAny(got.Task, Task.Delay(3000)) == got.Task; double k = 1920 / ActualWidth, z = Scale * k; var v = new DrawingVisual();
+                    using (var d = v.RenderOpen()) { d.DrawRectangle(new VisualBrush(root) { Stretch = Stretch.Fill, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, ActualWidth, ActualHeight) }, null, new Rect(0, 0, 1920, ActualHeight * k)); if (ok) d.DrawImage(got.Task.Result, new Rect(place.X * z, place.Y * z, place.Width * z, place.Height * z)); }
+                    var r = new RenderTargetBitmap(1920, 1080, 96, 96, PixelFormats.Pbgra32); r.Render(v); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) e.Save(f); Store.Log("shape " + place.Width.ToString("0") + " x " + place.Height.ToString("0") + ", core " + Player.Now.core.Aspect.ToString("0.000"));
+                }
                 else if (s == "resume") over.Resume(); else if (s == "back") runner.Resume(); else if (s == "quit") { runner.Quit(false); await Task.Delay(700); }
                 else if (s.StartsWith("go:")) Go(int.Parse(s.Substring(3)));
                 else if (s == "saver") saver.Start();

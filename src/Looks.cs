@@ -158,6 +158,7 @@ namespace Lounge
         public void Half(double x, double y, double w, double h, Color c, bool left) { d.PushClip(new RectangleGeometry(new Rect(x, y, w, h))); d.DrawRoundedRectangle(S(c), null, new Rect(left ? x : x - 20, y, w + 20, h), 14, 14); d.Pop(); }
         public void Cross(double x, double y, double r, Color c) { double t = r * .36; d.DrawRoundedRectangle(S(c), null, new Rect(x - r, y - t, 2 * r, 2 * t), 1.5, 1.5); d.DrawRoundedRectangle(S(c), null, new Rect(x - t, y - r, 2 * t, 2 * r), 1.5, 1.5); }
         public void Blade(double angle, double length, Color c) { d.PushTransform(new RotateTransform(angle)); var g = new StreamGeometry(); using (var s = g.Open()) { s.BeginFigure(new Point(6, -7), true, true); s.LineTo(new Point(length, 0), true, false); s.LineTo(new Point(6, 7), true, false); } d.DrawGeometry(S(c), null, g); d.Pop(); }
+        public void Shape(int kind, double x, double y, double r, Color c, double w) { Shape(kind, x, y, r, P(c, w)); }
         void Shape(int kind, double x, double y, double r, Pen p)
         {
             if (kind == 1) { d.DrawEllipse(null, p, new Point(x, y), r, r); return; } if (kind == 2) { double q = r * .8; d.DrawLine(p, new Point(x - q, y - q), new Point(x + q, y + q)); d.DrawLine(p, new Point(x + q, y - q), new Point(x - q, y + q)); return; } if (kind == 3) { d.DrawRectangle(null, p, new Rect(x - r * .84, y - r * .84, r * 1.68, r * 1.68)); return; }
