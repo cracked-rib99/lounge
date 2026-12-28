@@ -86,11 +86,11 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
                 {
                     var d = new SwapDesc { Wide = 1, High = 1, Format = 87, Count = 1, Usage = 0x20, Buffers = 2, Window = window, Windowed = 1, Effect = 4 }; Ok(D3D11CreateDeviceAndSwapChain(IntPtr.Zero, 1, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, ref d, out chain, out device, out level, out context), "Direct3D");
                     var id = new Guid("77db970f-6276-48ba-ba28-070143b4392c"); if (V<Query>(device, 0)(device, ref id, out p) >= 0) { V<Int1>(p, 12)(p, 1); Free(ref p); } id = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c"); Ok(V<GetB>(chain, 9)(chain, 0, ref id, out p), "buffer"); try { Ok(V<MakeV>(device, 9)(device, p, IntPtr.Zero, out target), "target"); } finally { Free(ref p); }
-                    var ink = new[] { new float[] { 0, 0, 0, 1 }, new float[] { 0, .01f, 0, 1 } }; var clock = Stopwatch.StartNew(); double was = 0; int quick = 0;
+                    var ink = new[] { new float[] { 0, 0, 0, 1 }, new float[] { 0, .01f, 0, 1 } }; var clock = Stopwatch.StartNew(); double was = 0;
                     while (true)
                     {
                         if (!go.IsSet) { go.Wait(); was = clock.Elapsed.TotalMilliseconds; } odd = !odd; V<ClearC>(context, 50)(context, target, ink[odd ? 1 : 0]); int r = V<Int2>(chain, 8)(chain, 1, 0); Ok(r, "present"); Shown++;
-                        double now = clock.Elapsed.TotalMilliseconds; quick = now - was < 1 ? quick + 1 : 0; if (r != 0 || quick > 5) System.Threading.Thread.Sleep(8); was = clock.Elapsed.TotalMilliseconds;      // covered by something else: then nothing holds this back. A few quick ones are only catching up, and resting there would leave the screen without its pace
+                        double now = clock.Elapsed.TotalMilliseconds; if (r != 0 || now - was < 1) System.Threading.Thread.Sleep(8); was = clock.Elapsed.TotalMilliseconds;      // covered by something else: then nothing holds this back
                     }
                 }
                 finally { Free(ref target); Free(ref chain); Free(ref context); Free(ref device); }
