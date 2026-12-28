@@ -42,10 +42,10 @@ namespace Lounge
     // After a frame in which nothing changed, WPF loses step with the screen and misses the next one. So while anything moves, a dot nobody can see moves in every frame.
     static class Pulse
     {
-        static readonly TranslateTransform move = new TranslateTransform(); static int needed; static bool odd;
+        static readonly TranslateTransform move = new TranslateTransform(); static int needed; static bool odd; static TimeSpan last, late; static int row;
         public static readonly System.Windows.Shapes.Rectangle Dot = new System.Windows.Shapes.Rectangle { Width = 2, Height = 2, Fill = Brushes.Black, Opacity = .01, IsHitTestVisible = false, HorizontalAlignment = System.Windows.HorizontalAlignment.Left, VerticalAlignment = System.Windows.VerticalAlignment.Top, RenderTransform = move };
         public static void Need(int by) { bool was = needed > 0; needed += by; if (needed > 0 == was) return; if (was) CompositionTarget.Rendering -= Tick; else CompositionTarget.Rendering += Tick; }
-        static void Tick(object o, EventArgs e) { odd = !odd; move.X = odd ? 1 : 0; }
+        static void Tick(object o, EventArgs e) { odd = !odd; move.X = odd ? 1 : 0; var now = ((RenderingEventArgs)e).RenderingTime; if ((now - last).TotalMilliseconds > 12) { row = (now - late).TotalMilliseconds < 40 ? row + 1 : 0; late = now; if (row > 2) Display.Pacer.Hurry(); } last = now; }      // several late ones in a row
     }
 
     // Moves things evenly: in step with the screen. A timer of Windows only comes every 47 ms or so.

@@ -647,7 +647,7 @@ namespace Lounge
         void OpenDiscord() { menu.CloseAll(); Sound.Ok(); panel.Show(handle); }
         void Handle(Act a)
         {
-            if (Frames.On) Frames.Did(a);
+            if (Frames.On) Frames.Did(a); Display.Pacer.Hurry();
             if (over.Open) { over.Do(a); return; } if (Stir()) return;
             if (starting.Visibility == Visibility.Visible) { if (a == Act.Back) { EndStarting(); Sound.Back(); } return; }
             if (!Loaded_) { if (a == Act.Accept || a == Act.Back || a == Act.Menu) { skipped = true; intro.Skip(); } return; }
