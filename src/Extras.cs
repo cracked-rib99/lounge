@@ -67,7 +67,7 @@ namespace Lounge
         class Item { public string Stored, From; }
         const int Keep = 5; const long Most = 1L << 30; static readonly object gate = new object();
         static string Root(Game g) { return Path.Combine(Store.DataDir, "saves", Shots.Folder(g.Id)); }
-        public static bool Shared(Game g) { return Kind(g) == "pcsx2"; }                // one memory card for every game
+        public static bool Shared(Game g) { return Kind(g) == "pcsx2" || Kind(g) == "lounge" && g.Platform == "PlayStation 2"; }                // one memory card for every game
         static string Kind(Game g) { return Player.Can(g) ? "lounge" : Consoles.Of(g.Platform) == null ? null : Emulator.Name(Emulator.Exe(Store.Console(g.Platform))); }
         public static bool Known(Game g) { return !string.IsNullOrEmpty(g.State.SaveDir) || new[] { "pcsx2", "mednafen", "dolphin", "duckstation", "ppsspp", "rmg", "lounge" }.Contains(Kind(g)); }
 
@@ -75,7 +75,14 @@ namespace Lounge
         static IEnumerable<string> Files(Game g, DateTime since)
         {
             Func<string, IEnumerable<string>> deep = d => Directory.Exists(d) ? Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories) : new string[0];
-            if (!string.IsNullOrEmpty(g.State.SaveDir)) return deep(g.State.SaveDir); string kind = Kind(g); if (kind == null || g.Rom == null) return new string[0]; if (kind == "lounge") return new[] { Path.Combine(Player.Folder(g.Platform), Path.GetFileNameWithoutExtension(g.Rom) + ".srm") }.Where(File.Exists);
+            if (!string.IsNullOrEmpty(g.State.SaveDir)) return deep(g.State.SaveDir); string kind = Kind(g); if (kind == null || g.Rom == null) return new string[0];
+            if (kind == "lounge")
+            {
+                string dir = Player.Folder(g.Platform); if (g.Platform == "PlayStation 2") return new[] { 1, 2 }.Select(i => Path.Combine(Player.SystemDir, @"pcsx2\memcards\Mcd00" + i + ".ps2")).Where(File.Exists);
+                if (g.Platform == "PSP") return deep(Path.Combine(dir, @"PSP\SAVEDATA")).Where(f => File.GetLastWriteTimeUtc(f) >= since).Select(Path.GetDirectoryName).Distinct().SelectMany(d => Directory.GetFiles(d));
+                if (g.Platform == "GameCube") { string id = GameCube(g.Rom); return id == null ? new string[0] : deep(Path.Combine(dir, @"User\GC")).Where(f => f.EndsWith(".gci", StringComparison.OrdinalIgnoreCase) && Path.GetFileName(f).IndexOf("-" + id + "-", StringComparison.OrdinalIgnoreCase) >= 0); }
+                return new[] { Path.Combine(dir, Path.GetFileNameWithoutExtension(g.Rom) + ".srm") }.Where(File.Exists);
+            }
             string exe = Emulator.Exe(Store.Console(g.Platform)), home = Emulator.Home(exe), rom = Path.GetFileNameWithoutExtension(g.Rom); Func<string, IEnumerable<string>> recent = d => deep(d).Where(f => File.GetLastWriteTimeUtc(f) >= since);
             switch (kind)
             {

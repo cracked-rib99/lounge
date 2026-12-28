@@ -27,6 +27,7 @@ namespace Lounge
         public const string KeyPage = "https://retroachievements.org/settings"; public static string Server = "https://retroachievements.org", Media = "https://media.retroachievements.org";     // tests point these at a stand-in
         static Shelf shelf; static readonly object gate = new object(), line = new object(); static readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 60000000 }; static readonly HashSet<string> missing = new HashSet<string>();
         static readonly Dictionary<string, int> ids = new Dictionary<string, int> { { "Sega Genesis", 1 }, { "Nintendo 64", 2 }, { "Super Nintendo", 3 }, { "Game Boy", 4 }, { "Game Boy Advance", 5 }, { "Game Boy Color", 6 }, { "NES", 7 }, { "Sega CD", 9 }, { "Master System", 11 }, { "PlayStation", 12 }, { "Game Gear", 15 }, { "GameCube", 16 }, { "Nintendo DS", 18 }, { "Wii", 19 }, { "Wii U", 20 }, { "PlayStation 2", 21 }, { "Xbox", 22 }, { "Atari 2600", 25 }, { "Arcade", 27 }, { "Neo Geo", 27 }, { "Saturn", 39 }, { "Dreamcast", 40 }, { "PSP", 41 }, { "Nintendo 3DS", 62 }, { "PlayStation 3", 82 } };
+        public static int Console(string platform) { int id; return ids.TryGetValue(platform, out id) ? id : 0; }
         static Shelf Kept { get { return shelf ?? (shelf = Store.Read<Shelf>("retro.json") ?? new Shelf()); } }
         static void Save() { lock (gate) Store.Write("retro.json", Kept); }
         static long Now { get { return DateTimeOffset.UtcNow.ToUnixTimeSeconds(); } }
@@ -197,7 +198,7 @@ namespace Lounge
         // While a game runs: asked once a minute, as the site wants guests to go easy.
         void RetroNews(Game g, bool last = false)
         {
-            if (retroAsking || g == null || !Retro.Ready || !Retro.Covers(g) || DateTime.UtcNow < retroRest) return; long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), since = playingSince - 120; if (!last && (Pause.On || now - retroPolled < 60)) return;
+            if (retroAsking || goalsLive || g == null || !Retro.Ready || !Retro.Covers(g) || DateTime.UtcNow < retroRest) return; long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds(), since = playingSince - 120; if (!last && (Pause.On || now - retroPolled < 60)) return;
             retroPolled = now; retroAsking = true; var known = new HashSet<string>(told); List<Retro.Unlock> l = null;
             Task.Run(() =>
             {
@@ -213,6 +214,39 @@ namespace Lounge
         void RetroStart(Game g) { retroPolled = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); if (Retro.Ready && Retro.Covers(g)) RetroWork(() => Retro.Load(g), null, true); }
 
         void RetroMenu()
+        {
+            if (Player.Units.Any(u => Player.Has(u.Platform))) { RetroHub(); return; } RetroSite();
+        }
+        void RetroHub()
+        {
+            menu.Show("RetroAchievements", "Achievements for old games, from retroachievements.org. For games that Lounge plays itself, sign in: it then notices what you earn and tells the site which game you play. The list of all you have earned comes with your web key.", () => new List<MenuItemDef> {
+                Goals.Ready ? I("Signed in", () => Confirm("Sign out?", "Games in Lounge will not earn achievements until you sign in again.", "Sign out", () => { Goals.Forget(); Toast("Signed out"); }), Goals.User, true) : I("Sign in", () => SignRetro(Retro.Ready ? Retro.User : Retro.Guess())),
+                I("List of your achievements", RetroSite, Retro.Ready ? "On" : "Needs a key", true) });
+        }
+        // The user types both; the password goes to the site once and is not kept.
+        void SignRetro(string user)
+        {
+            naming.Ask("RetroAchievements user name", user, name =>
+            {
+                name = name.Trim(); if (!Retro.GoodName(name)) { Toast("That is not a user name there"); return; }
+                naming.Ask("RetroAchievements password", "", word => { Toast("Signing in"); RetroWork(() => Goals.SignIn(name, word), () => Toast("Signed in as " + Goals.User + ". Games in Lounge earn achievements from the next start"), false, why => { menu.CloseAll(); menu.Show("That did not work", why, () => new List<MenuItemDef> { I("Try again", () => SignRetro(name)), I("Close", () => { }) }); }); }, true);
+            });
+        }
+        // ---- a game that Lounge plays itself
+        bool goalsLive { get { var p = Player.Now; return p != null && p.Goals != null && p.Goals.Live; } }
+        void Earned(Goals.News n)
+        {
+            string page = "ra:" + n.Game; Action open = () => ShowMedals(page); bool cards = Store.Settings.MedalNews;
+            if (n.Kind == 100) { Toast("RetroAchievements wants you to sign in again"); return; } if (n.Kind == 17) { Toast("RetroAchievements is not there. What you earn is sent as soon as it is back"); return; } if (n.Kind == 18) { Toast("RetroAchievements is back, everything is sent"); return; }
+            Task.Run(() => Retro.Fetch(new[] { n.Badge })).ContinueWith(t => Post(() =>
+            {
+                if (n.Kind == 102) Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE7C1", Title = n.Title, Text = n.Got + " of " + n.Most + " achievements unlocked", Open = open }, cards);
+                else if (n.Kind == 15) Notices.Post(new Notice { Kind = Alert.Medal, Tier = 4, Icon = "\uE7C1", Title = "Every achievement earned", Text = n.Title + ", all " + n.Most, Open = open }, cards);
+                else if (told.Add("ra:" + n.Id)) { Notices.Post(new Notice { Kind = Alert.Medal, Icon = "\uE7C1", Badge = n.Badge, Title = n.Title, Text = n.Text == "" ? n.Got + " of " + n.Most : n.Text, Open = open }, cards); if (Retro.Ready && n.Game > 0) RetroWork(() => Retro.Detail((int)n.Game), () => { if (tab == 6) page6(); }, true); }
+            }));
+        }
+        void page6() { page[6].Reload(); }
+        void RetroSite()
         {
             bool on = Retro.Ready; menu.Show("RetroAchievements", on ? "Connected as " + Retro.User + ". " + Retro.Total.ToString("N0") + " unlocked." : "Achievements for old games, from retroachievements.org. It needs your own web key: sign in on the site, open Settings, and under API Access press the button with the Web API Key on it, which copies it. Then choose Paste key.", () =>
             {

@@ -65,22 +65,22 @@ namespace Lounge
     // One line of text, typed on a keyboard or with the controller.
     class NameBox : Grid
     {
-        readonly TextBox box = new TextBox { FontFamily = Ui.Text, FontSize = 34, Background = Brushes.Transparent, BorderThickness = new Thickness(0), MaxLength = 90, VerticalContentAlignment = VerticalAlignment.Center }; readonly TextBlock head = Ui.Head("", 32), help = Ui.T("", 22, Ui.Dim); KeyBoard keys; Action<string> done; readonly Grid panel;
+        readonly TextBox box = new TextBox { FontFamily = Ui.Text, FontSize = 34, Background = Brushes.Transparent, BorderThickness = new Thickness(0), MaxLength = 90, VerticalContentAlignment = VerticalAlignment.Center }; readonly TextBlock head = Ui.Head("", 32), help = Ui.T("", 22, Ui.Dim); readonly PasswordBox hidden = new PasswordBox { FontFamily = Ui.Text, FontSize = 34, Background = Brushes.Transparent, BorderThickness = new Thickness(0), MaxLength = 250, VerticalContentAlignment = VerticalAlignment.Center }; bool secret; Border field; KeyBoard keys; Action<string> done; readonly Grid panel;
         public Func<double> Scale; public Func<bool> Front, PadMode; public Action Closed; public bool Open { get { return Visibility == Visibility.Visible; } }
         public NameBox()
         {
-            Visibility = Visibility.Collapsed; Background = Ui.Shade; box.Foreground = box.CaretBrush = Ui.Bright; head.HorizontalAlignment = help.HorizontalAlignment = HorizontalAlignment.Center; help.Margin = new Thickness(0, 18, 0, 0);
-            var all = new StackPanel { Margin = new Thickness(44, 36, 44, 34) }; all.Children.Add(head); all.Children.Add(new Border { Child = box, Height = 68, Padding = new Thickness(24, 0, 24, 0), Margin = new Thickness(0, 24, 0, 0), BorderBrush = Ui.Edge, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(16), Background = Ui.Glass }); all.Children.Add(help);
+            Visibility = Visibility.Collapsed; Background = Ui.Shade; box.Foreground = box.CaretBrush = hidden.Foreground = hidden.CaretBrush = Ui.Bright; head.HorizontalAlignment = help.HorizontalAlignment = HorizontalAlignment.Center; help.Margin = new Thickness(0, 18, 0, 0);
+            var all = new StackPanel { Margin = new Thickness(44, 36, 44, 34) }; all.Children.Add(head); all.Children.Add(field = new Border { Child = box, Height = 68, Padding = new Thickness(24, 0, 24, 0), Margin = new Thickness(0, 24, 0, 0), BorderBrush = Ui.Edge, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(16), Background = Ui.Glass }); all.Children.Add(help);
             panel = Ui.Panel(all, 38); ((Border)panel.Children[1]).Background = Ui.Sheet; panel.Width = 1000; Children.Add(Ui.Place(panel, 0, 220, 0, 0, HorizontalAlignment.Center));
         }
-        public void Ask(string title, string now, Action<string> done)
+        public void Ask(string title, string now, Action<string> done, bool secret = false)
         {
-            this.done = done; head.Text = title.ToUpperInvariant(); box.Text = now; help.Text = PadMode() ? "A types, X deletes, Menu saves, B cancels" : "Enter saves, Esc cancels"; Ui.Corners(panel, 38); Visibility = Visibility.Visible; Ui.From(this, OpacityProperty, 0, 1, 140); UpdateLayout(); box.Focus(); box.CaretIndex = box.Text.Length; if (!PadMode()) { box.SelectAll(); return; }
+            this.secret = secret; hidden.Clear(); field.Child = secret ? (UIElement)hidden : box; this.done = done; head.Text = title.ToUpperInvariant(); box.Text = now; help.Text = (PadMode() ? "A types, X deletes, Menu saves, B cancels" : "Enter saves, Esc cancels").Replace("saves", secret ? "signs in" : "saves"); Ui.Corners(panel, 38); Visibility = Visibility.Visible; Ui.From(this, OpacityProperty, 0, 1, 140); UpdateLayout(); if (secret) hidden.Focus(); else box.Focus(); box.CaretIndex = box.Text.Length; if (!PadMode()) { box.SelectAll(); return; }
             double s = Scale(); var w = Window.GetWindow(this); keys = new KeyBoard(s, Front, Cancel) { Left = w.Left + (w.ActualWidth - KeyBoard.Wide * s) / 2, Top = w.Top + 540 * s }; keys.Show();
         }
-        public void Set(string s) { box.Text = s; }
-        void Shut() { Visibility = Visibility.Collapsed; if (keys != null) { keys.Close(); keys = null; } Closed(); }
-        public void Save() { string s = box.Text.Trim(); if (s == "") { Sound.Back(); return; } Sound.Ok(); Shut(); done(s); }
+        public void Set(string s) { if (secret) hidden.Password = s; else box.Text = s; }
+        void Shut() { hidden.Clear(); Visibility = Visibility.Collapsed; if (keys != null) { keys.Close(); keys = null; } Closed(); }
+        public void Save() { string s = secret ? hidden.Password : box.Text.Trim(); hidden.Clear(); if (s == "") { Sound.Back(); return; } Sound.Ok(); Shut(); done(s); }
         public void Cancel() { Sound.Back(); Shut(); }
         public void Do(Act a) { if (a == Act.Back || a == Act.Options) Cancel(); else if (a == Act.Menu || keys == null && a == Act.Accept) Save(); else if (keys != null) keys.Do(a); }
     }

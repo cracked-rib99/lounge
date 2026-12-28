@@ -45,10 +45,11 @@ namespace Lounge
         }
         void LastNews(Game g) { if (g.SteamId == null && !Retro.Covers(g)) return; var d = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) }; d.Tick += (s, e) => { d.Stop(); SteamNews(g); RetroNews(g, true); }; d.Start(); }       // some games hand them over as they close
         public void ShowMedals(string app) { ((AchievementsPage)page[6]).Want = app; Go(6); }
+        internal static SteamGame InGoals(Game g) { var p = Player.Now; return p != null && p.Game == g && p.Goals != null && p.Goals.Live && p.Goals.List.Count > 0 ? new SteamGame { App = "ra:" + p.Goals.GameId, Name = p.Goals.Title, Medals = p.Goals.List } : null; }
         // For the overlay: the game's own from Steam, else the nearest of Lounge's.
         List<Medal> Trophies(Game g)
         {
-            var s = SteamMedals.Of(g) ?? Retro.Of(g); if (s != null) return s.Medals.Where(m => m.Got).OrderByDescending(m => m.When).Take(3).Concat(s.Medals.Where(m => !m.Got).Take(5)).ToList();
+            var s = InGoals(g) ?? SteamMedals.Of(g) ?? Retro.Of(g); if (s != null) return s.Medals.Where(m => m.Got).OrderByDescending(m => m.When).Take(3).Concat(s.Medals.Where(m => !m.Got).Take(5)).ToList();
             var l = Medals.All(All, Now()); return l.Where(m => m.Got).OrderByDescending(m => m.When).Take(3).Concat(l.Where(m => !m.Got).OrderByDescending(m => (double)m.Have / m.Need).Take(5)).ToList();
         }
 

@@ -19,17 +19,13 @@ namespace Lounge
         const CallingConvention C = CallingConvention.Cdecl;
         [StructLayout(LayoutKind.Sequential)] struct SysInfo { public IntPtr Name, Version, Types; [MarshalAs(UnmanagedType.I1)] public bool Path, Block; }
         [StructLayout(LayoutKind.Sequential)] struct GameInfo { public IntPtr Path, Data; public UIntPtr Size; public IntPtr Meta; }
-        [StructLayout(LayoutKind.Sequential)] struct Shape { public uint Wide, High, MostWide, MostHigh; public float Aspect; }
-        [StructLayout(LayoutKind.Sequential)] struct AvInfo { public Shape Shape; public double Fps, Rate; }
+        [StructLayout(LayoutKind.Sequential)] public struct Shape { public uint Wide, High, MostWide, MostHigh; public float Aspect; }
+        [StructLayout(LayoutKind.Sequential)] public struct AvInfo { public Shape Shape; public double Fps, Rate; }
         [StructLayout(LayoutKind.Sequential)] struct Variable { public IntPtr Key, Value; }
-        [UnmanagedFunctionPointer(C)] [return: MarshalAs(UnmanagedType.I1)] delegate bool EnvCall(uint what, IntPtr data);
-        [UnmanagedFunctionPointer(C)] delegate void VideoCall(IntPtr data, uint wide, uint high, UIntPtr pitch);
-        [UnmanagedFunctionPointer(C)] delegate void SampleCall(short left, short right);
-        [UnmanagedFunctionPointer(C)] delegate UIntPtr BatchCall(IntPtr data, UIntPtr frames);
-        [UnmanagedFunctionPointer(C)] delegate void PollCall();
-        [UnmanagedFunctionPointer(C)] delegate short StateCall(uint port, uint device, uint index, uint id);
+        [StructLayout(LayoutKind.Sequential)] struct Hint { public uint Port, Device, Index, Id; public IntPtr Text; }
         [UnmanagedFunctionPointer(C)] delegate void SetCall(IntPtr f);
         [UnmanagedFunctionPointer(C)] delegate void Plain();
+        [UnmanagedFunctionPointer(C)] delegate void PortCall(uint port, uint device);
         [UnmanagedFunctionPointer(C)] delegate void SysCall(out SysInfo i);
         [UnmanagedFunctionPointer(C)] delegate void AvCall(out AvInfo i);
         [UnmanagedFunctionPointer(C)] [return: MarshalAs(UnmanagedType.I1)] delegate bool LoadCall(ref GameInfo g);
@@ -40,6 +36,7 @@ namespace Lounge
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr LoadLibraryExW(string f, IntPtr no, uint flags);
         [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true)] static extern IntPtr GetProcAddress(IntPtr m, string name);
         [DllImport("kernel32.dll")] static extern bool FreeLibrary(IntPtr m);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandleW(string f);
         [DllImport("winmm.dll")] static extern int timeBeginPeriod(int ms);
         [DllImport("winmm.dll")] static extern int timeEndPeriod(int ms);
 
@@ -47,88 +44,123 @@ namespace Lounge
         public static bool Silent;                                   // tests make no sound
         static readonly object one = new object();                    // cores keep their things in one place, so only one may be open
 
-        public string Name; public readonly List<Choice> Choices = new List<Choice>();
+        public string Name; public readonly List<Choice> Choices = new List<Choice>(); public readonly List<string> Hints = new List<string>();      // Hints: what each button does, as the core says
         public Func<string, string> Want;                             // the chosen value of an option, or null
-        public Func<int, int, short> Button;                          // port and button; 1 when held
         public Action Poll; public Func<bool> Go; public Action<string> Ended;      // Ended: null, or what went wrong. On the core's thread
+        public Action Loaded, Each, Rested, Leaving, Restarted; public Func<byte[]> Aside; public Action<byte[]> Astate; public int Port = 1; public bool Stays;       // for the achievements: a game is there, after each frame, while it rests, before it goes; and what is kept beside a state. Port: the kind of controller. Stays: the core cannot be unloaded, it would wait for itself forever
         public volatile bool Fast, Changed; public double Aspect = 4 / 3.0; public double Fps; public long Frames; public double Rate, Fill;
-        // The latest picture.
-        public readonly object Gate = new object(); public byte[] Picture = new byte[0]; public int Wide, High, Pitch, Fresh; public PixelFormat Format = PixelFormats.Bgr555;
+        // The latest picture: in Picture, or on the graphics card when Hard. Then it is TexWide by TexHigh there, and Wide by High of it are used.
+        public readonly object Gate = new object(); public byte[] Picture = new byte[0]; public int Wide, High, Pitch, Fresh; public PixelFormat Format = PixelFormats.Bgr555; public volatile bool Hard; public IntPtr View; public int TexWide, TexHigh; public bool Flip;
 
-        IntPtr dll; EnvCall env; VideoCall video; SampleCall sample; BatchCall batch; PollCall poll; StateCall state; Shape shape;
-        readonly List<IntPtr> texts = new List<IntPtr>(); readonly Dictionary<string, IntPtr> known = new Dictionary<string, IntPtr>();
+        IntPtr dll, run; Inside.Say say; Inside.Ask ask; Shape shape; int seen; bool heavy;
+        readonly Dictionary<string, IntPtr> known = new Dictionary<string, IntPtr>(); static string Read(IntPtr p) { return Inside.Read(p); }
         short[] sound = new short[8192]; int sounds; volatile bool stop; Thread thread; readonly ConcurrentQueue<Action> todo = new ConcurrentQueue<Action>();
-        string file, rom, saves, system; byte[] kept; Speaker speaker;
-        T F<T>(string name) where T : class { var p = GetProcAddress(dll, name); if (p == IntPtr.Zero) throw new InvalidDataException(Path.GetFileName(file) + " has no " + name); return Marshal.GetDelegateForFunctionPointer(p, typeof(T)) as T; }
-        IntPtr Text(string s) { IntPtr p; if (known.TryGetValue(s, out p)) return p; var b = Encoding.UTF8.GetBytes(s + "\0"); p = Marshal.AllocHGlobal(b.Length); Marshal.Copy(b, 0, p, b.Length); texts.Add(p); return known[s] = p; }
-        static string Read(IntPtr p) { if (p == IntPtr.Zero) return null; int n = 0; while (Marshal.ReadByte(p, n) != 0) n++; var b = new byte[n]; Marshal.Copy(p, b, 0, n); return Encoding.UTF8.GetString(b); }
+        string file, rom, saves; byte[] kept; Speaker speaker; public string Saves { get { return saves; } }
+        IntPtr At_(string name) { var p = GetProcAddress(dll, name); if (p == IntPtr.Zero) throw new InvalidDataException(Path.GetFileName(file) + " has no " + name); return p; }
+        T F<T>(string name) where T : class { return Marshal.GetDelegateForFunctionPointer(At_(name), typeof(T)) as T; }
+        IntPtr Text(string s) { IntPtr p; if (known.TryGetValue(s, out p)) return p; var b = Inside.Text(s); p = Marshal.AllocHGlobal(b.Length); Marshal.Copy(b, 0, p, b.Length); return known[s] = p; }
 
         public Core(string file) { this.file = file; }
         void Open(string system, string saves)
         {
-            this.system = system; this.saves = saves; Directory.CreateDirectory(system); Directory.CreateDirectory(saves);
-            dll = LoadLibraryExW(file, IntPtr.Zero, 0x1100); if (dll == IntPtr.Zero) throw new InvalidDataException(Path.GetFileName(file) + " could not be loaded (" + Marshal.GetLastWin32Error() + ")");      // looks for what it needs beside itself and in Windows only
-            env = Env; video = Video; sample = Sample; batch = Batch; poll = () => { }; state = State; F<SetCall>("retro_set_environment")(Marshal.GetFunctionPointerForDelegate(env));
+            this.saves = saves; Directory.CreateDirectory(system); Directory.CreateDirectory(saves); Inside.Load(); say = Said; ask = Asked; Inside.co_open(Inside.Text(system), Inside.Text(saves), Inside.Text(file), say, ask);
+            string f = OwnFile(); dll = LoadLibraryExW(f, IntPtr.Zero, 0x1100); if (dll == IntPtr.Zero) throw new InvalidDataException(Path.GetFileName(file) + " could not be loaded (" + Marshal.GetLastWin32Error() + ")");      // looks for what it needs beside itself and in Windows only
+            F<SetCall>("retro_set_environment")(Inside.co_call(0));
         }
-        void Shut() { if (dll != IntPtr.Zero) FreeLibrary(dll); dll = IntPtr.Zero; foreach (var p in texts) Marshal.FreeHGlobal(p); texts.Clear(); known.Clear(); }
+        // A core that stayed in memory still remembers the last game and would not start another. Then the next game gets a copy of the core.
+        string OwnFile()
+        {
+            string root = Path.Combine(Path.GetFullPath(Store.DataDir), "inside", "again"); if (Directory.Exists(root)) foreach (string d in Directory.GetDirectories(root)) try { Directory.Delete(d, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }        // those in use stay
+            if (GetModuleHandleW(file) == IntPtr.Zero) return file; string to = Path.Combine(root, Guid.NewGuid().ToString("N").Substring(0, 8)); Directory.CreateDirectory(to); to = Path.Combine(to, Path.GetFileName(file)); File.Copy(file, to); return to;
+        }
+        void Shut() { if (dll != IntPtr.Zero && !Stays) FreeLibrary(dll); dll = IntPtr.Zero; Inside.co_close(); foreach (var p in known.Values) Marshal.FreeHGlobal(p); known.Clear(); }
 
         // What can be set, without a game. Null while a game has the core.
-        public static List<Choice> Ask(string file, string system, string saves)
+        public static List<Choice> Ask(string file, string system, string saves, bool stays = false)
         {
-            if (!Monitor.TryEnter(one)) return null; var c = new Core(file); try { c.Open(system, saves); c.F<Plain>("retro_init")(); c.F<Plain>("retro_deinit")(); return c.Choices; } finally { c.Shut(); Monitor.Exit(one); }
+            if (!Monitor.TryEnter(one)) return null; var c = new Core(file) { Stays = stays }; try { c.Open(system, saves); c.F<Plain>("retro_init")(); c.F<Plain>("retro_deinit")(); return c.Choices; } finally { c.Shut(); Monitor.Exit(one); }
         }
 
         // Starts on a thread of its own. ready is called there: null, or what went wrong.
-        public void Start(string rom, string system, string saves, Action<string> ready)
+        public void Start(string rom, string system, string saves, Action<string> ready, Func<string> file = null)
         {
-            this.rom = rom; thread = new Thread(() => { string e = null; lock (one) { try { e = Life(system, saves, ready); } finally { timeEndPeriod(1); if (speaker != null) speaker.Close(); } } if (Ended != null) Ended(e); }) { IsBackground = true, Name = "core", Priority = ThreadPriority.AboveNormal }; timeBeginPeriod(1); thread.Start();
+            this.rom = rom; thread = new Thread(() => { string e = null; lock (one) { try { e = Life(system, saves, ready, file); } finally { timeEndPeriod(1); if (speaker != null) speaker.Close(); } } if (Ended != null) Ended(e); }, 16 << 20) { IsBackground = true, Name = "core", Priority = ThreadPriority.AboveNormal }; timeBeginPeriod(1); thread.Start();
         }
         public bool Stop(int wait) { stop = true; return thread == null || thread.Join(wait); }
         // Does something between two frames, and waits for it.
-        public bool Do(Action a) { if (thread == null || !thread.IsAlive) return false; var done = new ManualResetEventSlim(); Exception bad = null; todo.Enqueue(() => { try { a(); } catch (Exception e) { bad = e; } finally { done.Set(); } }); if (!done.Wait(4000)) return false; if (bad != null) { Store.Log("Core: " + bad.Message); return false; } return true; }
+        public bool Do(Action a) { if (thread == null || !thread.IsAlive) return false; if (Thread.CurrentThread == thread) { a(); return true; } var done = new ManualResetEventSlim(); Exception bad = null; todo.Enqueue(() => { try { a(); } catch (Exception e) { bad = e; } finally { done.Set(); } }); if (!done.Wait(15000)) return false; if (bad != null) { Store.Log("Core: " + bad.Message); return false; } return true; }
 
         [HandleProcessCorruptedStateExceptions]                       // a fault inside the core ends the game, not Lounge
-        string Life(string system, string saves, Action<string> ready)
+        string Life(string system, string saves, Action<string> ready, Func<string> start)
         {
             bool open = false, told = false; string temp = null; var pins = new List<GCHandle>();
             try
             {
-                if (!File.Exists(rom)) throw new FileNotFoundException(Path.GetFileName(rom) + " is not there any more");
-                Open(system, saves); F<Plain>("retro_init")(); F<SetCall>("retro_set_video_refresh")(Marshal.GetFunctionPointerForDelegate(video)); F<SetCall>("retro_set_audio_sample")(Marshal.GetFunctionPointerForDelegate(sample)); F<SetCall>("retro_set_audio_sample_batch")(Marshal.GetFunctionPointerForDelegate(batch)); F<SetCall>("retro_set_input_poll")(Marshal.GetFunctionPointerForDelegate(poll)); F<SetCall>("retro_set_input_state")(Marshal.GetFunctionPointerForDelegate(state));
-                SysInfo si; F<SysCall>("retro_get_system_info")(out si); Name = Read(si.Name); string path = rom; byte[] data = null;
-                if (rom.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                if (!File.Exists(rom)) throw new FileNotFoundException(Path.GetFileName(rom) + " is not there any more"); string path = start == null ? rom : start();
+                Open(system, saves); F<Plain>("retro_init")(); F<SetCall>("retro_set_video_refresh")(Inside.co_call(1)); F<SetCall>("retro_set_audio_sample")(Inside.co_call(2)); F<SetCall>("retro_set_audio_sample_batch")(Inside.co_call(3)); F<SetCall>("retro_set_input_poll")(Inside.co_call(4)); F<SetCall>("retro_set_input_state")(Inside.co_call(5));
+                SysInfo si; F<SysCall>("retro_get_system_info")(out si); Name = Read(si.Name); byte[] data = null; if (Changed) { Changed = false; Values(); }
+                if (path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
                 {
-                    var types = (Read(si.Types) ?? "").Split('|'); using (var z = ZipFile.OpenRead(rom)) { var x = z.Entries.FirstOrDefault(n => types.Contains(Path.GetExtension(n.Name).TrimStart('.').ToLowerInvariant())); if (x == null || x.Length > 1 << 28) throw new InvalidDataException("There is no game in " + Path.GetFileName(rom)); using (var s = x.Open()) { var m = new MemoryStream(); s.CopyTo(m); data = m.ToArray(); } path = temp = Path.Combine(saves, "unpacked" + Path.GetExtension(x.Name)); if (si.Path) File.WriteAllBytes(temp, data); }
+                    var types = (Read(si.Types) ?? "").Split('|'); using (var z = ZipFile.OpenRead(path)) { var x = z.Entries.FirstOrDefault(n => types.Contains(Path.GetExtension(n.Name).TrimStart('.').ToLowerInvariant())); if (x == null || x.Length > 1 << 28) throw new InvalidDataException("There is no game in " + Path.GetFileName(path)); using (var s = x.Open()) { var m = new MemoryStream(); s.CopyTo(m); data = m.ToArray(); } path = temp = Path.Combine(saves, "unpacked" + Path.GetExtension(x.Name)); if (si.Path) File.WriteAllBytes(temp, data); }
                 }
-                else if (!si.Path) data = File.ReadAllBytes(rom);
+                else if (!si.Path) data = File.ReadAllBytes(path); Rom = data; Loadable = path;
                 var g = new GameInfo { Path = Text(path) }; if (!si.Path) { var pin = GCHandle.Alloc(data, GCHandleType.Pinned); pins.Add(pin); g.Data = pin.AddrOfPinnedObject(); g.Size = (UIntPtr)data.Length; }
                 if (!F<LoadCall>("retro_load_game")(ref g)) throw new InvalidDataException(Name + " cannot play this file"); open = true;
-                AvInfo av; F<AvCall>("retro_get_system_av_info")(out av); shape = av.Shape; Aspect = Ratio(); Fps = av.Fps > 10 && av.Fps < 300 ? av.Fps : 60; Rate = av.Rate; LoadSave();
-                speaker = new Speaker((int)Math.Round(av.Rate), Silent); told = true; ready(null); Loop(); Flush(); Store.Log("Played " + Pace); return null;
+                var port = F<PortCall>("retro_set_controller_port_device"); if (Port != 1) { port(0, (uint)Port); port(1, (uint)Port); }
+                AvInfo av; F<AvCall>("retro_get_system_av_info")(out av); heavy = Inside.co_begin(ref av) != 0; New(av, true); if (Rate <= 0) Rate = 44100; run = At_("retro_run"); LoadSave();
+                speaker = new Speaker((int)Math.Round(Rate), Silent); told = true; if (Loaded != null) Loaded(); ready(null); Loop(); Flush(); Store.Log("Played " + Pace); return null;
             }
             catch (Exception e)
             {
-                Store.Log("Core " + Path.GetFileName(file) + ": " + e.GetType().Name + ": " + e.Message); string say = e is InvalidDataException || e is IOException ? e.Message : (Name ?? "The player") + " stopped working"; if (!(e is InvalidDataException || e is IOException)) dll = IntPtr.Zero;      // what is left of it cannot be trusted, so it stays where it is
+                bool fine = e is InvalidDataException || e is IOException; Store.Log("Core " + Path.GetFileName(file) + ": " + e.GetType().Name + ": " + e.Message); string say = fine ? e.Message : (Name ?? "The player") + " stopped working"; if (!fine) dll = IntPtr.Zero;      // what is left of it cannot be trusted, so it stays where it is
                 if (!told) { ready(say); return say; } return say;
             }
             finally
             {
+                try { if (Leaving != null) Leaving(); } catch (Exception e) { Store.Log("Core: " + e.Message); }
                 try { if (Screen != null) Screen.Close(); } catch (Exception e) { Store.Log("Display: " + e.Message); }
-                try { if (dll != IntPtr.Zero) { if (open) F<Plain>("retro_unload_game")(); F<Plain>("retro_deinit")(); } } catch (Exception e) { Store.Log("Core: " + e.Message); dll = IntPtr.Zero; }
-                foreach (var p in pins) p.Free(); if (dll != IntPtr.Zero) Shut(); if (temp != null) try { File.Delete(temp); } catch (IOException) { }
+                try { if (dll != IntPtr.Zero) { Inside.co_end(); if (open) F<Plain>("retro_unload_game")(); F<Plain>("retro_deinit")(); } } catch (Exception e) { Store.Log("Core: " + e.Message); dll = IntPtr.Zero; }
+                Rom = null; Hard = false; View = IntPtr.Zero; foreach (var p in pins) p.Free(); if (dll != IntPtr.Zero) Shut(); if (temp != null) try { File.Delete(temp); } catch (IOException) { }
             }
         }
+        public byte[] Rom; public string Loadable;                    // the game in memory where the core wants it so, and the file it was started with
         double Ratio() { return shape.Aspect > 0 ? shape.Aspect : shape.High == 0 ? 4 / 3.0 : shape.Wide / (double)shape.High; }
+        void New(AvInfo av, bool all)
+        {
+            shape = av.Shape; Aspect = Ratio(); if (!all) return; if (av.Fps > 10 && av.Fps < 300) Fps = av.Fps; else if (Fps == 0) Fps = 60;
+            if (av.Rate > 0 && speaker != null && Math.Abs(av.Rate - Rate) > 1) { speaker.Close(); speaker = new Speaker((int)Math.Round(av.Rate), Silent); } if (av.Rate > 0) Rate = av.Rate;
+        }
+        // One frame of the game: its picture and its sound.
+        void Frame()
+        {
+            if (Changed) { Changed = false; Values(); } Inside.co_run(run, Fast ? 1 : 0); Frames++; var av = new AvInfo(); int n = Inside.co_av(ref av); if (n != 0) New(av, n == 1);
+            Inside.Picture p; Inside.co_picture(out p); if (p.Fresh != seen) { seen = p.Fresh; Take(p); } if (Each != null) Each();
+        }
+        void Take(Inside.Picture p)
+        {
+            bool read = p.Hard != 0 && (Screen == null || Screen.Failed);
+            lock (Gate)
+            {
+                if (p.Hard != 0 && !read) { View = p.View; TexWide = p.TexWide; TexHigh = p.TexHigh; Flip = p.Flip != 0; Hard = true; }
+                else
+                {
+                    int pitch = read ? p.Wide * 4 : p.Pitch, n = pitch * p.High; if (n <= 0 || !read && p.Data == IntPtr.Zero) return; if (Picture.Length < n) Picture = new byte[n]; if (read) { if (Inside.co_read(Picture) == 0) return; } else Marshal.Copy(p.Data, Picture, 0, n);
+                    Pitch = pitch; Format = read || p.Format == 1 ? PixelFormats.Bgr32 : p.Format == 0 ? PixelFormats.Bgr555 : PixelFormats.Bgr565; Hard = false;
+                }
+                Wide = p.Wide; High = p.High; Fresh++;
+            }
+        }
+        void Hear() { IntPtr p; int n = Inside.co_sound(out p); if (n == 0) { if (Frames > 200) silent++; return; } if (sounds + n > sound.Length) Array.Resize(ref sound, (sounds + n) * 2); Marshal.Copy(p, sound, sounds, n); sounds += n; given += n / 2; if (n / 2 > most) most = n / 2; } long given; int most, silent;
 
         public Display Screen;                                        // draws in step with the screen; without it, whoever shows Picture keeps the time
         public string Pace = "";                                      // how it went, for the log
         void Loop()
         {
-            var run = F<Plain>("retro_run"); var clock = Stopwatch.StartNew(); double next = 0, tick = Stopwatch.Frequency, last = 0, apart = -1; long saved = 0, step = 0, late = 0, free = 0; bool ran = false; var gaps = new List<double>(); double hz = 0; bool never = false;
+            var clock = Stopwatch.StartNew(); double next = 0, tick = Stopwatch.Frequency, last = 0, apart = -1; long saved = 0, step = 0, late = 0, free = 0, slow = 0; bool ran = false; var gaps = new List<double>(); double hz = 0, work = 0; bool never = false;
             while (!stop)
             {
                 Action a; while (todo.TryDequeue(out a)) { a(); next = last = 0; }
-                if (Go != null && !Go()) { if (ran) { ran = false; speaker.Rest(); Flush(); } if (Screen != null && Screen.Stale()) Screen.Show(this, 0); Thread.Sleep(8); next = last = 0; gaps.Clear(); continue; }
+                if (Go != null && !Go()) { if (ran) { ran = false; speaker.Rest(); Flush(); } if (Rested != null) Rested(); if (Screen != null && Screen.Stale()) Screen.Show(this, 0); Thread.Sleep(8); next = last = 0; gaps.Clear(); continue; }
                 double now = clock.ElapsedTicks / tick; hz = Screen == null || Screen.Failed ? 0 : Screen.Hertz(); int every = (int)Math.Round(hz / Fps);
                 // A screen that shows 60, 120, 180 or 240 pictures a second sets the pace, so each frame stays equally long. Any other gets each frame when it is due.
                 bool along = every >= 1 && every <= 4 && Math.Abs(hz / every / Fps - 1) < .012 && !Fast && !never && now > apart; double due = along ? last + .6 / Fps : next;
@@ -137,51 +169,32 @@ namespace Lounge
                 if (along && last > 0) { gaps.Add(now - last); if (now - last > (every + .5) / hz) late++; if (gaps.Count == 45) { gaps.Sort(); double mid = gaps[22] * hz / every; gaps.Clear(); if (Math.Abs(mid - 1) > .08) { never = mid < 1; apart = now + 20; next = 0; if (free == 0) Store.Log("Display: the screen does not set the pace (" + mid.ToString("0.00") + ")"); } } }
                 // Too quick means nothing holds the pictures back, as on a screen with a variable refresh rate: every new try would make the game race for a moment, so there is none.
                 last = now; if (along) step++; else free++;
-                ran = true; if (Poll != null) Poll(); int times = Fast ? 4 : 1; for (int i = 0; i < times; i++) { sounds = 0; run(); Frames++; }
+                ran = true; if (Poll != null) Poll(); int times = Fast ? 4 : 1; sounds = 0; for (int i = 0; i < times; i++) { sounds = 0; Frame(); Hear(); } double took = clock.ElapsedTicks / tick - now; work += took; if (took > times / Fps) slow++;
                 // The sound card has a clock of its own. Along with the screen, the sound is stretched by a hair to fit; else the game follows it.
                 double fill = Fill = speaker.Write(sound, sounds, along ? Fps * every / hz : 1, along);
-                if (Screen != null && !Screen.Show(this, along ? every : 0) && along) { apart = now + .2; gaps.Clear(); } if (along) next = 0; else next += 1 / Fps * (1 + Math.Max(-.005, Math.Min(.005, (fill - .045) * .12)));
+                if (Screen != null && !Screen.Show(this, along ? every : 0)) { if (Inside.co_lost() != 0) throw new InvalidDataException("The graphics driver was restarted"); if (along) { apart = now + .2; gaps.Clear(); } } if (along) next = 0; else next += 1 / Fps * (1 + Math.Max(-.005, Math.Min(.005, (fill - .045) * .12)));
                 if (clock.ElapsedMilliseconds - saved > 5000) { saved = clock.ElapsedMilliseconds; Flush(); }
                 if (speaker.Fresh) { speaker.Fresh = false; next = last = 0; }      // opening the sound took a moment that need not be caught up
             }
-            Pace = Fps.ToString("0.00") + " frames a second on " + hz.ToString("0.##") + " Hz: " + step + " in step, " + late + " of them late, " + free + " by the clock, sound ran dry " + speaker.Dry + " times";
+            Pace = Fps.ToString("0.00") + " frames a second on " + hz.ToString("0.##") + " Hz: " + step + " in step, " + late + " of them late, " + free + " by the clock, " + (work * 1000 / Math.Max(1, step + free)).ToString("0.0") + " ms of work each, " + slow + " took too long, sound ran dry " + speaker.Dry + " times, " + (given * Fps / Math.Max(1, Frames)).ToString("0") + " of " + Rate.ToString("0") + " samples a second, " + most + " at most, none in " + silent + " frames, " + Wide + " x " + High + (Hard ? " on the card" : "");
         }
 
-        // ---- what the core asks for
-        [HandleProcessCorruptedStateExceptions]
-        bool Env(uint what, IntPtr data)
+        // ---- what the core says and asks, see native\core.c
+        void Said(int level, IntPtr text) { try { if (chatter++ < 60) Store.Log("Core: " + Read(text)); } catch (Exception) { } } int chatter;
+        int Asked(uint what, IntPtr data)
         {
             try
             {
-                switch (what & 0xFFFF)
-                {
-                    case 3: Marshal.WriteByte(data, 1); return true;                                                                      // the same picture may be sent twice as "no change"
-                    case 6: Store.Log("Core: " + Read(Marshal.ReadIntPtr(data))); return true;
-                    case 9: Marshal.WriteIntPtr(data, Text(system)); return true;
-                    case 31: Marshal.WriteIntPtr(data, Text(saves)); return true;
-                    case 10: int f = Marshal.ReadInt32(data); if (f < 0 || f > 2) return false; Format = f == 0 ? PixelFormats.Bgr555 : f == 1 ? PixelFormats.Bgr32 : PixelFormats.Bgr565; return true;
-                    case 15: var v = (Variable)Marshal.PtrToStructure(data, typeof(Variable)); string key = Read(v.Key); var c = Choices.FirstOrDefault(x => x.Key == key); if (c == null) return false; string want = Want == null ? null : Want(key); v.Value = Text(want != null && c.Values.Contains(want) ? want : c.Values[0]); Marshal.StructureToPtr(v, data, false); return true;
-                    case 16:
-                        Choices.Clear(); for (int size = Marshal.SizeOf(typeof(Variable)), i = 0; ; i++) { var o = (Variable)Marshal.PtrToStructure(data + i * size, typeof(Variable)); if (o.Key == IntPtr.Zero) break; string t = Read(o.Value) ?? ""; int at = t.IndexOf(';'); if (at > 0) Choices.Add(new Choice { Key = Read(o.Key), Text = t.Substring(0, at).Trim(), Values = t.Substring(at + 1).TrimStart().Split('|') }); } return true;
-                    case 17: Marshal.WriteByte(data, (byte)(Changed ? 1 : 0)); Changed = false; return true;
-                    case 32: var av = (AvInfo)Marshal.PtrToStructure(data, typeof(AvInfo)); shape = av.Shape; Aspect = Ratio(); if (av.Fps > 10 && av.Fps < 300) Fps = av.Fps; if (speaker != null && Math.Abs(av.Rate - Rate) > 1) { speaker.Close(); speaker = new Speaker((int)Math.Round(av.Rate), Silent); } Rate = av.Rate; return true;
-                    case 37: shape = (Shape)Marshal.PtrToStructure(data, typeof(Shape)); Aspect = Ratio(); return true;
-                    case 39: Marshal.WriteInt32(data, 0); return true;                                                                    // English
-                    case 52: Marshal.WriteInt32(data, 0); return true;                                                                    // options in the plain form of case 16
-                    case 8: case 11: case 18: case 34: case 35: case 36: return (what & 0xFFFF) != 36;
-                    default: return false;
-                }
+                if (what == 11) { Hints.Clear(); for (int size = Marshal.SizeOf(typeof(Hint)), i = 0; ; i++) { var h = (Hint)Marshal.PtrToStructure(data + i * size, typeof(Hint)); if (h.Text == IntPtr.Zero) break; if (h.Port == 0) Hints.Add(h.Device + "." + h.Index + "." + h.Id + " " + Read(h.Text)); } return 1; }
+                if (what == 16) { Choices.Clear(); for (int size = Marshal.SizeOf(typeof(Variable)), i = 0; data != IntPtr.Zero; i++) { var o = (Variable)Marshal.PtrToStructure(data + i * size, typeof(Variable)); if (o.Key == IntPtr.Zero) break; string t = Read(o.Value) ?? ""; int at = t.IndexOf(';'); if (at > 0) Choices.Add(new Choice { Key = Read(o.Key), Text = t.Substring(0, at).Trim(), Values = t.Substring(at + 1).TrimStart().Split('|') }); } Values(); return 1; }
+                return what == 35 ? 1 : 0;
             }
-            catch (Exception e) { Store.Log("Core: " + e.Message); return false; }
+            catch (Exception e) { Store.Log("Core: " + e.Message); return 0; }
         }
-        void Video(IntPtr data, uint wide, uint high, UIntPtr pitch)
-        {
-            if (data == IntPtr.Zero || data == new IntPtr(-1) || wide == 0 || high == 0) return; int n = (int)pitch * (int)high;
-            lock (Gate) { if (Picture.Length < n) Picture = new byte[n]; Marshal.Copy(data, Picture, 0, n - (int)pitch + (int)wide * Format.BitsPerPixel / 8); Wide = (int)wide; High = (int)high; Pitch = (int)pitch; Fresh++; }
-        }
-        void Sample(short l, short r) { if (sounds + 2 > sound.Length) return; sound[sounds++] = l; sound[sounds++] = r; }
-        UIntPtr Batch(IntPtr data, UIntPtr frames) { int n = (int)frames * 2; if (sounds + n > sound.Length) Array.Resize(ref sound, (sounds + n) * 2); Marshal.Copy(data, sound, sounds, n); sounds += n; return frames; }
-        short State(uint port, uint device, uint index, uint id) { return (device & 0xFF) == 1 && port < 2 && id < 16 && Button != null ? Button((int)port, (int)id) : (short)0; }
+        void Values() { foreach (var c in Choices) { string want = Want == null ? null : Want(c.Key); Inside.co_set(Inside.Text(c.Key), Inside.Text(want != null && c.Values.Contains(want) ? want : c.Values[0])); } }
+
+        // ---- memory, for the achievements
+        public IntPtr MemoryData { get { return At_("retro_get_memory_data"); } } public IntPtr MemorySize { get { return At_("retro_get_memory_size"); } }
 
         // ---- saves. The battery of the cartridge is a file beside the states; both are written whole or not at all.
         string At(string end) { return Path.Combine(saves, Path.GetFileNameWithoutExtension(rom) + end); }
@@ -196,15 +209,19 @@ namespace Lounge
         // On the core's thread.
         void Flush() { var b = Battery(); if (b == null || kept != null && b.SequenceEqual(kept)) return; try { Write(At(".srm"), b); kept = b; } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; Store.Log("Save: " + e.Message); } }
         public string StateFile(int slot) { return At(slot < 0 ? ".auto" : ".state" + (slot + 1)); }
+        // Cores that use the graphics card have nothing to save, and cannot take a state, before they have run for a moment.
+        void Warm() { if (heavy) while (Frames < 30 && !stop) Frame(); }
         public bool Keep(int slot)
         {
-            bool ok = false; return Do(() => { int n = (int)F<SizeCall>("retro_serialize_size")(); if (n == 0) return; var b = new byte[n]; var pin = GCHandle.Alloc(b, GCHandleType.Pinned); try { ok = F<KeepCall>("retro_serialize")(pin.AddrOfPinnedObject(), (UIntPtr)n); } finally { pin.Free(); } if (ok) Write(StateFile(slot), b); }) && ok;
+            bool ok = false; return Do(() => { Warm(); int n = (int)F<SizeCall>("retro_serialize_size")(); if (n == 0) return; var b = new byte[n]; var pin = GCHandle.Alloc(b, GCHandleType.Pinned); try { ok = F<KeepCall>("retro_serialize")(pin.AddrOfPinnedObject(), (UIntPtr)n); } finally { pin.Free(); } if (!ok) return; Write(StateFile(slot), b); var more = Aside == null ? null : Aside(); if (more != null) Write(StateFile(slot) + ".goals", more); else if (File.Exists(StateFile(slot) + ".goals")) File.Delete(StateFile(slot) + ".goals"); }) && ok;
         }
         public bool Fetch(int slot)
         {
-            bool ok = false; string f = StateFile(slot); return File.Exists(f) && Do(() => { var b = File.ReadAllBytes(f); var pin = GCHandle.Alloc(b, GCHandleType.Pinned); try { ok = F<KeepCall>("retro_unserialize")(pin.AddrOfPinnedObject(), (UIntPtr)b.Length); } finally { pin.Free(); } }) && ok;
+            bool ok = false; string f = StateFile(slot); return File.Exists(f) && Do(() => { Warm(); var b = File.ReadAllBytes(f); var pin = GCHandle.Alloc(b, GCHandleType.Pinned); try { ok = F<KeepCall>("retro_unserialize")(pin.AddrOfPinnedObject(), (UIntPtr)b.Length); } finally { pin.Free(); } if (ok && Astate != null) Astate(File.Exists(f + ".goals") ? File.ReadAllBytes(f + ".goals") : null); }) && ok;
         }
-        public bool Reset() { return Do(() => F<Plain>("retro_reset")()); }
+        public bool Reset() { return Do(() => { F<Plain>("retro_reset")(); if (Restarted != null) Restarted(); }); }
+        public int Discs(out int now) { int n = 0, at = 0; Do(() => n = Inside.co_discs(out at)); now = at; return n; }
+        public bool Disc(int i) { bool ok = false; return Do(() => ok = Inside.co_disc(i) != 0) && ok; }
         internal void Break() { Do(() => { throw new InvalidOperationException("test"); }); todo.Enqueue(() => Marshal.ReadInt32(new IntPtr(64))); }       // tests: a fault like one inside a core
     }
 

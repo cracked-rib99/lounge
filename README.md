@@ -68,16 +68,20 @@ While a game you started from Lounge is running, the overlay opens on top of it 
 
 ## Played by Lounge itself
 
-NES, Super Nintendo and Sega Genesis games run inside Lounge's own window, with the same libretro cores RetroArch uses: Mesen, Snes9x and Genesis Plus GX. **Consoles and emulators**, pick the console, **Played by** switches between Lounge and the emulator set for it, such as Mednafen.
+NES, Super Nintendo, Sega Genesis, PlayStation, Nintendo 64, PSP, GameCube and PlayStation 2 games run inside Lounge's own window, with the same libretro cores RetroArch uses: Mesen, Snes9x, Genesis Plus GX, SwanStation, Mupen64Plus-Next, PPSSPP, Dolphin and PCSX2. **Consoles and emulators**, pick the console, **Played by** switches between Lounge and the emulator set for it.
 
-- The cores are not part of this repository. Get `mesen_libretro.dll`, `snes9x_libretro.dll` and `genesis_plus_gx_libretro.dll` (64-bit Windows) from [buildbot.libretro.com](https://buildbot.libretro.com/nightly/windows/x86_64/latest/) and put them in a folder `cores` beside `Lounge.exe`. Without its core, a console uses its emulator. Each core has its own licence; that of Snes9x and Genesis Plus GX forbids commercial use.
+- The cores are not part of this repository. **Settings > Cores** downloads them, one by one, from [buildbot.libretro.com](https://buildbot.libretro.com/nightly/windows/x86_64/latest/) into the folder `cores` beside `Lounge.exe`. Without its core, a console uses its emulator. Each core has its own licence; that of Snes9x and Genesis Plus GX forbids commercial use.
+- **Settings > Cores** also looks for new builds and updates them. Nothing is fetched until you ask. A download is checked before it takes the old core's place, and the build from before stays in `cores\previous`, so you can go back. A state saved with one build may not load in another; the games' own saves are not affected.
+- **PlayStation** and **PlayStation 2** need the console's BIOS from you. If DuckStation or PCSX2 is set up, Lounge copies theirs the first time; otherwise put it in `cores\system` (`scph5501.bin`) or `cores\system\pcsx2\bios`.
+- Earlier saves are copied the first time, and the emulator's own files stay as they are: PCSX2's two memory cards, PPSSPP's saved games, Dolphin's memory card folder, and cards and cartridges of DuckStation, RMG and Mednafen with the game's name. From then on the two are separate.
+- PlayStation, Nintendo 64, PSP, GameCube and PlayStation 2 are drawn by the graphics card at about 4K. On the Nintendo 64 the right stick is the C buttons. Games on several discs have **Disc** in the core's options in the overlay.
 - The overlay saves and loads three states directly, and has fast forward, reset, a smooth picture and the core's main settings. All of the core's settings are under **Settings of** the core, beside **Controller buttons** for two players.
 - On the keyboard: arrows, Z, X, A, S (C on the Genesis), Q and W, Enter for Start, right Shift for Select. Esc opens the overlay.
-- Saves and states are in `data\cores\<console>`. Cartridge saves are written every few seconds when they change. States are not interchangeable with Mednafen's. A cartridge save from Mednafen is copied the first time a game starts here, if it has the same name and size.
+- Saves and states are in `data\cores\<console>`, the PlayStation 2's memory cards in `cores\system\pcsx2\memcards`. Cartridge saves are written every few seconds when they change. States are not interchangeable with Mednafen's.
 - The picture is drawn with Direct3D in step with the screen: at 60, 120, 180 or 240 Hz every frame of the game stays equally long, and the sound is stretched by a hair (under 1%) to match. At other rates, such as 144 Hz, frames follow the clock and some stay a little longer. `data\log.txt` notes after each game how even it was.
 - For the NES the outermost 8 lines at the top and bottom are left out, as a television did. **Settings of Mesen > All settings** brings them back (Top and Bottom Overscan).
 - Closing Lounge in the middle of a game keeps the place, and the next start goes on from there.
-- Games played this way do not earn RetroAchievements.
+- They earn RetroAchievements once you sign in; see below.
 
 ## Emulators
 
@@ -124,7 +128,9 @@ For old games, from [retroachievements.org](https://retroachievements.org). Off 
 
 Your games then appear on the achievements page, in a game's own menu, and in the overlay, with the site's badges. While you play, Lounge asks once a minute whether something was unlocked and shows a card; as most emulators show their own at once, **Cards during a game** can be turned off.
 
-- The unlocking is done by the emulator, which needs its own sign-in to RetroAchievements in its settings. Lounge only reads.
+- **In games Lounge plays itself**, Lounge does the unlocking: **Settings > RetroAchievements > Sign in**, with your name and password there. The password goes to the site once, encrypted on the way, and is not kept; the pass the site gives back is stored encrypted for your Windows account in `data\retro.login`. Lounge then says at the start how many you have, shows each one as you earn it, and lists them in the overlay. No web key is needed for this. The site is told which game you play and what you earn.
+- They count as softcore, since saved states and fast forward are allowed. What you earn while the site is away is sent as soon as it is back, as long as the game runs.
+- In other emulators the unlocking is done by the emulator, which needs its own sign-in in its settings. Lounge only reads.
 - Games are matched by name and console. If the names differ, open **Achievements** in the game's menu and pick the right one. Lounge also learns it from the first unlock.
 - Sent to the site: your key, your user name, and the numbers of consoles and games asked about. The key is encrypted for your Windows account in `data\retro.key`; answers are kept in `data\retro.json` and badges in `data\badges`.
 
@@ -148,6 +154,7 @@ Your games then appear on the achievements page, in a game's own menu, and in th
 - `data\`: favourites, play time, history, collections, save copies, art, `log.txt`. Delete it to start over (this also deletes the save copies).
 - **Settings > TheGamesDB** (optional): real box backs, missing fronts and details from thegamesdb.net, using your own free API key. The key is stored encrypted in `data\gamesdb.key`; answers are kept in `data\gamesdb.json`. Nothing is sent unless you start a lookup.
 - **Settings > Discord** (optional): shows the game you started from Lounge on your Discord profile, with its platform, cover and time. Needs an application ID from discord.com/developers. Hidden games are never shown. **Open Discord** (or View / F5) shows your own Discord app in a panel inside Lounge: left stick moves the pointer, A clicks, X right-clicks, right stick scrolls, LB / RB change channel, LT / RT change server, Y opens a keyboard, B closes. Its window goes back to where it was afterwards.
+- `native\`: the part between Lounge and the cores, in C, with RetroAchievements' [rcheevos](https://github.com/RetroAchievements/rcheevos) 12.5.0 (MIT licence, `native\rcheevos\LICENSE`). Built by `native\build.ps1` into `native\inside.dll`, which `build.ps1` puts inside `Lounge.exe`.
 - `build.ps1`: rebuilds `Lounge.exe` from `src\` using Visual Studio Build Tools, then signs it with a self-made certificate kept in your Windows account (`CN=Lounge (personal build)`). Windows does not trust that certificate, so the signature shows the file is unaltered but does not stop Defender from flagging a build. A bought certificate can be set with `$thumb` in the script.
 
 `Lounge.exe --test "pad,Right,shot:home" --out <folder>` drives the interface off screen and saves pictures. No game is started unless the script includes `real`.

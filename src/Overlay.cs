@@ -60,7 +60,7 @@ namespace Lounge
 
         public void Show(Game g, long started)
         {
-            if (open) return; open = true; had = false; root.Background = null; game = g; since = started; behind = Steam.Before(Native.GetForegroundWindow()); at = 0; panel.Quiet = Quiet; opened = DateTime.UtcNow; told = null; kit = Emulator.KitOf(g.Platform); steam = SteamMedals.Of(g) ?? Retro.Of(g);
+            if (open) return; open = true; had = false; root.Background = null; game = g; since = started; behind = Steam.Before(Native.GetForegroundWindow()); at = 0; panel.Quiet = Quiet; opened = DateTime.UtcNow; told = null; kit = Emulator.KitOf(g.Platform); steam = MainWindow.InGoals(g) ?? SteamMedals.Of(g) ?? Retro.Of(g);
             title.Text = g.Title; platform.Text = g.Platform; cover.Source = null; cover.Visibility = Visibility.Collapsed;
             if (g.Cover != null) Images.Load(g.Cover, () => open && game == g, p => { if (p == null) return; cover.Source = p; cover.Visibility = Visibility.Visible; });
             Dress(Look.For(g.Platform)); double s = Scale(); root.LayoutTransform = new ScaleTransform(s, s); Ui.Corners(box, 38); Say(""); Ask(0); Hint(); Tick();

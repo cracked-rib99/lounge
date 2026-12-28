@@ -18,17 +18,25 @@ namespace Lounge
     class Player
     {
         public class Press { public string Text, Usual; public int Id, Key; }
-        public class Unit { public string Platform, File, Name; public Press[] Buttons; public string[] Main; public Dictionary<string, string> Start = new Dictionary<string, string>(); }
+        public class Unit { public string Platform, File, Name; public Press[] Buttons; public string[] Main; public bool Stick, Stays; public int Port = 1; public Dictionary<string, string> Start = new Dictionary<string, string>(); }
         static Press P(string text, int id, string usual, int key) { return new Press { Text = text, Id = id, Usual = usual, Key = key }; }
-        const int Z = 0x5A, X = 0x58, A = 0x41, S = 0x53, Q = 0x51, W = 0x57, Enter = 0x0D, Shift = 0xA1, C = 0x43;
+        const int Z = 0x5A, X = 0x58, A = 0x41, S = 0x53, Q = 0x51, W = 0x57, Enter = 0x0D, Shift = 0xA1, C = 0x43, E = 0x45, R = 0x52, D = 0x44, F = 0x46;
+        static Press[] Sony(bool two) { var l = new List<Press> { P("Cross", 0, "A", Z), P("Circle", 8, "B", X), P("Square", 1, "X", A), P("Triangle", 9, "Y", S), P(two ? "L1" : "L", 10, "LB", Q), P(two ? "R1" : "R", 11, "RB", W) }; if (two) l.AddRange(new[] { P("L2", 12, "LT", E), P("R2", 13, "RT", R), P("L3", 14, "LS", D), P("R3", 15, "RS", F) }); l.Add(P("Start", 3, "Start", Enter)); l.Add(P("Select", 2, "Back", Shift)); return l.ToArray(); }
         public static readonly Unit[] Units = {
             new Unit { Platform = "NES", File = "mesen", Name = "Mesen", Buttons = new[] { P("A", 8, "A", X), P("B", 0, "X", Z), P("Start", 3, "Start", Enter), P("Select", 2, "Back", Shift) }, Main = new[] { "mesen_aspect_ratio", "mesen_palette", "mesen_ntsc_filter", "mesen_nospritelimit", "mesen_overclock" }, Start = { { "mesen_overscan_up", "8px" }, { "mesen_overscan_down", "8px" } } },
             new Unit { Platform = "Super Nintendo", File = "snes9x", Name = "Snes9x", Buttons = new[] { P("A", 8, "B", X), P("B", 0, "A", Z), P("X", 9, "Y", S), P("Y", 1, "X", A), P("L", 10, "LB", Q), P("R", 11, "RB", W), P("Start", 3, "Start", Enter), P("Select", 2, "Back", Shift) }, Main = new[] { "snes9x_aspect", "snes9x_blargg", "snes9x_mode7_hires", "snes9x_reduce_sprite_flicker", "snes9x_overclock_superfx" } },
-            new Unit { Platform = "Sega Genesis", File = "genesis_plus_gx", Name = "Genesis Plus GX", Buttons = new[] { P("A", 1, "X", Z), P("B", 0, "A", X), P("C", 8, "B", C), P("X", 10, "LB", A), P("Y", 9, "Y", S), P("Z", 11, "RB", W), P("Start", 3, "Start", Enter), P("Mode", 2, "Back", Shift) }, Main = new[] { "genesis_plus_gx_aspect_ratio", "genesis_plus_gx_blargg_ntsc_filter", "genesis_plus_gx_no_sprite_limit", "genesis_plus_gx_overclock", "genesis_plus_gx_region_detect" } } };
+            new Unit { Platform = "Sega Genesis", File = "genesis_plus_gx", Name = "Genesis Plus GX", Buttons = new[] { P("A", 1, "X", Z), P("B", 0, "A", X), P("C", 8, "B", C), P("X", 10, "LB", A), P("Y", 9, "Y", S), P("Z", 11, "RB", W), P("Start", 3, "Start", Enter), P("Mode", 2, "Back", Shift) }, Main = new[] { "genesis_plus_gx_aspect_ratio", "genesis_plus_gx_blargg_ntsc_filter", "genesis_plus_gx_no_sprite_limit", "genesis_plus_gx_overclock", "genesis_plus_gx_region_detect" } },
+            // These draw with the graphics card, several times sharper than the console did.
+            new Unit { Platform = "PlayStation", File = "swanstation", Name = "SwanStation", Stick = true, Port = 261, Buttons = Sony(true), Main = new[] { "swanstation_GPU_ResolutionScale", "swanstation_GPU_TextureFilter", "swanstation_GPU_PGXPEnable", "swanstation_GPU_WidescreenHack", "swanstation_Display_AspectRatio", "swanstation_Controller1_ForceAnalog" }, Start = { { "swanstation_GPU_Renderer", "D3D11" }, { "swanstation_GPU_ResolutionScale", "9" }, { "swanstation_GPU_PGXPEnable", "true" } } },
+            new Unit { Platform = "Nintendo 64", File = "mupen64plus_next", Name = "Mupen64Plus-Next", Stick = true, Buttons = new[] { P("A", 0, "A", X), P("B", 1, "X", Z), P("Z", 12, "LT", A), P("L", 10, "LB", Q), P("R", 11, "RB", W), P("C buttons on A, B, X, Y", 13, "RT", C), P("Start", 3, "Start", Enter) }, Main = new[] { "mupen64plus-43screensize", "mupen64plus-aspect", "mupen64plus-BilinearMode", "mupen64plus-pak1", "mupen64plus-rdp-plugin" }, Start = { { "mupen64plus-43screensize", "2880x2160" }, { "mupen64plus-169screensize", "3840x2160" } } },
+            new Unit { Platform = "PSP", File = "ppsspp", Name = "PPSSPP", Stick = true, Buttons = Sony(false), Main = new[] { "ppsspp_internal_resolution", "ppsspp_texture_scaling_level", "ppsspp_texture_filtering", "ppsspp_skip_buffer_effects", "ppsspp_frameskip" }, Start = { { "ppsspp_backend", "d3d11" }, { "ppsspp_internal_resolution", "3840x2176" } } },
+            new Unit { Platform = "GameCube", File = "dolphin", Name = "Dolphin", Stick = true, Stays = true, Buttons = new[] { P("A", 8, "A", X), P("B", 0, "X", Z), P("X", 9, "B", S), P("Y", 1, "Y", A), P("L", 12, "LT", Q), P("R", 13, "RT", W), P("Z", 11, "RB", C), P("Start", 3, "Start", Enter) }, Main = new[] { "dolphin_efb_scale", "dolphin_widescreen_hack", "dolphin_max_anisotropy", "dolphin_shader_compilation_mode", "dolphin_efb_access_enable" }, Start = { { "dolphin_efb_scale", "4" }, { "dolphin_osd_enabled", "disabled" } } },
+            new Unit { Platform = "PlayStation 2", File = "pcsx2", Name = "PCSX2", Stick = true, Buttons = Sony(true), Main = new[] { "pcsx2_upscale_multiplier", "pcsx2_aspect_ratio", "pcsx2_blending_accuracy", "pcsx2_deinterlace_mode", "pcsx2_renderer", "pcsx2_fastcdvd" }, Start = { { "pcsx2_renderer", "D3D11" }, { "pcsx2_upscale_multiplier", "4x" } } } };
         public static Unit Of(string platform) { return Units.FirstOrDefault(u => u.Platform == platform); }
         static readonly string Cores = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cores");
-        static string Dll(Unit u) { return Path.Combine(Cores, u.File + "_libretro.dll"); }
+        public static string Dll(Unit u) { return Path.Combine(Cores, u.File + "_libretro.dll"); }
         static string Files(Unit u) { return Path.Combine(Path.GetFullPath(Store.DataDir), "cores"); }
+        public static string SystemDir { get { return Path.Combine(Cores, "system"); } }
         public static string Folder(string platform) { return Path.Combine(Path.GetFullPath(Store.DataDir), "cores", platform); }
         public static bool Has(string platform) { var u = Of(platform); return u != null && File.Exists(Dll(u)); }
         // On: Lounge plays this console itself, instead of an emulator beside it.
@@ -40,7 +48,7 @@ namespace Lounge
         // What a core starts with, unless Lounge begins elsewhere: a television hid the outer lines of the NES, and games leave rubbish there.
         static string First(string key) { string v; foreach (var u in Units) if (u.Start.TryGetValue(key, out v)) return v; return null; }
         public static string Value(string key) { string v; return Store.Settings.CoreOptions.TryGetValue(key, out v) ? v : First(key); }
-        public static List<Core.Choice> Choices(Unit u) { var n = Now; if (n != null && n.unit == u) return n.core.Choices; return Core.Ask(Dll(u), Path.Combine(Cores, "system"), Folder(u.Platform)); }
+        public static List<Core.Choice> Choices(Unit u) { var n = Now; if (n != null && n.unit == u) return n.core.Choices; return Core.Ask(Dll(u), Path.Combine(Cores, "system"), Folder(u.Platform), u.Stays); }
         public static string Say(Core.Choice c) { string v = Value(c.Key); v = v != null && c.Values.Contains(v) ? v : c.Values[0]; v = v.Replace(" (Default)", "").Replace(" (Recommended)", ""); string l = v.ToLowerInvariant(); return l == "disabled" || l == "none" ? "Off" : l == "enabled" ? "On" : v == "" ? v : char.ToUpperInvariant(v[0]) + v.Substring(1); }
         public static string Title(Core.Choice c) { string t = c.Text.Replace("Core-Provided ", "").Replace("Preferred ", ""); int at = t.IndexOf(" ("); return at > 3 ? t.Substring(0, at) : t; }
         public static void Next(Core.Choice c)
@@ -68,13 +76,13 @@ namespace Lounge
         // ---- the game being played
         public static volatile Player Now;
         public readonly Game Game; readonly Unit unit; public readonly Core core; public volatile bool Shown; public Func<bool> Typing = () => false; bool failed;
-        volatile Tuple<Press, string>[][] map; readonly int[] pad = { -1, -1 }; long looked = -9999; readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew(); readonly int[] held = new int[2]; volatile bool calm;
-        public Player(Game g) { Game = g; unit = Of(g.Platform); core = new Core(Dll(unit)) { Want = Value, Button = (port, id) => (short)(held[port] >> id & 1), Older = Older }; core.Poll = Poll; Learn(); }
+        volatile Tuple<Press, string>[][] map; readonly int[] pad = { -1, -1 }; long looked = -9999; readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew(); readonly int[] buzz = new int[2]; volatile bool calm; int pretend = -1;
+        public Player(Game g) { Game = g; unit = Of(g.Platform); core = new Core(Dll(unit)) { Want = Value, Older = size => Bring.Older(Game, size), Port = unit.Port, Stays = unit.Stays }; core.Poll = Poll; core.Each = Shake; core.Rested = Still; Goals = new Goals(core, g.Platform, g.Rom); core.Loaded = Goals.Begin; core.Leaving = Goals.End; core.Aside = Goals.Aside; core.Astate = Goals.Astate; core.Restarted = Goals.Reset; Learn(); }
         void Learn() { map = new[] { 1, 2 }.Select(n => unit.Buttons.Select(p => Tuple.Create(p, Button(unit, n, p))).ToArray()).ToArray(); }
         // ready: null, or what went wrong. ended comes only after a start that went well.
         public void Start(Func<bool> go, Action<string> ready, Action<string> ended)
         {
-            core.Go = go; core.Ended = e => { if (Now == this) Now = null; if (!failed) ended(e); }; Now = this; core.Start(Game.Rom, Path.Combine(Cores, "system"), Folder(unit.Platform), e => { failed = e != null; if (failed && Now == this) Now = null; ready(e); });
+            core.Go = go; core.Ended = e => { if (Now == this) Now = null; if (!failed) ended(e); }; Now = this; core.Start(Game.Rom, Path.Combine(Cores, "system"), Folder(unit.Platform), e => { failed = e != null; if (failed && Now == this) Now = null; ready(e); }, () => { string dir = Folder(unit.Platform), no = Bring.Ready(unit.Platform, Path.Combine(Cores, "system"), dir); if (no != null) throw new InvalidDataException(no); return Bring.List(Game.Rom, dir); });
         }
         // What was held when the game comes to the front was meant for the menu.
         public void Calm() { calm = true; }
@@ -84,20 +92,30 @@ namespace Lounge
             bool any = false, keys = Typing();
             for (int n = 0; n < 2; n++)
             {
-                int h = 0; if (pad[n] >= 0) { if (Native.XInputGetState(pad[n], out p) == 0) { foreach (var m in map[n]) if (Held(p, m.Item2)) h |= 1 << m.Item1.Id; if (Held(p, "Up") || Held(p, "L-up")) h |= 16; if (Held(p, "Down") || Held(p, "L-down")) h |= 32; if (Held(p, "Left") || Held(p, "L-left")) h |= 64; if (Held(p, "Right") || Held(p, "L-right")) h |= 128; } else looked = -9999; }
-                if (n == 0 && keys) { foreach (var b in unit.Buttons) if (GetAsyncKeyState(b.Key) < 0) h |= 1 << b.Id; for (int i = 0; i < 4; i++) if (GetAsyncKeyState(new[] { 0x26, 0x28, 0x25, 0x27 }[i]) < 0) h |= 16 << i; }
-                any |= h != 0; held[n] = calm ? 0 : h;
+                int h = 0, lx = 0, ly = 0, rx = 0, ry = 0, l2 = 0, r2 = 0; if (pad[n] >= 0)
+                {
+                    if (Native.XInputGetState(pad[n], out p) == 0)
+                    {
+                        if (unit.Stick) { Round(p.LX, p.LY, out lx, out ly); Round(p.RX, p.RY, out rx, out ry); foreach (var m in map[n]) if (m.Item1.Id == 12) l2 = Pull(p, m.Item2); else if (m.Item1.Id == 13) r2 = Pull(p, m.Item2); }
+                        foreach (var m in map[n]) if (Held(p, m.Item2)) h |= 1 << m.Item1.Id; 
+                        bool s = !unit.Stick; if (Held(p, "Up") || s && Held(p, "L-up")) h |= 16; if (Held(p, "Down") || s && Held(p, "L-down")) h |= 32; if (Held(p, "Left") || s && Held(p, "L-left")) h |= 64; if (Held(p, "Right") || s && Held(p, "L-right")) h |= 128;
+                    }
+                    else looked = -9999;
+                }
+                if (n == 0 && keys) { foreach (var b in unit.Buttons) if (GetAsyncKeyState(b.Key) < 0) { h |= 1 << b.Id; if (b.Id == 12) l2 = 32767; if (b.Id == 13) r2 = 32767; } for (int i = 0; i < 4; i++) if (GetAsyncKeyState(new[] { 0x26, 0x28, 0x25, 0x27 }[i]) < 0) h |= 16 << i; }
+                if (n == 0 && pretend >= 0) { h = pretend; calm = false; lx = 0; if ((h & 1 << 20) != 0) lx = 32767; if ((h & 1 << 21) != 0) ly = -32767; }
+                any |= h != 0; if (calm) Inside.co_input(n, 0, 0, 0, 0, 0, 0, 0); else Inside.co_input(n, h & 0xFFFF, lx, ly, rx, ry, l2, r2);
             }
             if (!any) calm = false;
         }
-        internal void Hold(int buttons, int ms) { core.Button = (port, id) => (short)(port == 0 ? buttons >> id & 1 : 0); Thread.Sleep(ms); core.Button = (port, id) => (short)(held[port] >> id & 1); }       // tests
+        // A stick has a small rest in the middle, and up is negative for a core.
+        static void Round(int x, int y, out int a, out int b) { double far = Math.Sqrt((double)x * x + (double)y * y); const double rest = 5000; if (far < rest) { a = b = 0; return; } double k = Math.Min(1, (far - rest) / (32767 - rest)) * 32767 / far; a = (int)Math.Max(-32767, Math.Min(32767, x * k)); b = (int)Math.Max(-32767, Math.Min(32767, -y * k)); }
+        static int Pull(Native.Pad p, string n) { return n == "LT" ? p.LT * 32767 / 255 : n == "RT" ? p.RT * 32767 / 255 : Held(p, n) ? 32767 : 0; }
+        void Shake() { for (int n = 0; n < 2; n++) { int b = Inside.co_buzz(n); if (b == buzz[n]) continue; buzz[n] = b; if (pad[n] >= 0) Pause.Shake(pad[n], b & 0xFFFF, b >> 16 & 0xFFFF); } Goals.Frame(); }
+        void Still() { for (int n = 0; n < 2; n++) if (buzz[n] != 0) { buzz[n] = 0; if (pad[n] >= 0) Pause.Shake(pad[n], 0, 0); } Goals.Idle(); }
+        public Goals Goals;
+        internal void Hold(int buttons, int ms) { pretend = buttons; Thread.Sleep(ms); pretend = -1; }       // tests
 
-        // The first time, a save made with Mednafen is taken along; its file stays as it is.
-        byte[] Older(int size)
-        {
-            try { string exe = Emulator.Exe(Store.Console(unit.Platform)); if (exe == "" || Emulator.Name(exe) != "mednafen") return null; string d = Path.Combine(Emulator.Home(exe), "sav"), name = Path.GetFileNameWithoutExtension(Game.Rom); if (!Directory.Exists(d)) return null; var f = new DirectoryInfo(d).GetFiles("*.sav").Where(x => x.Name.StartsWith(name + ".", StringComparison.OrdinalIgnoreCase) && x.Length == size).OrderByDescending(x => x.LastWriteTimeUtc).FirstOrDefault(); if (f == null) return null; Store.Log("Save taken along from Mednafen: " + f.Name); return File.ReadAllBytes(f.FullName); }
-            catch (Exception e) { Store.Log("Save: " + e.Message); return null; }
-        }
         // Lounge closes in the middle of a game: where it was is kept for the next time.
         public void Close() { core.Keep(-1); core.Ended = null; core.Stop(3000); if (Now == this) Now = null; }
         // True when the game went on from there.
@@ -111,6 +129,7 @@ namespace Lounge
             k.Tools.Add(new Emulator.Tool { Text = "Fast forward", Show = () => n() != null && n().core.Fast ? "On" : "Off", Run = () => { if (n() != null) n().core.Fast = !n().core.Fast; } });
             k.Tools.Add(new Emulator.Tool { Text = "Smooth picture", Show = () => Store.Settings.SmoothCore ? "On" : "Off", Run = () => { Store.Settings.SmoothCore = !Store.Settings.SmoothCore; Store.SaveSettings(); } });
             var now = Now; if (now != null && now.unit == u) foreach (var c in u.Main.Select(m => now.core.Choices.FirstOrDefault(x => x.Key == m)).Where(x => x != null)) { var o = c; k.Tools.Add(new Emulator.Tool { Text = Title(o), Show = () => Say(o), Run = () => Next(o) }); }
+            int disc = 0, discs = now != null && now.unit == u ? now.core.Discs(out disc) : 0; if (discs > 1) k.Tools.Add(new Emulator.Tool { Text = "Disc", Show = () => { var p = n(); int at = 0; if (p != null) p.core.Discs(out at); return (at + 1) + " of " + discs; }, Run = () => { var p = n(); int at; if (p != null) { p.core.Discs(out at); p.core.Disc((at + 1) % discs); } } });
             k.Tools.Add(new Emulator.Tool { Text = "Reset the console", Ask = true, Run = () => { if (n() != null) n().core.Reset(); } }); return k;
         }
     }
@@ -154,7 +173,7 @@ namespace Lounge
         Rect GamePicture() { if (!InGame || !Stage.Framed(runner.Current.Platform)) return Rect.Empty; double k = Scale * PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11; return new Rect(Math.Round(place.X * k), Math.Round(place.Y * k), Math.Floor(place.Width * k), Math.Floor(place.Height * k)); }
         void SetUpPlayer()
         {
-            look.Tick += (s, e) => { var p = Player.Now; if (p != null && InGame && (Math.Abs(p.core.Aspect - shape) > .001 || smooth != Store.Settings.SmoothCore || display.Failed && display.IsVisible)) Arrange(p); }; direct = !test; runner.Prepare = p => { if (direct) p.core.Screen = display; };
+            look.Tick += (s, e) => { var p = Player.Now; if (p != null && InGame && (Math.Abs(p.core.Aspect - shape) > .001 || smooth != Store.Settings.SmoothCore || display.Failed && display.IsVisible)) Arrange(p); }; direct = !test; runner.Prepare = p => { p.Goals.Told = n => Post(() => Earned(n)); if (direct) p.core.Screen = display; };
             runner.ToInner = () => { Pause.Wake(); ShowGame(true); if (!test) Native.Focus(handle); Status(); }; runner.Failed = e => Post(() => { EndStarting(); Status(); Toast(e); });
             runner.Go = g => { var p = Player.Now; return p != null && p.Shown && !Pause.On && (front || test || over.Open) && (!over.Open || g.State.NoPause); }; runner.Typing = () => front && !over.Open; Pause.Inside = () => Player.Now != null;
         }
@@ -172,7 +191,7 @@ namespace Lounge
         static string PadName(string s) { return s == "" ? "None" : s == "Back" ? "View" : s == "Start" ? "Menu" : s == "LS" || s == "RS" ? s[0] + " stick, pressed" : s.Contains("-") ? s[0] + " stick " + s.Substring(2) : s.Length > 2 ? "D-pad " + s.ToLowerInvariant() : s; }
         void CorePads(Player.Unit u, int player = 1)
         {
-            menu.Show(u.Platform + (player == 2 ? " player 2" : " buttons"), "Choose one, then press the button that should do it. The D-pad and the left stick always steer.", () =>
+            menu.Show(u.Platform + (player == 2 ? " player 2" : " buttons"), "Choose one, then press the button that should do it. The D-pad" + (u.Stick ? " and the sticks stay as they are." : " and the left stick always steer."), () =>
             {
                 var m = u.Buttons.Select(b => I(b.Text, () => CoreAsk(u, player, b), PadName(Player.Button(u, player, b)), true)).ToList();
                 m.Insert(0, I("Usual layout", () => { Player.Usual(u, player); Toast("The usual layout is set"); }, null, true)); if (player == 1) m.Insert(1, I("Player 2", () => CorePads(u, 2), null, true)); return m;

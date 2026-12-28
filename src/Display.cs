@@ -31,7 +31,7 @@ namespace Lounge
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string name, int mode, byte[] dev);
         delegate int Make4(IntPtr o, ref TexDesc d, IntPtr data, out IntPtr r); delegate int MakeB(IntPtr o, ref BufDesc d, IntPtr data, out IntPtr r); delegate int MakeS(IntPtr o, ref SampDesc d, out IntPtr r);
         delegate int MakeV(IntPtr o, IntPtr res, IntPtr desc, out IntPtr r); delegate int MakeP(IntPtr o, IntPtr code, IntPtr size, IntPtr link, out IntPtr r); delegate IntPtr Ptr(IntPtr o); delegate int Rel(IntPtr o); delegate int Int1(IntPtr o, int a); delegate int Int2(IntPtr o, int a, int b);
-        delegate int Query(IntPtr o, ref Guid id, out IntPtr r); delegate int GetB(IntPtr o, int i, ref Guid id, out IntPtr r); delegate int Resize(IntPtr o, int n, int w, int h, int f, int flags); delegate int Assoc(IntPtr o, IntPtr w, int f);
+        delegate int GetA(IntPtr o, out IntPtr r); delegate int MakeC(IntPtr o, IntPtr device, ref SwapDesc d, out IntPtr r); delegate int Query(IntPtr o, ref Guid id, out IntPtr r); delegate int GetB(IntPtr o, int i, ref Guid id, out IntPtr r); delegate int Resize(IntPtr o, int n, int w, int h, int f, int flags); delegate int Assoc(IntPtr o, IntPtr w, int f);
         delegate void SetN(IntPtr o, int at, int n, ref IntPtr v); delegate void SetP(IntPtr o, IntPtr s, IntPtr a, int n); delegate void SetT(IntPtr o, int n, ref IntPtr v, IntPtr depth); delegate void SetV(IntPtr o, int n, ref View v); delegate void Void1(IntPtr o, int a); delegate void VoidP(IntPtr o, IntPtr a); delegate void Void2(IntPtr o, int a, int b);
         delegate void Update(IntPtr o, IntPtr res, int sub, IntPtr box, IntPtr data, int row, int depth); delegate void Copy(IntPtr o, IntPtr to, IntPtr from); delegate int Map(IntPtr o, IntPtr r, int sub, int type, int flags, out Mapped m); delegate void Unmap(IntPtr o, IntPtr r, int sub); delegate void Plain(IntPtr o);
 
@@ -41,12 +41,12 @@ namespace Lounge
         static void Ok(int r, string what) { if (r < 0) throw new COMException(what, r); }
 
         // Every pixel of the game gets the same width, whatever the size: only the edge between two is blended. Smooth blends all of it.
-        const string Shader = @"Texture2D t : register(t0); SamplerState s : register(s0); cbuffer c : register(b0) { float2 src; float2 scale; float smooth; float level; float2 no; };
+        const string Shader = @"Texture2D t : register(t0); SamplerState s : register(s0); cbuffer c : register(b0) { float2 src; float2 scale; float smooth; float level; float2 part; };
 struct P { float4 at : SV_Position; float2 uv : TEXCOORD0; };
 P vs(uint i : SV_VertexID) { P p; p.uv = float2((i << 1) & 2, i & 2); p.at = float4(p.uv * float2(2, -2) + float2(-1, 1), 0, 1); return p; }
-float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; float2 flat = .5 - .5 / scale; float2 e = (f - clamp(f, -flat, flat)) * scale + .5; float2 at = smooth > 0 ? p.uv : (floor(x) + e) / src; return float4(t.Sample(s, at).rgb * level, 1); }";
+float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; float2 flat = .5 - .5 / scale; float2 e = (f - clamp(f, -flat, flat)) * scale + .5; float2 at = min(smooth > 0 ? p.uv : (floor(x) + e) / src, 1 - .5 / src); if (part.y < 0) at.y = 1 - at.y; at *= abs(part); return float4(t.Sample(s, at).rgb * level, 1); }";
 
-        IntPtr window, chain, device, context, target, texture, view, sampler, constants, vs, ps; int wide, high, texWide, texHigh, tries; byte[] pixels = new byte[0]; readonly float[] numbers = new float[8]; double hertz; long asked; readonly Stopwatch clock = Stopwatch.StartNew(); long shown = -1; bool smoothed; volatile bool failed;
+        IntPtr window, chain, device, context, target, texture, view, sampler, constants, vs, ps; int wide, high, texWide, texHigh, tries; byte[] pixels = new byte[0]; readonly float[] numbers = new float[8]; double hertz; long asked; readonly Stopwatch clock = Stopwatch.StartNew(); long shown = -1; bool smoothed, hard; volatile bool failed;
         public bool Failed { get { return failed; } }                 // then WPF draws
         public Display() { IsHitTestVisible = false; Focusable = false; }
         protected override HandleRef BuildWindowCore(HandleRef parent) { window = CreateWindowExW(0, "static", "", 0x40000000 | 0x10000000 | 0x04000000 | 4, 0, 0, 8, 8, parent.Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); return new HandleRef(this, window); }        // black, and lets the mouse through
@@ -59,11 +59,18 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
             if (hertz > 0 && clock.ElapsedMilliseconds - asked < 3000) return hertz; asked = clock.ElapsedMilliseconds; var m = new Monitor { Size = Marshal.SizeOf(typeof(Monitor)) }; var b = new byte[220]; b[68] = 220; double old = hertz; hertz = 0; if (GetMonitorInfoW(MonitorFromWindow(window, 2), ref m) && EnumDisplaySettingsW(m.Name, -1, b)) hertz = BitConverter.ToInt32(b, 184);
             if ((hertz + 1) % 60 == 0 || hertz == 143) hertz = (hertz + 1) * 1000 / 1001; return hertz;
         }
-        void Open()
+        // The core's own device when it draws with one: its picture cannot leave the card it is on.
+        void Open(Core core)
         {
             Box r; GetClientRect(window, out r); wide = Math.Max(8, r.R); high = Math.Max(8, r.B); var d = new SwapDesc { Wide = wide, High = high, Format = 87, Count = 1, Usage = 0x20, Buffers = 3, Window = window, Windowed = 1, Effect = 4 }; int level;
-            Ok(D3D11CreateDeviceAndSwapChain(IntPtr.Zero, 1, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, ref d, out chain, out device, out level, out context), "Direct3D");
-            var id = new Guid("77db970f-6276-48ba-ba28-070143b4392c"); IntPtr p; if (V<Query>(device, 0)(device, ref id, out p) >= 0) { V<Int1>(p, 12)(p, 1); Free(ref p); }                  // one picture waiting at most, so a press shows soon
+            var id = new Guid("54ec77fa-1377-44e6-8c32-88fd5f44c84c"); IntPtr p; if (core.Hard) Inside.co_card(out device, out context);
+            if (device != IntPtr.Zero)
+            {
+                V<Rel>(device, 1)(device); V<Rel>(context, 1)(context); IntPtr card = IntPtr.Zero, maker = IntPtr.Zero; Ok(V<Query>(device, 0)(device, ref id, out p), "device");
+                try { Ok(V<GetA>(p, 7)(p, out card), "adapter"); id = new Guid("7b7166ec-21c7-44ae-b21a-c9ae321ae369"); Ok(V<Query>(card, 6)(card, ref id, out maker), "factory"); Ok(V<MakeC>(maker, 10)(maker, device, ref d, out chain), "swap chain"); } finally { Free(ref maker); Free(ref card); Free(ref p); }
+            }
+            else Ok(D3D11CreateDeviceAndSwapChain(IntPtr.Zero, 1, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, ref d, out chain, out device, out level, out context), "Direct3D");
+            id = new Guid("77db970f-6276-48ba-ba28-070143b4392c"); if (V<Query>(device, 0)(device, ref id, out p) >= 0) { V<Int1>(p, 12)(p, 1); Free(ref p); }                  // one picture waiting at most, so a press shows soon
             id = new Guid("7b7166ec-21c7-44ae-b21a-c9ae321ae369"); if (V<Query>(chain, 6)(chain, ref id, out p) >= 0) { V<Assoc>(p, 8)(p, window, 3); Free(ref p); }                       // Alt + Enter is not for DXGI
             vs = Compile("vs", "vs_4_0", 12); ps = Compile("ps", "ps_4_0", 15); var s = new SampDesc { Filter = 0x14, U = 3, V = 3, W = 3, Compare = 1, Aniso = 1, Max = float.MaxValue }; Ok(V<MakeS>(device, 23)(device, ref s, out sampler), "sampler"); var c = new BufDesc { Size = 32, Bind = 4 }; Ok(V<MakeB>(device, 3)(device, ref c, IntPtr.Zero, out constants), "constants"); Target();
         }
@@ -107,7 +114,8 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
             try { Ok(V<MakeP>(device, slot)(device, V<Ptr>(code, 3)(code), V<Ptr>(code, 4)(code), IntPtr.Zero, out r), "shader"); return r; } finally { Free(ref code); }
         }
         void Target() { var id = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c"); IntPtr b; Ok(V<GetB>(chain, 9)(chain, 0, ref id, out b), "buffer"); try { Ok(V<MakeV>(device, 9)(device, b, IntPtr.Zero, out target), "target"); } finally { Free(ref b); } }
-        public void Close() { if (context != IntPtr.Zero) { V<Plain>(context, 110)(context); } Free(ref view); Free(ref texture); Free(ref target); Free(ref sampler); Free(ref constants); Free(ref vs); Free(ref ps); Free(ref chain); if (context != IntPtr.Zero) V<Plain>(context, 111)(context); Free(ref context); Free(ref device); texWide = 0; shown = -1; }
+        public void Close() { if (hard) Inside.co_ours(1); try { Drop(); } finally { if (hard) Inside.co_ours(0); } }
+        void Drop() { if (context != IntPtr.Zero) { V<Plain>(context, 110)(context); } Free(ref view); Free(ref texture); Free(ref target); Free(ref sampler); Free(ref constants); Free(ref vs); Free(ref ps); Free(ref chain); if (context != IntPtr.Zero) V<Plain>(context, 111)(context); Free(ref context); Free(ref device); texWide = 0; shown = -1; }
 
         // Whether the picture must be drawn again although the game rests.
         public bool Stale() { if (failed || window == IntPtr.Zero || chain == IntPtr.Zero) return false; Box r; GetClientRect(window, out r); return Math.Max(8, r.R) != wide || Math.Max(8, r.B) != high || smoothed != Store.Settings.SmoothCore || Wanted != null || clock.ElapsedMilliseconds - shown < 500; }
@@ -115,14 +123,18 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
         public bool Show(Core c, int every)
         {
             if (failed || window == IntPtr.Zero || c.Wide == 0) return false;
+            if (c.Hard) Inside.co_ours(1); try { return Draw(c, every); } finally { if (c.Hard) Inside.co_ours(0); }
+        }
+        bool Draw(Core c, int every)
+        {
             try
             {
-                if (chain == IntPtr.Zero) { Open(); shown = clock.ElapsedMilliseconds; } Box r; GetClientRect(window, out r); int w = Math.Max(8, r.R), h = Math.Max(8, r.B);
+                if (chain != IntPtr.Zero && c.Hard && !hard) Close(); hard = c.Hard; if (chain == IntPtr.Zero) { Open(c); shown = clock.ElapsedMilliseconds; } Box r; GetClientRect(window, out r); int w = Math.Max(8, r.R), h = Math.Max(8, r.B);
                 if (w != wide || h != high) { IntPtr none = IntPtr.Zero; V<SetT>(context, 33)(context, 0, ref none, IntPtr.Zero); Free(ref target); Ok(V<Resize>(chain, 13)(chain, 0, w, h, 0, 0), "size"); wide = w; high = h; Target(); }
-                Fill(c); smoothed = Store.Settings.SmoothCore; numbers[0] = texWide; numbers[1] = texHigh; numbers[2] = Math.Max(1, wide / (float)texWide); numbers[3] = Math.Max(1, high / (float)texHigh); numbers[4] = smoothed ? 1 : 0; numbers[5] = Math.Min(1, (clock.ElapsedMilliseconds - shown) / 320f);
+                IntPtr show = c.View; if (!hard) { Fill(c); show = view; } smoothed = Store.Settings.SmoothCore; numbers[0] = c.Wide; numbers[1] = c.High; numbers[2] = Math.Max(1, wide / (float)c.Wide); numbers[3] = Math.Max(1, high / (float)c.High); numbers[6] = hard ? c.Wide / (float)c.TexWide : 1; numbers[7] = hard ? (c.Flip ? -1 : 1) * c.High / (float)c.TexHigh : 1; numbers[4] = smoothed ? 1 : 0; numbers[5] = Math.Min(1, (clock.ElapsedMilliseconds - shown) / 320f);
                 var pin = GCHandle.Alloc(numbers, GCHandleType.Pinned); try { V<Update>(context, 48)(context, constants, 0, IntPtr.Zero, pin.AddrOfPinnedObject(), 0, 0); } finally { pin.Free(); }
                 var v = new View { W = wide, H = high, Far = 1 }; V<SetT>(context, 33)(context, 1, ref target, IntPtr.Zero); V<SetV>(context, 44)(context, 1, ref v); V<Void1>(context, 24)(context, 4); V<VoidP>(context, 17)(context, IntPtr.Zero); V<SetP>(context, 11)(context, vs, IntPtr.Zero, 0); V<SetP>(context, 9)(context, ps, IntPtr.Zero, 0);
-                V<SetN>(context, 8)(context, 0, 1, ref view); V<SetN>(context, 10)(context, 0, 1, ref sampler); V<SetN>(context, 16)(context, 0, 1, ref constants); V<Void2>(context, 13)(context, 3, 0); var want = Wanted; if (want != null) { Wanted = null; want(Grab()); }
+                V<SetN>(context, 8)(context, 0, 1, ref show); V<SetN>(context, 10)(context, 0, 1, ref sampler); V<SetN>(context, 16)(context, 0, 1, ref constants); V<Void2>(context, 13)(context, 3, 0); var want = Wanted; if (want != null) { Wanted = null; want(Grab()); }
                 Ok(V<Int2>(chain, 8)(chain, every, 0), "present"); if (Beat) for (int i = 0; i < every; i++) DwmFlush(); tries = 0; return true;
             }
             catch (Exception e) { if (!(e is COMException || e is DllNotFoundException || e is EntryPointNotFoundException)) throw; Store.Log("Display: " + e.Message + " 0x" + e.HResult.ToString("X8")); Close(); if (++tries > 3) failed = true; return false; }        // the graphics driver may have been restarted

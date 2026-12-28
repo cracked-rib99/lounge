@@ -1,0 +1,222 @@
+/* The side of Lounge that a libretro core talks to. It is written in C because some cores (Nintendo 64) run on a stack of their own, where no C# may run,
+   and because the graphics card is shared with the core: Direct3D 11 for most, OpenGL for the Nintendo 64, whose picture is handed over to Direct3D. */
+#define COBJMACROS
+#define CINTERFACE
+#define _WIN32_WINNT 0x0A00
+#include <windows.h>
+#include <d3d11_1.h>
+#include <d3dcompiler.h>
+#include <GL/gl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "libretro.h"
+#undef OUT
+#define OUT __declspec(dllexport)
+#define DROP(p) do { if (p) { IUnknown_Release((IUnknown *)(p)); (p) = NULL; } } while (0)
+
+typedef void (*proc_t)(void);
+typedef void (*say_fn)(int level, const char *s);
+typedef int (*ask_fn)(unsigned what, void *data);                    /* the few questions Lounge answers itself; only ever on the usual stack */
+struct shape { unsigned wide, high, most_wide, most_high; float aspect; };
+struct av { struct shape shape; double fps, rate; };
+struct hw { int type; void (*reset)(void); uintptr_t (*framebuffer)(void); proc_t (*proc)(const char *); bool depth, stencil, bottom_left; unsigned major, minor; bool cache; void (*destroy)(void); bool debug; };
+struct hw_d3d { int type; unsigned version; void *handle; ID3D11Device *device; ID3D11DeviceContext *context; int level; pD3DCompile compile; };
+struct variable { const char *key, *value; };
+struct disc { bool (*eject)(bool); bool (*ejected)(void); unsigned (*index)(void); bool (*set)(unsigned); unsigned (*count)(void); bool (*replace)(unsigned, const void *); bool (*add)(void); bool (*initial)(unsigned, const char *); bool (*path)(unsigned, char *, size_t); bool (*label)(unsigned, char *, size_t); };
+struct picture { const void *data; int wide, high, pitch, format, fresh, hard; void *view; int tex_wide, tex_high, flip; };
+struct option { char *key, *value; struct option *next; };
+
+static say_fn say; static ask_fn ask; static char sysdir[1024], savedir[1024], self[1024]; static struct option *options, *old; static volatile LONG updated;
+static ULONG_PTR low, top; static DWORD home;
+static struct av av; static int av_new; static struct picture pic; static unsigned char *soft; static size_t soft_size; static int format, least = 2;
+static short *sound, *heard; static int sounds, sound_room, heard_room; static SRWLOCK ears = SRWLOCK_INIT; static unsigned short keys[4]; static short axes[4][4], pulls[4][2]; static volatile unsigned short buzz[4][2];
+static struct retro_memory_map map; static struct disc disc; static struct hw hw; static int hw_on, fast;
+static ID3DDeviceContextState *ours, *theirs; static ID3D11DeviceContext1 *ctx1; static ID3D11Device *dev; static ID3D11DeviceContext *ctx; static ID3D11Texture2D *tex, *stage; static ID3D11ShaderResourceView *view; static D3D11_TEXTURE2D_DESC texd; static struct hw_d3d face;
+
+static void note(const char *f, ...) { char b[1024]; va_list a; va_start(a, f); vsnprintf(b, sizeof b, f, a); va_end(a); if (say) say(1, b); }
+static void core_log(int level, const char *f, ...) { char b[2048]; int n; va_list a; if (level < least) return; va_start(a, f); n = vsnprintf(b, sizeof b, f, a); va_end(a); if (n < 0) return; b[sizeof b - 1] = 0; n = (int)strlen(b); while (n && (b[n - 1] == '\n' || b[n - 1] == '\r')) b[--n] = 0; if (say) say(level, b); }
+/* Whether this runs on the thread that runs the game and on the stack Windows gave it. */
+static int usual(void) { char c; return GetCurrentThreadId() == home && (ULONG_PTR)&c > low && (ULONG_PTR)&c < top; }
+
+/* ---- Direct3D 11 */
+/* Level 11.0 and nothing newer: the PS2 core knows no other and would draw nothing. */
+static int card(void)
+{
+  static const D3D_FEATURE_LEVEL want[] = { D3D_FEATURE_LEVEL_11_0 }; D3D_FEATURE_LEVEL got; HRESULT r; if (dev) return 1;
+  r = D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, D3D11_CREATE_DEVICE_BGRA_SUPPORT, want, 1, D3D11_SDK_VERSION, &dev, &got, &ctx); if (FAILED(r)) { note("Direct3D 11: 0x%08X", (unsigned)r); dev = NULL; ctx = NULL; return 0; }
+  face.type = 3; face.version = 1; face.device = dev; face.context = ctx; face.level = got; face.compile = D3DCompile;
+  { ID3D11Device1 *d1 = NULL; if (SUCCEEDED(ID3D11Device_QueryInterface(dev, &IID_ID3D11Device1, (void **)&d1)) && SUCCEEDED(ID3D11DeviceContext_QueryInterface(ctx, &IID_ID3D11DeviceContext1, (void **)&ctx1))) ID3D11Device1_CreateDeviceContextState(d1, 0, want, 1, D3D11_SDK_VERSION, &IID_ID3D11Device1, NULL, &ours); DROP(d1); } return 1;
+}
+static DXGI_FORMAT plain(DXGI_FORMAT f) { return f == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB || f == DXGI_FORMAT_R8G8B8A8_TYPELESS ? DXGI_FORMAT_R8G8B8A8_UNORM : f == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB || f == DXGI_FORMAT_B8G8R8A8_TYPELESS ? DXGI_FORMAT_B8G8R8A8_UNORM : f; }
+static void forget(void) { DROP(view); DROP(tex); DROP(stage); memset(&texd, 0, sizeof texd); }
+static int surface(unsigned w, unsigned h, DXGI_FORMAT f, UINT bind)
+{
+  HRESULT r; if (tex && texd.Width == w && texd.Height == h && texd.Format == f) return 1; forget();
+  texd.Width = w; texd.Height = h; texd.MipLevels = texd.ArraySize = 1; texd.Format = f; texd.SampleDesc.Count = 1; texd.BindFlags = bind;
+  r = ID3D11Device_CreateTexture2D(dev, &texd, NULL, &tex); if (SUCCEEDED(r)) r = ID3D11Device_CreateShaderResourceView(dev, (ID3D11Resource *)tex, NULL, &view); if (FAILED(r)) { note("Picture of %u x %u: 0x%08X", w, h, (unsigned)r); forget(); return 0; } return 1;
+}
+/* The core leaves its picture where a shader would read it. It is copied, because the core goes on drawing there. */
+static void take_d3d(unsigned w, unsigned h)
+{
+  ID3D11ShaderResourceView *v = NULL; ID3D11Resource *res = NULL; ID3D11Texture2D *t = NULL; D3D11_TEXTURE2D_DESC d; D3D11_SHADER_RESOURCE_VIEW_DESC vd; D3D11_BOX box; UINT sub = 0;
+  ID3D11DeviceContext_PSGetShaderResources(ctx, 0, 1, &v); if (!v) return; ID3D11ShaderResourceView_GetResource(v, &res); ID3D11ShaderResourceView_GetDesc(v, &vd);
+  if (res && SUCCEEDED(ID3D11Resource_QueryInterface(res, &IID_ID3D11Texture2D, (void **)&t)))
+  {
+    ID3D11Texture2D_GetDesc(t, &d); if (w > d.Width) w = d.Width; if (h > d.Height) h = d.Height; if (vd.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D) sub = vd.Texture2D.MostDetailedMip; else if (vd.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2DARRAY) sub = vd.Texture2DArray.MostDetailedMip + vd.Texture2DArray.FirstArraySlice * d.MipLevels;
+    if (d.SampleDesc.Count == 1 && surface(w, h, plain(vd.Format), D3D11_BIND_SHADER_RESOURCE))
+    {
+      box.left = box.top = box.front = 0; box.right = w; box.bottom = h; box.back = 1; ID3D11DeviceContext_CopySubresourceRegion(ctx, (ID3D11Resource *)tex, 0, 0, 0, 0, res, sub, &box);
+      pic.hard = 1; pic.view = view; pic.wide = (int)w; pic.high = (int)h; pic.tex_wide = (int)w; pic.tex_high = (int)h; pic.flip = 0; pic.fresh++;
+    }
+  }
+  DROP(t); DROP(res); DROP(v);
+}
+
+/* ---- OpenGL, in a window nobody sees */
+typedef HGLRC (WINAPI *make_t)(HDC, HGLRC, const int *); typedef HANDLE (WINAPI *dxopen_t)(void *); typedef BOOL (WINAPI *dxclose_t)(HANDLE); typedef HANDLE (WINAPI *dxreg_t)(HANDLE, void *, GLuint, GLenum, GLenum); typedef BOOL (WINAPI *dxunreg_t)(HANDLE, HANDLE); typedef BOOL (WINAPI *dxlock_t)(HANDLE, GLint, HANDLE *);
+typedef void (APIENTRY *gen_t)(GLsizei, GLuint *); typedef void (APIENTRY *bind_t)(GLenum, GLuint); typedef void (APIENTRY *tex2_t)(GLenum, GLenum, GLenum, GLuint, GLint); typedef void (APIENTRY *store_t)(GLenum, GLenum, GLsizei, GLsizei); typedef void (APIENTRY *attach_t)(GLenum, GLenum, GLenum, GLuint); typedef GLenum (APIENTRY *check_t)(GLenum); typedef BOOL (WINAPI *swap_t)(int);
+static HWND wnd; static HDC dc; static HGLRC rc; static HMODULE gl; static GLuint fbo, gltex, depth; static HANDLE bridge, link; static int locked; static unsigned gw, gh; static unsigned char *readback;
+static gen_t GenFB, GenRB, DelFB, DelRB; static bind_t BindFB, BindRB; static tex2_t FBTex; static store_t Store; static attach_t FBRB; static check_t CheckFB; static dxopen_t DxOpen; static dxclose_t DxClose; static dxreg_t DxReg; static dxunreg_t DxUnreg; static dxlock_t DxLock, DxUnlock;
+static proc_t find(const char *n) { proc_t p = (proc_t)wglGetProcAddress(n); if (p == NULL || p == (proc_t)1 || p == (proc_t)2 || p == (proc_t)3 || p == (proc_t)-1) p = (proc_t)GetProcAddress(gl, n); return p; }
+static uintptr_t framebuffer(void) { return fbo; }
+static void gl_close(void)
+{
+  if (rc) { wglMakeCurrent(dc, rc); if (link) { if (locked) DxUnlock(bridge, 1, &link); DxUnreg(bridge, link); } if (bridge) DxClose(bridge); if (fbo) DelFB(1, &fbo); if (depth) DelRB(1, &depth); if (gltex) glDeleteTextures(1, &gltex); wglMakeCurrent(NULL, NULL); wglDeleteContext(rc); }
+  if (wnd) { if (dc) ReleaseDC(wnd, dc); DestroyWindow(wnd); } free(readback); readback = NULL; wnd = NULL; dc = NULL; rc = NULL; link = bridge = NULL; fbo = gltex = depth = 0; locked = 0; gw = gh = 0;
+}
+static int gl_open(void)
+{
+  PIXELFORMATDESCRIPTOR p = { sizeof p, 1, PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER, PFD_TYPE_RGBA, 32 }; HGLRC first; make_t make; swap_t swap; int a[16], n = 0;
+  gl = GetModuleHandleW(L"opengl32.dll"); wnd = CreateWindowExW(0, L"static", L"", WS_POPUP, 0, 0, 8, 8, NULL, NULL, NULL, NULL); if (!wnd) return 0; dc = GetDC(wnd); if (!SetPixelFormat(dc, ChoosePixelFormat(dc, &p), &p)) { gl_close(); return 0; }
+  first = wglCreateContext(dc); if (!first) { gl_close(); return 0; } wglMakeCurrent(dc, first); make = (make_t)wglGetProcAddress("wglCreateContextAttribsARB");
+  if (make && hw.type == 3) { a[n++] = 0x2091; a[n++] = hw.major ? hw.major : 3; a[n++] = 0x2092; a[n++] = hw.major ? hw.minor : 3; a[n++] = 0x9126; a[n++] = 1; a[n] = 0; rc = make(dc, NULL, a); }
+  if (rc) { wglMakeCurrent(dc, rc); wglDeleteContext(first); } else if (hw.type == 3) { note("OpenGL %u.%u is not there", hw.major, hw.minor); wglMakeCurrent(NULL, NULL); wglDeleteContext(first); gl_close(); return 0; } else rc = first;
+#define G(v, t, n) v = (t)find(n)
+  G(GenFB, gen_t, "glGenFramebuffers"); G(DelFB, gen_t, "glDeleteFramebuffers"); G(BindFB, bind_t, "glBindFramebuffer"); G(FBTex, tex2_t, "glFramebufferTexture2D"); G(GenRB, gen_t, "glGenRenderbuffers"); G(DelRB, gen_t, "glDeleteRenderbuffers"); G(BindRB, bind_t, "glBindRenderbuffer"); G(Store, store_t, "glRenderbufferStorage"); G(FBRB, attach_t, "glFramebufferRenderbuffer"); G(CheckFB, check_t, "glCheckFramebufferStatus");
+  G(DxOpen, dxopen_t, "wglDXOpenDeviceNV"); G(DxClose, dxclose_t, "wglDXCloseDeviceNV"); G(DxReg, dxreg_t, "wglDXRegisterObjectNV"); G(DxUnreg, dxunreg_t, "wglDXUnregisterObjectNV"); G(DxLock, dxlock_t, "wglDXLockObjectsNV"); G(DxUnlock, dxlock_t, "wglDXUnlockObjectsNV"); G(swap, swap_t, "wglSwapIntervalEXT"); if (swap) swap(0);
+  if (!GenFB || !GenRB || !BindFB || !BindRB || !FBTex || !Store || !FBRB || !CheckFB || !DelFB || !DelRB) { gl_close(); return 0; } return 1;
+}
+static void gl_lock(int on) { if (link && locked != on) { if (on ? DxLock(bridge, 1, &link) : DxUnlock(bridge, 1, &link)) locked = on; } }
+/* The core draws into this. Its number stays the same when the size changes. */
+static int gl_size(unsigned w, unsigned h)
+{
+  if (w == gw && h == gh && fbo) return 1; if (link) { gl_lock(0); DxUnreg(bridge, link); link = NULL; } if (gltex) glDeleteTextures(1, &gltex); if (depth) DelRB(1, &depth); if (!fbo) GenFB(1, &fbo); forget(); glGenTextures(1, &gltex); GenRB(1, &depth); gw = w; gh = h;
+  if (card() && DxOpen && DxReg && DxLock && DxUnlock && DxUnreg && surface(w, h, DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET)) { if (!bridge) bridge = DxOpen(dev); if (bridge) link = DxReg(bridge, tex, gltex, GL_TEXTURE_2D, 0); }
+  if (link) gl_lock(1); else { note("OpenGL: the picture goes the long way"); glBindTexture(GL_TEXTURE_2D, gltex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glBindTexture(GL_TEXTURE_2D, 0); free(readback); readback = (unsigned char *)malloc((size_t)w * h * 4); }
+  BindRB(0x8D41, depth); Store(0x8D41, 0x88F0, w, h); BindRB(0x8D41, 0); BindFB(0x8D40, fbo); FBTex(0x8D40, 0x8CE0, GL_TEXTURE_2D, gltex, 0); FBRB(0x8D40, 0x821A, 0x8D41, depth); if (CheckFB(0x8D40) != 0x8CD5) { note("OpenGL: no picture of %u x %u", w, h); return 0; } glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); return 1;
+}
+static void keep_soft(const void *data, size_t n) { if (soft_size < n) { free(soft); soft = (unsigned char *)malloc(n); soft_size = soft ? n : 0; } if (soft && data) memcpy(soft, data, n); }
+static void take_gl(unsigned w, unsigned h)
+{
+  if (w > gw) w = gw; if (h > gh) h = gh; pic.wide = (int)w; pic.high = (int)h; pic.tex_wide = (int)gw; pic.tex_high = (int)gh; pic.flip = hw.bottom_left;
+  if (link) { pic.hard = 1; pic.view = view; pic.fresh++; return; }
+  if (!readback) return; keep_soft(NULL, (size_t)w * h * 4); if (!soft) return; BindFB(0x8CA8, fbo); glPixelStorei(GL_PACK_ALIGNMENT, 4); glPixelStorei(GL_PACK_ROW_LENGTH, 0); glReadPixels(0, 0, w, h, 0x80E1, GL_UNSIGNED_BYTE, readback);
+  { unsigned y; for (y = 0; y < h; y++) memcpy(soft + (size_t)y * w * 4, readback + (size_t)(pic.flip ? h - 1 - y : y) * w * 4, (size_t)w * 4); } pic.hard = 0; pic.data = soft; pic.pitch = (int)w * 4; pic.format = 1; pic.flip = 0; pic.fresh++;
+}
+
+/* ---- what the core calls while it runs */
+static void video(const void *data, unsigned w, unsigned h, size_t pitch)
+{
+  if (!data || !w || !h) return; if (data == (const void *)-1) { if (hw_on == 1) take_d3d(w, h); else if (hw_on == 2) take_gl(w, h); return; }
+  if (pitch > 65536 || h > 16384) return; keep_soft(NULL, pitch * h); if (!soft) return; memcpy(soft, data, pitch * (h - 1) + (size_t)w * (format == 1 ? 4 : 2)); pic.hard = 0; pic.data = soft; pic.wide = (int)w; pic.high = (int)h; pic.pitch = (int)pitch; pic.format = format; pic.fresh++;
+}
+/* Some cores send their sound from a thread of their own, also between two frames. */
+static size_t batch(const short *d, size_t n) { if (n > 1 << 18) return n; AcquireSRWLockExclusive(&ears); if (sounds > 1 << 20) sounds = 0; if (sounds + (int)n * 2 > sound_room) { int room = (sounds + (int)n * 2) * 2; short *s = (short *)realloc(sound, room * sizeof *s); if (!s) { ReleaseSRWLockExclusive(&ears); return n; } sound = s; sound_room = room; } memcpy(sound + sounds, d, n * 4); sounds += (int)n * 2; ReleaseSRWLockExclusive(&ears); return n; }
+static void sample(short l, short r) { short s[2]; s[0] = l; s[1] = r; batch(s, 1); }
+static void poll(void) { }
+static short state(unsigned port, unsigned device, unsigned index, unsigned id)
+{
+  if (port >= 4) return 0; device &= 0xFF; if (device == 1) return id == 256 ? (short)keys[port] : id < 16 ? keys[port] >> id & 1 : 0;
+  if (device == 5) { if (index < 2 && id < 2) return axes[port][index * 2 + id]; if (index == 2 && id < 16) return id == 12 || id == 13 ? pulls[port][id - 12] : keys[port] >> id & 1 ? 0x7FFF : 0; } return 0;
+}
+static bool rumble(unsigned port, int effect, unsigned short strength) { if (port >= 4 || effect < 0 || effect > 1) return false; buzz[port][effect] = strength; return true; }
+static const char *value(const char *key) { struct option *o; for (o = options; o; o = o->next) if (!strcmp(o->key, key)) return o->value; return NULL; }
+static void memory_map(const struct retro_memory_map *m)
+{
+  unsigned i; struct retro_memory_descriptor *d; free((void *)map.descriptors); memset(&map, 0, sizeof map); if (!m || !m->num_descriptors || m->num_descriptors > 256) return; d = (struct retro_memory_descriptor *)malloc(m->num_descriptors * sizeof *d); if (!d) return;
+  for (i = 0; i < m->num_descriptors; i++) { d[i] = m->descriptors[i]; d[i].addrspace = NULL; } map.descriptors = d; map.num_descriptors = m->num_descriptors;
+}
+static bool env(unsigned what, void *data)
+{
+  switch (what & 0xFFFF)
+  {
+    case 3: *(bool *)data = true; return true;                 /* the same picture may come twice as "no change" */
+    case 6: { const char *s = *(const char **)data; if (s) core_log(3, "%s", s); return true; }
+    case 9: case 30: *(const char **)data = sysdir; return true;
+    case 19: *(const char **)data = self; return true;
+    case 31: *(const char **)data = savedir; return true;
+    case 10: { int f = *(int *)data; if (f < 0 || f > 2) return false; format = f; return true; }
+    case 13: memset(&disc, 0, sizeof disc); memcpy(&disc, data, 7 * sizeof(void *)); return true;
+    case 58: memcpy(&disc, data, sizeof disc); return true;
+    case 57: *(unsigned *)data = 1; return true;
+    case 14:
+    {
+      struct hw *h = (struct hw *)data; if (!usual()) return false; if (hw_on) { note("The core wants another way of drawing in the middle of a game"); return false; } hw = *h;
+      if (h->type == 7) { if (!card()) return false; hw_on = 1; } else if (h->type == 1 || h->type == 3) { if (!gl_open()) return false; hw_on = 2; } else return false; h->framebuffer = framebuffer; h->proc = find; hw.framebuffer = framebuffer; hw.proc = find; return true;
+    }
+    case 41: if (hw_on != 1) return false; *(const struct hw_d3d **)data = &face; return true;
+    case 15: { struct variable *v = (struct variable *)data; v->value = v->key ? value(v->key) : NULL; return v->value != NULL; }
+    case 17: *(bool *)data = InterlockedExchange(&updated, 0) != 0; return true;
+    case 23: *(void **)data = (void *)rumble; return true;
+    case 27: *(void **)data = (void *)core_log; return true;
+    case 32: av = *(struct av *)data; av_new = 1; return true;
+    case 37: av.shape.wide = ((struct shape *)data)->wide; av.shape.high = ((struct shape *)data)->high; av.shape.aspect = ((struct shape *)data)->aspect; av_new |= 2; return true;
+    case 36: memory_map((const struct retro_memory_map *)data); return true;
+    case 39: *(unsigned *)data = 0; return true;                        /* English */
+    case 42: case 8: case 18: case 34: return true;
+    case 47: *(int *)data = 3; return true;
+    case 49: *(bool *)data = fast != 0; return true;
+    case 51: return true;
+    case 52: *(unsigned *)data = 0; return true;                        /* options in the plain form of case 16 */
+    case 56: *(unsigned *)data = 7; return true;                        /* Direct3D 11 where there is a choice */
+    case 61: *(unsigned *)data = 2; return true;
+    case 11: case 16: case 35: return usual() ? ask(what & 0xFFFF, data) != 0 : false;
+    default: core_log(1, "asked for %u, not here", what & 0xFFFF); return false;
+  }
+}
+static bool env_first(unsigned what, void *data) { if ((what & 0xFFFF) == 44 || (what & 0xFFFF) == 42) return true; if (!data && (what & 0xFFFF) != 8 && (what & 0xFFFF) != 16 && (what & 0xFFFF) != 18 && (what & 0xFFFF) != 36 && (what & 0xFFFF) != 51) return false; return env(what, data); }
+
+/* ---- what Lounge calls, all on the thread that runs the game */
+OUT void co_open(const char *system, const char *saves, const char *file, say_fn s, ask_fn a)
+{
+  { const char *l = getenv("LOUNGE_CORE_LOG"); least = l ? atoi(l) : 3; } home = GetCurrentThreadId(); GetCurrentThreadStackLimits(&low, &top); say = s; ask = a; strncpy(sysdir, system, 1023); strncpy(savedir, saves, 1023); strncpy(self, file, 1023);
+  memset(&av, 0, sizeof av); memset(&pic, 0, sizeof pic); memset(&disc, 0, sizeof disc); memset(&hw, 0, sizeof hw); memset(keys, 0, sizeof keys); memset(axes, 0, sizeof axes); memset(pulls, 0, sizeof pulls); memset((void *)buzz, 0, sizeof buzz); av_new = 0; format = 0; hw_on = 0; sounds = 0; updated = 0; fast = 0; memory_map(NULL);
+}
+OUT void *co_call(int which) { return which == 0 ? (void *)env_first : which == 1 ? (void *)video : which == 2 ? (void *)sample : which == 3 ? (void *)batch : which == 4 ? (void *)poll : (void *)state; }
+/* A value the core may still hold stays until the end. */
+OUT void co_set(const char *key, const char *val)
+{
+  struct option *o, *was; for (o = options; o; o = o->next) if (!strcmp(o->key, key)) break; if (o && !strcmp(o->value, val)) return;
+  if (o) { was = (struct option *)calloc(1, sizeof *was); if (was) { was->value = o->value; was->next = old; old = was; } o->value = _strdup(val); } else { o = (struct option *)calloc(1, sizeof *o); if (!o) return; o->key = _strdup(key); o->value = _strdup(val); o->next = options; options = o; } InterlockedExchange(&updated, 1);
+}
+/* After retro_load_game: the largest picture, as retro_get_system_av_info gives it. */
+OUT int co_begin(const struct av *a) { av = *a; if (hw_on == 2 && !gl_size(max(a->shape.most_wide, a->shape.wide), max(a->shape.most_high, a->shape.high))) return 0; if (hw_on && hw.reset) hw.reset(); return hw_on; }
+OUT void co_run(void (*run)(void), int quick) { fast = quick; if (hw_on == 2) gl_lock(1); run(); if (hw_on == 2) { glFlush(); gl_lock(0); } }
+/* 0 nothing new, 1 rate and shape, 2 the shape alone */
+OUT int co_av(struct av *a) { int n = av_new; if (!n) return 0; av_new = 0; *a = av; if (hw_on == 2 && (n & 1)) gl_size(max(av.shape.most_wide, av.shape.wide), max(av.shape.most_high, av.shape.high)); return n & 1 ? 1 : 2; }
+OUT void co_picture(struct picture *p) { *p = pic; }
+/* What came since the last time. */
+OUT int co_sound(short **p) { int n, room; short *s; AcquireSRWLockExclusive(&ears); n = sounds; s = sound; room = sound_room; sound = heard; sound_room = heard_room; heard = s; heard_room = room; sounds = 0; ReleaseSRWLockExclusive(&ears); *p = heard; return n; }
+OUT void co_input(int port, int k, int lx, int ly, int rx, int ry, int l2, int r2) { if (port < 0 || port > 3) return; keys[port] = (unsigned short)k; axes[port][0] = (short)lx; axes[port][1] = (short)ly; axes[port][2] = (short)rx; axes[port][3] = (short)ry; pulls[port][0] = (short)l2; pulls[port][1] = (short)r2; }
+OUT int co_buzz(int port) { return buzz[port][0] | buzz[port][1] << 16; }
+OUT void co_card(void **d, void **c) { *d = hw_on ? dev : NULL; *c = hw_on ? ctx : NULL; }
+/* Lounge draws with settings of its own, so that the core finds everything as it left it. */
+OUT void co_ours(int on) { if (!ours || !ctx1) return; if (on && !theirs) ID3D11DeviceContext1_SwapDeviceContextState(ctx1, ours, &theirs); else if (!on && theirs) { ID3D11DeviceContext1_SwapDeviceContextState(ctx1, theirs, NULL); DROP(theirs); } }
+OUT int co_lost(void) { return dev && ID3D11Device_GetDeviceRemovedReason(dev) != S_OK; }
+OUT const struct retro_memory_map *co_map(void) { return map.num_descriptors ? &map : NULL; }
+OUT int co_discs(int *now) { *now = disc.index ? (int)disc.index() : 0; return disc.count ? (int)disc.count() : 0; }
+OUT int co_disc(int i) { return disc.eject && disc.set && disc.eject(true) && disc.set((unsigned)i) && disc.eject(false); }
+/* The picture on the graphics card as plain memory: BGRA, four bytes each, from the top. */
+OUT int co_read(unsigned char *to)
+{
+  D3D11_MAPPED_SUBRESOURCE m; D3D11_TEXTURE2D_DESC d; int x, y, swap; if (!pic.hard || !tex) return 0; if (!stage) { d = texd; d.BindFlags = 0; d.Usage = D3D11_USAGE_STAGING; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ; if (FAILED(ID3D11Device_CreateTexture2D(dev, &d, NULL, &stage))) return 0; }
+  ID3D11DeviceContext_CopyResource(ctx, (ID3D11Resource *)stage, (ID3D11Resource *)tex); if (FAILED(ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)stage, 0, D3D11_MAP_READ, 0, &m))) return 0; swap = texd.Format == DXGI_FORMAT_R8G8B8A8_UNORM;
+  for (y = 0; y < pic.high; y++) { const unsigned char *s = (const unsigned char *)m.pData + (size_t)(pic.flip ? pic.high - 1 - y : y) * m.RowPitch; unsigned char *t = to + (size_t)y * pic.wide * 4; if (!swap) memcpy(t, s, (size_t)pic.wide * 4); else for (x = 0; x < pic.wide; x++, s += 4, t += 4) { t[0] = s[2]; t[1] = s[1]; t[2] = s[0]; t[3] = 255; } } ID3D11DeviceContext_Unmap(ctx, (ID3D11Resource *)stage, 0); return 1;
+}
+OUT void co_end(void) { if (hw_on && hw.destroy) hw.destroy(); hw.destroy = NULL; }
+OUT void co_close(void)
+{
+  struct option *o; if (hw_on == 2) gl_close(); forget(); if (ctx) { ID3D11DeviceContext_ClearState(ctx); ID3D11DeviceContext_Flush(ctx); } DROP(ours); DROP(theirs); DROP(ctx1); DROP(ctx); DROP(dev); hw_on = 0; memset(&pic, 0, sizeof pic); memory_map(NULL);
+  while ((o = options) != NULL) { options = o->next; free(o->key); free(o->value); free(o); } while ((o = old) != NULL) { old = o->next; free(o->value); free(o); } free(soft); soft = NULL; soft_size = 0;
+}

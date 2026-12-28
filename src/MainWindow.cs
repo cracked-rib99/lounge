@@ -435,6 +435,7 @@ namespace Lounge
                 if (runner.Current == g) { runner.Resume(); return; }
                 Toast(runner.Current.Title + " is still running. Quit it from the menu first."); Sound.Back(); return;
             }
+            if (Cores.Busy && Player.Can(g)) { Toast("The cores are being updated. Try again in a moment"); Sound.Back(); return; }
             if (!runner.DryRun) { var need = Emulator.Needs(g.Platform); if (need == "Needs a BIOS") { Sound.Ok(); BiosMenu(); return; } if (need == "Needs Xbox files") { Sound.Ok(); XboxMenu(); return; } }
             Sound.Ok();
             try { began = DateTime.UtcNow; runner.Launch(g); if (!runner.DryRun && !Player.Can(g)) stage.Begin(g); } catch (Exception e) { Store.Log("Launch " + g.Title + ": " + e.Message); Toast("Could not start " + g.Title + ": " + e.Message); return; }
@@ -529,6 +530,7 @@ namespace Lounge
                 m.Add(I("Emulators", EmulatorsMenu, null, true));
                 m.Add(I("TheGamesDB", GamesDbMenu, GamesDb.Busy ? "Working" : !GamesDb.Ready ? "Not set up" : "On", true));
                 m.Add(I("RetroAchievements", RetroMenu, Retro.Ready ? "On" : "Not set up", true));
+                m.Add(I("Cores", CoresMenu, Cores.Busy ? "Working" : Player.Units.Count(Cores.Here) + " of " + Player.Units.Length, true));
                 m.Add(I("Update anti-cheat list", UpdateAntiCheat, AntiCheat.Busy ? "Updating" : AntiCheat.When == 0 ? "Built-in copy" : Ui.Ago(AntiCheat.When)));
                 m.Add(I("Discord", DiscordMenu, !Discord.Ready ? "Not set up" : Store.Settings.Discord ? "On" : "Off", true));
                 m.Add(I("Notifications", NewsMenu, Store.Settings.Notices ? "On" : "Off", true));
@@ -700,7 +702,15 @@ namespace Lounge
                 else if (s.StartsWith("over:")) { runner.Current = s[5] == '@' ? All.Where(g => g.Platform == s.Substring(6)).OrderByDescending(g => g.Cover != null).FirstOrDefault() ?? new Game { Id = "test", Title = "A game for " + s.Substring(6), Platform = s.Substring(6) } : All.First(g => g.Title == s.Substring(5)); runner.Seen = true; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 4380; OpenOver(); }   // as if that game were running
                 else if (s == "over") Store.Log("overlay: opened=" + OpenOver() + " live=" + over.Live);
                 else if (s.StartsWith("oshot:")) { await Task.Delay(300); over.UpdateLayout(); var r = new RenderTargetBitmap(1920, 1080, 96, 96, PixelFormats.Pbgra32); r.Render(over.View); var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) enc.Save(f); }
-                else if (s.StartsWith("play:")) { runner.Inner = true; Play(All.First(g => g.Title == s.Substring(5) && Player.Can(g))); for (int i = 0; i < 200 && !InGame; i++) await Task.Delay(50); Store.Log("in game " + InGame); }
+                else if (s.StartsWith("play:")) { runner.Inner = true; Play(All.FirstOrDefault(g => g.Title == s.Substring(5) && Player.Can(g)) ?? All.First(g => Player.Can(g) && g.Rom.IndexOf(s.Substring(5), StringComparison.OrdinalIgnoreCase) >= 0)); for (int i = 0; i < 200 && !InGame; i++) await Task.Delay(50); Store.Log("in game " + InGame); }
+                else if (s == "keep" || s == "fetch") { var c = Player.Now.core; var w = System.Diagnostics.Stopwatch.StartNew(); long f0 = c.Frames; bool ok = await Task.Run(() => s == "keep" ? c.Keep(0) : c.Fetch(0)); Store.Log(s + " " + ok + " in " + w.ElapsedMilliseconds + " ms, " + (File.Exists(c.StateFile(0)) ? new FileInfo(c.StateFile(0)).Length >> 10 : 0) + " KB, frame " + f0); }
+                else if (s == "disc") { int at = 0, n = 0; bool ok = await Task.Run(() => { var c = Player.Now.core; n = c.Discs(out at); return n > 1 && c.Disc((at + 1) % n); }); Store.Log("disc " + at + " of " + n + " changed " + ok); }
+                else if (s.StartsWith("goalsign:")) { var v = s.Split(':'); try { await Task.Run(() => Goals.SignIn(v[1], v[2])); Store.Log("signed in as " + Goals.User); } catch (Exception e) { Store.Log("sign-in: " + e.Message); } }
+                else if (s == "goals") { var o = Player.Now.Goals; Store.Log("goals live=" + o.Live + " " + o.Title + ": " + string.Join(" | ", o.List.Select(m => m.Name + (m.Got ? " got" : "") + " " + m.Extra))); }
+                else if (s.StartsWith("hashes:")) { string h = s.Substring(7); foreach (var g in All.Where(x => x.Platform == h && x.Rom != null)) Store.Log("hash " + (await Task.Run(() => Goals.Hash(h, g.Rom)) ?? "none") + " " + System.IO.Path.GetFileName(g.Rom)); }
+                else if (s == "backup") { var g = runner.Current ?? Player.Now.Game; Store.Log("backup: " + (Backups.Make(g, DateTime.UtcNow.AddYears(-20)) ?? "made, " + Backups.Of(g)[0].Size + " bytes")); }
+                else if (s == "coresdone") { while (Cores.Busy) await Task.Delay(50); await Task.Delay(300); Store.Log("cores: " + string.Join(" | ", Player.Units.Select(u => u.File + " " + Cores.Say(u) + " " + Cores.Built(u) + (Cores.HasOld(u) ? " +old" : "")))); }
+                else if (s == "hints") { var c = Player.Now.core; Store.Log("Buttons: " + string.Join("; ", c.Hints) + " | " + c.Frames + " frames"); }
                 else if (s.StartsWith("hold:")) { var v = s.Split(':'); await Task.Run(() => Player.Now.Hold(int.Parse(v[1]), int.Parse(v[2]))); }
                 else if (s == "frames") Store.Log("frames " + (Player.Now == null ? "none" : Player.Now.core.Frames + " drawn " + seen + " paused " + Pause.On));
                 else if (s == "direct" || s == "beat") { direct = true; Display.Beat = s == "beat"; }
@@ -768,6 +778,7 @@ namespace Lounge
             MainWindow.OnScreen = Array.IndexOf(a, "--onscreen") >= 0;
             if (arg("--test") != null) DiscordPanel.App = arg("--discordapp");
             if (arg("--test") != null) Discord.Pipe = arg("--discord");             // a test never touches the real Discord
+            if (arg("--cores") != null && arg("--cores").StartsWith("http://localhost:")) Cores.Server = arg("--cores");   // tests only
             if (arg("--retro") != null && arg("--retro").StartsWith("http://localhost:")) Retro.Server = Retro.Media = arg("--retro");   // tests only
             if (arg("--test") != null && arg("--config") != null) Store.ConfigFile = arg("--config");
             if (arg("--steam") != null) SteamMedals.Root = arg("--steam");           // tests only

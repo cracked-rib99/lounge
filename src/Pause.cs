@@ -17,6 +17,7 @@ namespace Lounge
         [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
         [StructLayout(LayoutKind.Sequential)] struct Buzz { public ushort Left, Right; }
         [DllImport("xinput1_4.dll")] static extern int XInputSetState(int i, ref Buzz b);
+        public static void Shake(int pad, int strong, int weak) { var b = new Buzz { Left = (ushort)strong, Right = (ushort)weak }; XInputSetState(pad, ref b); }
 
         class Held { public IntPtr Process, Change; }
         static readonly List<Held> held = new List<Held>(); static readonly object gate = new object(); static volatile bool want, on; static volatile string why;
