@@ -21,14 +21,14 @@ namespace Lounge
         static DateTime Now { get { return Fixed ?? DateTime.Now; } }
         readonly Viewport3D view = new Viewport3D { ClipToBounds = false, IsHitTestVisible = false }; readonly ModelVisual3D all = new ModelVisual3D(); readonly Ellipse glow = new Ellipse();
         readonly AxisAngleRotation3D turn = new AxisAngleRotation3D(new Vector3D(0, 1, 0), 0), tilt = new AxisAngleRotation3D(new Vector3D(1, 0, 0), 0); readonly ScaleTransform zoom = new ScaleTransform(1, 1), pop = new ScaleTransform(1, 1);
-        readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) }; readonly Dictionary<Look, ClockModel> made = new Dictionary<Look, ClockModel>(); ClockModel worn; Look look; string shown; int second = -1; double t; bool leaving;
+        readonly Beat timer; readonly Dictionary<Look, ClockModel> made = new Dictionary<Look, ClockModel>(); ClockModel worn; Look look; string shown; int second = -1; double t; bool leaving;
 
         public Clock()
         {
             IsHitTestVisible = false; Height = Tall; LayoutTransform = zoom; RenderTransform = pop; RenderTransformOrigin = new Point(.5, .5); VerticalAlignment = VerticalAlignment.Center; Children.Add(glow); Children.Add(view);
             var lights = new Model3DGroup(); lights.Children.Add(new AmbientLight(Color.FromRgb(150, 150, 150))); lights.Children.Add(new DirectionalLight(Color.FromRgb(190, 190, 190), new Vector3D(.5, -.8, -.6))); lights.Children.Add(new DirectionalLight(Color.FromRgb(80, 80, 80), new Vector3D(-.8, .5, -.3)));
             view.Children.Add(new ModelVisual3D { Content = lights }); view.Children.Add(all); var tg = new Transform3DGroup(); tg.Children.Add(new RotateTransform3D(turn)); tg.Children.Add(new RotateTransform3D(tilt)); all.Transform = tg;
-            timer.Tick += (s, e) => { t += .033; Pose(); }; Refresh();
+            timer = new Beat(30, dt => { t += dt; Pose(); }); Refresh();
         }
 
         public void Run(bool on) { if (on && !Ui.NoAnim) timer.Start(); else timer.Stop(); }

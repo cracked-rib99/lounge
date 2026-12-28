@@ -113,19 +113,21 @@ namespace Lounge
         // The backdrop, and a second layer that drifts in front of it.
         public BitmapSource[] Layers()
         {
-            var hit = big.FirstOrDefault(x => x.Key == Name); if (hit.Value != null) { big.Remove(hit); big.AddFirst(hit); return hit.Value; } const double k = 1600 / 1920.0;
+            lock (big) { var hit = big.FirstOrDefault(x => x.Key == Name); if (hit.Value != null) { big.Remove(hit); big.AddFirst(hit); return hit.Value; } } const double k = 1600 / 1920.0;
             var two = new[] { Render(1600, 900, d => { d.PushTransform(new ScaleTransform(k, k)); Base(d); if (Far != null) Far(new Brushwork(d)); }), Near == null ? null : Render(1600, 900, d => { d.PushTransform(new ScaleTransform(k, k)); Near(new Brushwork(d)); }) };
-            big.AddFirst(new KeyValuePair<string, BitmapSource[]>(Name, two)); if (big.Count > 5) big.RemoveLast(); return two;
+            lock (big) { big.AddFirst(new KeyValuePair<string, BitmapSource[]>(Name, two)); if (big.Count > 4) big.RemoveLast(); } return two;
         }
+        // While a game runs, only what is worn is kept.
+        public static void Trim() { lock (big) while (big.Count > 1) big.RemoveLast(); }
         public BitmapSource Tile()
         {
-            BitmapSource b; if (small.TryGetValue(Name, out b)) return b;          // the right-hand part, where most of the drawing is
-            return small[Name] = Render(560, 316, d => { d.PushTransform(new ScaleTransform(.4, .4)); d.PushTransform(new TranslateTransform(-520, 0)); Base(d); if (this == Xbox) d.DrawImage(Backdrop.Cells, new Rect(0, 0, 1920, 1080)); else { Far(new Brushwork(d)); Near(new Brushwork(d)); } });
+            BitmapSource b; lock (small) if (small.TryGetValue(Name, out b)) return b;          // the right-hand part, where most of the drawing is
+            b = Render(560, 316, d => { d.PushTransform(new ScaleTransform(.4, .4)); d.PushTransform(new TranslateTransform(-520, 0)); Base(d); if (this == Xbox) d.DrawImage(Backdrop.Cells, new Rect(0, 0, 1920, 1080)); else { Far(new Brushwork(d)); Near(new Brushwork(d)); } }); lock (small) return small[Name] = b;
         }
         public BitmapSource Face()
         {
-            BitmapSource b; if (faces.TryGetValue(Name, out b)) return b;
-            return faces[Name] = Render(420, 420, d => { d.PushTransform(new TranslateTransform(210, 210)); d.PushTransform(new ScaleTransform(2.9, 2.9)); var p = new Brushwork(d); if (Badge != null) Badge(p); else { p.Round(0, 0, 56, C(0x123A08)); p.Ring(0, 0, 54, 3, C(0xA0E220)); foreach (var a in new[] { 40, 140, 220, 320 }) p.Blade(a, 46, C(0xC8F060)); p.Jewel(0, 0, 13, C(0xD8F078)); } });
+            BitmapSource b; lock (faces) if (faces.TryGetValue(Name, out b)) return b;
+            b = Render(420, 420, d => { d.PushTransform(new TranslateTransform(210, 210)); d.PushTransform(new ScaleTransform(2.9, 2.9)); var p = new Brushwork(d); if (Badge != null) Badge(p); else { p.Round(0, 0, 56, C(0x123A08)); p.Ring(0, 0, 54, 3, C(0xA0E220)); foreach (var a in new[] { 40, 140, 220, 320 }) p.Blade(a, 46, C(0xC8F060)); p.Jewel(0, 0, 13, C(0xD8F078)); } }); lock (faces) return faces[Name] = b;
         }
     }
 
@@ -259,7 +261,7 @@ namespace Lounge
     class Scenery : Grid
     {
         class Layer : Grid { public readonly Image Far = new Image { Stretch = Stretch.UniformToFill }, Near = new Image { Stretch = Stretch.UniformToFill }; public Layer() { IsHitTestVisible = false; Opacity = 0; Children.Add(Far); Children.Add(Near); } }
-        readonly Layer[] two = { new Layer(), new Layer() }; int top; Look want = Look.Xbox; readonly DispatcherTimer wait = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(110) }; readonly TranslateTransform far = new TranslateTransform(), near = new TranslateTransform(); readonly List<AnimationClock> clocks = new List<AnimationClock>();
+        readonly Layer[] two = { new Layer(), new Layer() }; int top; Look want = Look.Xbox, shown = Look.Xbox; readonly DispatcherTimer wait = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(110) }; readonly TranslateTransform far = new TranslateTransform(), near = new TranslateTransform(); readonly List<AnimationClock> clocks = new List<AnimationClock>();
         public Scenery()
         {
             IsHitTestVisible = false; ClipToBounds = true; foreach (var l in two) { Children.Add(l); foreach (var i in new[] { l.Far, l.Near }) { var g = new TransformGroup(); g.Children.Add(new ScaleTransform(1.045, 1.045)); g.Children.Add(i == l.Far ? far : near); i.RenderTransform = g; i.RenderTransformOrigin = new Point(.5, .5); } }
@@ -267,9 +269,10 @@ namespace Lounge
         }
         // Waits a moment, so flicking through platforms does not draw every one on the way.
         public void Show(Look l) { if (l == want) return; want = l; wait.Stop(); if (Ui.NoAnim) Put(); else wait.Start(); }
-        void Put()
+        async void Put()
         {
-            var old = two[top]; top = 1 - top; var now = two[top]; if (want != Look.Xbox) { var p = want.Layers(); now.Far.Source = p[0]; now.Near.Source = p[1]; } SetZIndex(now, 1); SetZIndex(old, 0);
+            var l = want; BitmapSource[] p = null; if (l != Look.Xbox) { p = await Press.Run(l.Layers, () => want == l); if (want != l || p == null) return; } if (l == shown) return; shown = l;
+            var old = two[top]; top = 1 - top; var now = two[top]; if (want != Look.Xbox) { now.Far.Source = p[0]; now.Near.Source = p[1]; } SetZIndex(now, 1); SetZIndex(old, 0);
             if (want == Look.Xbox) { now.Far.Source = now.Near.Source = null; Ui.To(old, OpacityProperty, 0, 320); now.BeginAnimation(OpacityProperty, null); now.Opacity = 0; } else { Ui.From(now, OpacityProperty, 0, 1, 320); Ui.From(old, OpacityProperty, old.Opacity, 0, 10, 330); }
         }
         public void Run(bool on)

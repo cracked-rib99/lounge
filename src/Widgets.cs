@@ -15,7 +15,7 @@ using System.Windows.Threading;
 
 namespace Lounge
 {
-    static class Ui
+    static partial class Ui
     {
         public static readonly FontFamily Text = new FontFamily("Bahnschrift, Segoe UI"), Icons = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
         // The colours of the look being worn. These brushes are shared and never frozen: Look.Wear recolours them, and all that uses them.
@@ -26,7 +26,7 @@ namespace Lounge
         public static readonly Brush Glass = G(Look.Xbox.Glass1, Look.Xbox.Glass2), Lit = G(Look.Xbox.Lit1, Look.Xbox.Lit2), Edge = G(Look.Xbox.Edge1, Look.Xbox.Edge2), Sheet = G(Look.Xbox.Sheet1, Look.Xbox.Sheet2);
         static Brush B2(byte a, Color c) { return S(Color.FromArgb(a, c.R, c.G, c.B)); }
         // Panels keep to the look's corners, from square to fully round.
-        public static void Corners(Grid panel, double radius) { double r = 4 + (radius - 4) * Look.Now.Round; ((Border)panel.Children[0]).CornerRadius = ((Border)panel.Children[1]).CornerRadius = new CornerRadius(r); ((Border)panel.Children[2]).CornerRadius = new CornerRadius(Math.Max(0, r - 7)); }
+        public static void Corners(Grid panel, double radius) { double r = 4 + (radius - 4) * Look.Now.Round; ((Border)((Decorator)panel.Children[0]).Child).CornerRadius = ((Border)panel.Children[1]).CornerRadius = new CornerRadius(r); ((Border)panel.Children[2]).CornerRadius = new CornerRadius(Math.Max(0, r - 7)); }
         public static bool NoAnim;
 
         public static Brush B(byte a, byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromArgb(a, r, g, b)); x.Freeze(); return x; }
@@ -71,7 +71,7 @@ namespace Lounge
         public static Grid Panel(UIElement content, double radius = 30)
         {
             var g = new Grid(); var c = new CornerRadius(radius);
-            g.Children.Add(new Border { CornerRadius = c, BorderThickness = new Thickness(5), BorderBrush = Glow, Effect = new BlurEffect { Radius = 26 } });
+            g.Children.Add(new Decorator { Child = new Border { CornerRadius = c, BorderThickness = new Thickness(5), BorderBrush = Glow, Effect = new BlurEffect { Radius = 26 } }, CacheMode = new BitmapCache(.75), IsHitTestVisible = false });       // kept as a picture, or it would be blurred again whenever a line inside changes
             g.Children.Add(new Border { CornerRadius = c, BorderThickness = new Thickness(3), BorderBrush = Edge, Background = Glass });
             g.Children.Add(new Border { CornerRadius = new CornerRadius(radius - 7), BorderThickness = new Thickness(1), BorderBrush = Hair, Margin = new Thickness(8), IsHitTestVisible = false });
             g.Children.Add(content); return g;
@@ -113,12 +113,12 @@ namespace Lounge
                     catch (Exception e) { Store.Log("Picture " + path + ": " + e.Message); return null; }
                 });
                 if (b == null) { if (wanted()) done(null); return; }
-                if (!cache.ContainsKey(path)) { cache[path] = b; order.Enqueue(path); if (order.Count > 30) cache.Remove(order.Dequeue()); }
-                if (wanted()) done(b);
+                if (!cache.ContainsKey(path)) { cache[path] = b; order.Enqueue(path); if (order.Count > 16) cache.Remove(order.Dequeue()); }
+                Press.Made(); if (wanted()) done(b);
             }
             finally { Pending--; }
         }
-        public static void Forget() { cache.Clear(); order.Clear(); }
+        public static void Forget() { cache.Clear(); order.Clear(); Press.Forget(); }
     }
 
     // A capsule-shaped line: label on the left, value on the right. Lights up when selected.
@@ -141,8 +141,15 @@ namespace Lounge
         {
             if (on == lit) return; lit = on;
             body.Background = on ? Ui.Lit : bare ? null : Ui.Glass; label.Foreground = on ? Ui.Ink : Ui.Body; value.Foreground = on ? Ui.Ink : Ui.Dim;
-            body.Effect = on ? new DropShadowEffect { Color = Ui.Lime, BlurRadius = bare ? 22 : 46, ShadowDepth = 0, Opacity = bare ? .7 : .95 } : null;
+            body.Effect = on ? Ui.Halo(bare) : null;
         }
+    }
+
+    // The glow round a lit line, made once for each colour.
+    static partial class Ui
+    {
+        static readonly Dictionary<string, Effect> halos = new Dictionary<string, Effect>();
+        public static Effect Halo(bool small) { Effect e; string k = Lime + "|" + small; if (!halos.TryGetValue(k, out e)) { halos[k] = e = new DropShadowEffect { Color = Lime, BlurRadius = small ? 22 : 46, ShadowDepth = 0, Opacity = small ? .7 : .95 }; e.Freeze(); } return e; }
     }
 
     // A framed list of games. A fixed set of lines is reused while scrolling, so length does not matter.

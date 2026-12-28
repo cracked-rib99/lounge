@@ -35,7 +35,7 @@ namespace Lounge
         delegate void SetN(IntPtr o, int at, int n, ref IntPtr v); delegate void SetP(IntPtr o, IntPtr s, IntPtr a, int n); delegate void SetT(IntPtr o, int n, ref IntPtr v, IntPtr depth); delegate void SetV(IntPtr o, int n, ref View v); delegate void Void1(IntPtr o, int a); delegate void VoidP(IntPtr o, IntPtr a); delegate void Void2(IntPtr o, int a, int b);
         delegate void Update(IntPtr o, IntPtr res, int sub, IntPtr box, IntPtr data, int row, int depth); delegate void Copy(IntPtr o, IntPtr to, IntPtr from); delegate int Map(IntPtr o, IntPtr r, int sub, int type, int flags, out Mapped m); delegate void Unmap(IntPtr o, IntPtr r, int sub); delegate void Plain(IntPtr o);
 
-        static readonly Dictionary<Tuple<IntPtr, Type>, Delegate> calls = new Dictionary<Tuple<IntPtr, Type>, Delegate>();       // a method of a COM object by its place in the table; only the game's thread comes here
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<Tuple<IntPtr, Type>, Delegate> calls = new System.Collections.Concurrent.ConcurrentDictionary<Tuple<IntPtr, Type>, Delegate>();       // a method of a COM object by its place in the table
         static T V<T>(IntPtr o, int slot) where T : class { var p = Marshal.ReadIntPtr(Marshal.ReadIntPtr(o), slot * IntPtr.Size); var key = Tuple.Create(p, typeof(T)); Delegate d; if (!calls.TryGetValue(key, out d)) calls[key] = d = Marshal.GetDelegateForFunctionPointer(p, typeof(T)); return d as T; }
         static void Free(ref IntPtr p) { if (p != IntPtr.Zero) V<Rel>(p, 2)(p); p = IntPtr.Zero; }
         static void Ok(int r, string what) { if (r < 0) throw new COMException(what, r); }
@@ -66,6 +66,11 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
             var id = new Guid("77db970f-6276-48ba-ba28-070143b4392c"); IntPtr p; if (V<Query>(device, 0)(device, ref id, out p) >= 0) { V<Int1>(p, 12)(p, 1); Free(ref p); }                  // one picture waiting at most, so a press shows soon
             id = new Guid("7b7166ec-21c7-44ae-b21a-c9ae321ae369"); if (V<Query>(chain, 6)(chain, ref id, out p) >= 0) { V<Assoc>(p, 8)(p, window, 3); Free(ref p); }                       // Alt + Enter is not for DXGI
             vs = Compile("vs", "vs_4_0", 12); ps = Compile("ps", "ps_4_0", 15); var s = new SampDesc { Filter = 0x14, U = 3, V = 3, W = 3, Compare = 1, Aniso = 1, Max = float.MaxValue }; Ok(V<MakeS>(device, 23)(device, ref s, out sampler), "sampler"); var c = new BufDesc { Size = 32, Bind = 4 }; Ok(V<MakeB>(device, 3)(device, ref c, IntPtr.Zero, out constants), "constants"); Target();
+        }
+        public static byte[] Build(string text, string entry, string kind)
+        {
+            var t = Encoding.ASCII.GetBytes(text); IntPtr code, bad; int e = D3DCompile(t, (UIntPtr)t.Length, null, IntPtr.Zero, IntPtr.Zero, entry, kind, 0, 0, out code, out bad); if (e < 0 && bad != IntPtr.Zero) Store.Log("Shader: " + Marshal.PtrToStringAnsi(V<Ptr>(bad, 3)(bad))); Free(ref bad); Ok(e, "shader");
+            var b = new byte[(int)V<Ptr>(code, 4)(code)]; Marshal.Copy(V<Ptr>(code, 3)(code), b, 0, b.Length); Free(ref code); return b;
         }
         IntPtr Compile(string entry, string kind, int slot)
         {

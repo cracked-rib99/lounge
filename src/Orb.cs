@@ -21,7 +21,7 @@ namespace Lounge
         const int C = 760, N = 560, Frames = 40; const double Extent = 2, Loop = 11;   // shell picture spans +-2 core radii; seconds per loop
         readonly WriteableBitmap shell = new WriteableBitmap(N, N, 96, 96, PixelFormats.Pbgra32, null);
         readonly int[][] frames = new int[Frames][]; readonly int[] mix = new int[N * N];
-        readonly DispatcherTimer timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
+        readonly Beat timer;
         readonly ScaleTransform zoom = new ScaleTransform(1, 1), beat = new ScaleTransform(1, 1), wave = new ScaleTransform(0, 0); readonly TranslateTransform move = new TranslateTransform(), sway = new TranslateTransform();
         readonly Ellipse halo, ring; readonly Image flare; double t; int ready;
 
@@ -42,11 +42,12 @@ namespace Lounge
             var fl = new RadialGradientBrush(Color.FromArgb(255, 255, 255, 214), Color.FromArgb(0, 226, 236, 60)); fl.Freeze();
             var light = new Ellipse { Width = Size * 1.15, Height = Size * 1.15, Fill = fl }; flare = new Image();
             var core = new Canvas(); core.Children.Add(Pic(DrawCore(), Size)); core.RenderTransform = sway; glow = light; light.Opacity = 0; core.Children.Add(Ui.At(light, -light.Width / 2, -light.Height / 2));
-            Children.Add(Ui.At(ring, -ring.Width / 2, -ring.Height / 2)); Children.Add(Ui.At(halo, -halo.Width / 2, -halo.Height / 2)); Children.Add(core); sign.RenderTransform = sway; Children.Add(sign); Children.Add(Pic(shell, Size * Extent));
+            Children.Add(Ui.At(ring, -ring.Width / 2, -ring.Height / 2)); Children.Add(Ui.At(halo, -halo.Width / 2, -halo.Height / 2)); Children.Add(core); sign.RenderTransform = sway; Children.Add(sign); var flat = Pic(shell, Size * Extent); Children.Add(flat); blend = Blend.Make(); if (blend != null) { glass = new Rectangle { Width = Size * Extent, Height = Size * Extent, Fill = Brushes.Black, Effect = blend, Visibility = Visibility.Hidden }; Children.Add(Ui.At(glass, -Size * Extent / 2, -Size * Extent / 2)); }
             var tg = new TransformGroup(); tg.Children.Add(beat); tg.Children.Add(zoom); tg.Children.Add(move); RenderTransform = tg;
-            frames[0] = DrawShell(0); ready = 1; Show(); timer.Tick += (s, e) => { t += .033; sign.Step(.033); Show(); };
-            if (!Ui.NoAnim) Task.Run(() => { Parallel.For(1, Frames, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, i => frames[i] = DrawShell(i * 2 * Math.PI / Frames)); ready = Frames; });
+            frames[0] = DrawShell(0); ready = 1; Show(); timer = new Beat(60, dt => { t += dt; sign.Step(dt); Show(); });
+            if (!Ui.NoAnim) Task.Run(() => { Parallel.For(1, Frames, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, i => frames[i] = DrawShell(i * 2 * Math.PI / Frames)); if (blend != null) { var all = frames.Select(f => { var b = BitmapSource.Create(N, N, 96, 96, PixelFormats.Pbgra32, null, f, N * 4); b.Freeze(); var p = new ImageBrush(b); p.Freeze(); return p; }).ToArray(); Dispatcher.BeginInvoke(new Action(() => { shells = all; Show(); glass.Visibility = Visibility.Visible; flat.Visibility = Visibility.Hidden; Array.Clear(frames, 1, Frames - 1); })); } ready = Frames; });
         }
+        readonly Blend blend; readonly Rectangle glass; ImageBrush[] shells; int at = -1;
         readonly Ellipse glow; readonly Emblem sign = new Emblem();
         // Shows the sign for a choice inside the orb. Null: just the orb.
         public void Hold(string what, string picture = null) { sign.Show(what, picture); }
@@ -54,6 +55,7 @@ namespace Lounge
 
         public void MoveTo(double x, double y, double size, int ms = 620)
         {
+            timer.Gap = .93 / (size > 200 ? 60 : 20);      // in the corner of a page its movement is hardly seen
             Ui.To(move, TranslateTransform.XProperty, x, ms); Ui.To(move, TranslateTransform.YProperty, y, ms);
             Ui.To(zoom, ScaleTransform.ScaleXProperty, size / Size, ms); Ui.To(zoom, ScaleTransform.ScaleYProperty, size / Size, ms);
         }
@@ -69,8 +71,12 @@ namespace Lounge
         void Show()
         {
             sway.X = Math.Sin(t * .55) * 5; sway.Y = Math.Sin(t * .8 + 1) * 4; halo.Opacity = .72 + .2 * Math.Sin(t * 1.5);
+            if (shells != null)      // the graphics card blends
+            {
+                double f = t / Loop * Frames; int i = (int)f % Frames; if (i != at) { at = i; blend.A = shells[i]; blend.B = shells[(i + 1) % Frames]; } blend.K = f - Math.Floor(f); return;
+            }
             int[] src = frames[0];
-            if (ready == Frames)
+            if (ready == Frames && blend == null)
             {
                 double f = t / Loop * Frames; int i = (int)f % Frames; uint k = (uint)((f - Math.Floor(f)) * 256), j = 256 - k; int[] a = frames[i], b = frames[(i + 1) % Frames];
                 for (int p = 0; p < mix.Length; p++)
@@ -173,6 +179,20 @@ namespace Lounge
     }
 
     // Deep green with a web of cells, like the inside of the machine. Drawn once.
+    // One picture turning into another, done by the graphics card.
+    class Blend : System.Windows.Media.Effects.ShaderEffect
+    {
+        static System.Windows.Media.Effects.PixelShader shader; static bool tried;
+        public static Blend Make()
+        {
+            if (!tried) { tried = true; try { var s = new System.Windows.Media.Effects.PixelShader(); s.SetStreamSource(new System.IO.MemoryStream(Display.Build("sampler2D a : register(s0); sampler2D b : register(s1); float k : register(c0); float4 main(float2 uv : TEXCOORD) : COLOR { return lerp(tex2D(a, uv), tex2D(b, uv), k); }", "main", "ps_2_0"))); s.Freeze(); shader = s; } catch (Exception e) { Store.Log("Blend: " + e.Message); } }
+            return shader == null ? null : new Blend();
+        }
+        Blend() { PixelShader = shader; UpdateShaderValue(AProperty); UpdateShaderValue(BProperty); UpdateShaderValue(KProperty); }
+        static readonly DependencyProperty AProperty = RegisterPixelShaderSamplerProperty("A", typeof(Blend), 0), BProperty = RegisterPixelShaderSamplerProperty("B", typeof(Blend), 1), KProperty = DependencyProperty.Register("K", typeof(double), typeof(Blend), new UIPropertyMetadata(0.0, PixelShaderConstantCallback(0)));
+        public Brush A { set { SetValue(AProperty, value); } } public Brush B { set { SetValue(BProperty, value); } } public double K { set { SetValue(KProperty, value); } }
+    }
+
     class Backdrop : FrameworkElement
     {
         static ImageSource web; public static ImageSource Cells { get { return web ?? (web = Web(1920, 1080)); } }

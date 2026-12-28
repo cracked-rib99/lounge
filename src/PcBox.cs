@@ -80,7 +80,7 @@ namespace Lounge
                 double want = w / (h - top), have = (double)art.PixelWidth / art.PixelHeight, slack = Math.Max(1 / 1.06, Math.Min(1.06, want / have)), u = 1, v = 1; have *= slack; if (have > want) u = want / have; else v = have / want;
                 all.Children.Add(new Border { Background = new ImageBrush(art) { Stretch = Stretch.Fill, Viewbox = new Rect((1 - u) / 2, (1 - v) / 2, u, v) } });
             }
-            return (BitmapSource)CaseView.Picture(all, w, h).ImageSource;
+            return CaseView.Shot(all, w, h);
         }
         // Without a cover: the shop's colours, its logo as a watermark, and the title.
         static FrameworkElement Blank(Game g, Style s)

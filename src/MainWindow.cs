@@ -239,12 +239,13 @@ namespace Lounge
         readonly DispatcherTimer toastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.5) }, idle = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.5) };
         Page[] page; int tab; bool scanning; volatile bool front; readonly bool test; Point lastMouse = new Point(-1, -1); IntPtr handle;
 
+        public static bool Big;                                  // tests only: as large as the real screen, to measure speed
         public static bool OnScreen;                             // tests only: use the real screen and focus
         public MainWindow(bool test)
         {
             this.test = test; Title = "Lounge"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; Background = Brushes.Black;
             WindowStartupLocation = WindowStartupLocation.Manual; UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
-            if (test) { if (OnScreen) { Left = Top = 0; Width = SystemParameters.PrimaryScreenWidth; Height = SystemParameters.PrimaryScreenHeight; } else { Left = -9000; Top = 0; Width = 1920; Height = 1080; ShowActivated = false; } ShowInTaskbar = false; runner.DryRun = true; Sound.Mute = true; Ui.NoAnim = true; }
+            if (test) { if (OnScreen) { Left = Top = 0; Width = SystemParameters.PrimaryScreenWidth; Height = SystemParameters.PrimaryScreenHeight; } else { Left = -9000; Top = 0; Width = Big ? SystemParameters.PrimaryScreenWidth : 1920; Height = Big ? SystemParameters.PrimaryScreenHeight : 1080; ShowActivated = false; } ShowInTaskbar = false; runner.DryRun = true; Sound.Mute = true; Ui.NoAnim = true; }
             else { Left = 0; Top = 0; Width = SystemParameters.PrimaryScreenWidth; Height = SystemParameters.PrimaryScreenHeight; }
             root.Children.Add(new Backdrop { IsHitTestVisible = false }); root.Children.Add(scenery);
             var orbs = new Canvas { IsHitTestVisible = false }; orbs.Children.Add(Orb); orbs.Children.Add(badge); root.Children.Add(intro.Veil); root.Children.Add(orbs); root.Children.Add(burst); root.Children.Add(intro.Sparks);
@@ -275,7 +276,7 @@ namespace Lounge
             idle.Tick += (s, e) => { idle.Stop(); Cursor = Cursors.None; };
             var tick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; tick.Tick += (s, e) => Status(); tick.Start(); Status();
 
-            runner.Started = () => { var g = runner.Current; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Post(() => { if (Player.Now != null) GameIn(Player.Now); else if (!stage.Holding) EndStarting(); Status(); Claim(true); if (g != null && runner.Current == g) { Discord.Show(g, playingSince); RetroStart(g); } }); };
+            runner.Started = () => { var g = runner.Current; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Post(() => { if (Player.Now != null) GameIn(Player.Now); else if (!stage.Holding) EndStarting(); Status(); Claim(true); if (g != null && runner.Current == g) { Discord.Show(g, playingSince); RetroStart(g); Images.Forget(); Look.Trim(); Press.Made(); } }); };
             runner.NotDetected = () => Post(() => { stage.End(); EndStarting(); Status(); });
             runner.Ended = g => Post(() => { ShowGame(false); stage.End(); GiveBack(); Claim(false); KeepSaves(g, playingSince); LastNews(g); CheckMedals(); reminded = 0; stirred = DateTime.UtcNow; over.Dismiss(); Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (!test) Native.Focus(handle); });
             over = new Overlay(runner) { Left = Left, Top = Top, Width = Width, Height = Height, Quiet = test && !OnScreen, Scale = () => Scale, Glyph = Glyph, PadMode = () => PadMode, Battery = () => battery.Text, Mode = SetMode, Lounge = () => { if (InGame) { Pause.Freeze(runner.Current); ShowGame(false); } Native.Focus(handle); }, Gone = () => Wear(Own) }; Volume.Pretend = test; Pause.Pretend = test && !OnScreen; Closed += (s, e) => { runner.Finish(); Pause.Wake(); stage.Release(); stage.Close(); };
@@ -379,7 +380,7 @@ namespace Lounge
         }
         volatile bool skipped; Action again;                                         // asked for while a scan was running
         public void Changed() { Visible = All.Where(g => !g.State.Hidden || Store.Settings.ShowHidden).ToList(); foreach (var p in page) p.Reload(); }
-        bool tracing; double lastFrame; readonly List<double> gaps = new List<double>();   // for the fps test step
+        bool tracing; double lastFrame; readonly List<double> gaps = new List<double>(), stalls = new List<double>(); TimeSpan spent; readonly Stopwatch measured = new Stopwatch();   // for the fps test step
         void Leave(Page p)
         {
             if (p.Visibility != Visibility.Visible) return;
@@ -673,10 +674,11 @@ namespace Lounge
             {
                 if (s.StartsWith("fps:"))   // logs how evenly frames came since the last one
                 {
-                    if (!tracing) { tracing = true; CompositionTarget.Rendering += (o, e) => { var at = ((RenderingEventArgs)e).RenderingTime.TotalMilliseconds; if (lastFrame > 0 && at > lastFrame) gaps.Add(at - lastFrame); if (at > lastFrame) lastFrame = at; }; }
-                    else if (gaps.Count > 0) { var by = gaps.OrderBy(v => v).ToList(); Store.Log("fps " + s.Substring(4) + ": " + (1000 / gaps.Average()).ToString("0") + " average, 95% of frames within " + by[(int)(by.Count * .95)].ToString("0") + " ms, longest " + by.Last().ToString("0") + " ms, " + by.Count + " frames"); }
-                    gaps.Clear(); continue;
+                    if (!tracing) { tracing = true; new Thread(() => { while (true) { var w = Stopwatch.StartNew(); Dispatcher.Invoke(DispatcherPriority.Input, new Action(() => { })); lock (gaps) stalls.Add(w.Elapsed.TotalMilliseconds); Thread.Sleep(4); } }) { IsBackground = true }.Start(); CompositionTarget.Rendering += (o, e) => { var at = ((RenderingEventArgs)e).RenderingTime.TotalMilliseconds; if (lastFrame > 0 && at > lastFrame) gaps.Add(at - lastFrame); if (at > lastFrame) lastFrame = at; }; }
+                    else if (gaps.Count > 0) { var by = gaps.OrderBy(v => v).ToList(); Store.Log("fps " + s.Substring(4) + ": " + (1000 / gaps.Average()).ToString("0") + " average, 95% of frames within " + by[(int)(by.Count * .95)].ToString("0") + " ms, longest " + by.Last().ToString("0") + " ms, input waited up to " + stalls.DefaultIfEmpty(0).Max().ToString("0") + " ms, processor " + ((Process.GetCurrentProcess().TotalProcessorTime - spent).TotalMilliseconds / measured.Elapsed.TotalSeconds / 10).ToString("0") + "% of a core"); }
+                    gaps.Clear(); lock (gaps) stalls.Clear(); spent = Process.GetCurrentProcess().TotalProcessorTime; measured.Restart(); continue;
                 }
+                if (s == "mem") { using (var q = Process.GetCurrentProcess()) Store.Log("fps memory " + (q.PrivateMemorySize64 >> 20) + " MB"); continue; }
                 if (s == "anim") { Ui.NoAnim = false; CaseView.Force = true; Orb.Run(true); clock.Run(true); continue; }
                 if (s.StartsWith("shot:") || s.StartsWith("snap:"))
                 {
@@ -751,6 +753,7 @@ namespace Lounge
             if (arg("--data") != null) Store.DataDir = Path.GetFullPath(arg("--data"));
             if (arg("--pictures") != null) MyArt.Folders = new List<string> { arg("--pictures") };   // tests only
             if (arg("--config") != null) Store.ConfigFile = Path.GetFullPath(arg("--config"));       // tests only
+            MainWindow.Big = Array.IndexOf(a, "--big") >= 0;
             MainWindow.OnScreen = Array.IndexOf(a, "--onscreen") >= 0;
             if (arg("--test") != null) DiscordPanel.App = arg("--discordapp");
             if (arg("--test") != null) Discord.Pipe = arg("--discord");             // a test never touches the real Discord

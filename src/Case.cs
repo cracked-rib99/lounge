@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -64,7 +65,7 @@ namespace Lounge
 
         // Turning by hand. The stick pushes the case round, it coasts when let go, and settles back after a few seconds.
         readonly AxisAngleRotation3D yaw = new AxisAngleRotation3D(new Vector3D(0, 1, 0), 0), pitch = new AxisAngleRotation3D(new Vector3D(1, 0, 0), 0);
-        Func<Vector> stick; bool held, printed; double speed, tilt, idle; TimeSpan last;
+        Func<Vector> stick; bool held, printed, real; double speed, tilt, idle; TimeSpan last;
         public void Spin(Func<Vector> from)
         {
             if (shown == null) return; stick = from; if (held) return;
@@ -80,10 +81,10 @@ namespace Lounge
         }
         void Let() { if (!held) return; held = printed = false;   // printed afresh next time, in case the details change
             CompositionTarget.Rendering -= Step; yaw.Angle = pitch.Angle = 0; Sync(); }
-        void Print() { if (printed || shown == null) return; printed = true; Color a, b; Colours(shown.Platform, out a, out b); back.Material = new DiffuseMaterial(Picture(Ps2Box.Is(shown) ? Ps2Box.Back(shown, cover) : PcBox.Is(shown) ? PcBox.Back(shown, cover) : Reverse(shown, b, cover), Wide, Tall));
-            var g = shown; if (g.Back != null) Images.Load(g.Back, () => shown == g, p => { if (p == null || shown != g) return; var i = new ImageBrush(p) { ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 1, 1), Stretch = Stretch.Fill };
+        void Print() { if (printed || shown == null) return; printed = true; Color a, b; Colours(shown.Platform, out a, out b); var g = shown; var art = cover; int w = Wide, h = Tall; Press.Run(() => Shot(Ps2Box.Is(g) ? Ps2Box.Back(g, art) : PcBox.Is(g) ? PcBox.Back(g, art) : Reverse(g, b, art), w, h), () => shown == g).ContinueWith(t => { if (t.Result != null && shown == g && cover == art && !real) back.Material = new DiffuseMaterial(new ImageBrush(t.Result)); }, TaskScheduler.FromCurrentSynchronizationContext());
+            if (g.Back != null) Images.Load(g.Back, () => shown == g, p => { if (p == null || shown != g) return; var i = new ImageBrush(p) { ViewportUnits = BrushMappingMode.Absolute, Viewport = new Rect(0, 0, 1, 1), Stretch = Stretch.Fill };
                 double shape = (double)p.PixelWidth / p.PixelHeight; var kind = Consoles.Of(g.Platform); if (g.Platform != "Xbox app" && (kind == null || Math.Abs(kind.Shape - .708) < .01) && shape > .77 && shape < .805) i.Viewbox = new Rect(0, 0, .708 / shape, 1);   // the scan includes the spine, on its right
-                RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); back.Material = new DiffuseMaterial(i); });   // the real one
+                RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); back.Material = new DiffuseMaterial(i); real = true; });   // the real one
         }
         BitmapSource cover; int Wide { get { return shape > 1.2 ? 920 : 640; } } int Tall { get { return (int)(Wide / shape); } }
 
@@ -92,18 +93,32 @@ namespace Lounge
             Visibility = g == null ? Visibility.Hidden : Visibility.Visible; if (g == null) { shown = null; return; }
             facts.Text = g.Platform + (g.Info != null && g.Info.Released != null && g.Info.Released.Length >= 4 ? ", " + g.Info.Released.Substring(0, 4) : "") + "\nPlay time: " + Ui.Hours(g) + "\nLast played: " + Ui.Ago(g.LastPlayed).Replace("Not played yet", "never"); name.Text = g.Title;
             if (shown == g && art.Material != null && edition == Edition) return; edition = Edition;
-            shown = g; Shape(g); art.Material = null; cover = null; printed = false; Color shell, print; Colours(g.Platform, out shell, out print); back.Material = new DiffuseMaterial(new SolidColorBrush(print));
+            shown = g; Shape(g); art.Material = null; cover = null; printed = real = false; Color shell, print; Colours(g.Platform, out shell, out print); back.Material = new DiffuseMaterial(new SolidColorBrush(print));
             yaw.Angle = 0; speed = 0; if (held) Print();
-            front.Material = new DiffuseMaterial(Across(shell, 1.5, .04, .5, .052, 1.15, .07, 1, 1, .85)); sides.Material = new DiffuseMaterial(Across(shell, 1.5, .1, 1, .44, .9, .5, .35, .56, 1)); spine.Material = new DiffuseMaterial(Ps2Box.Is(g) ? Picture(Ps2Box.Spine(g, null), 100, 1000) : PcBox.Is(g) ? Picture(PcBox.Spine(g, null), 100, 1000) : Picture(Spine(g, print), 150, 1000));
+            front.Material = new DiffuseMaterial(Across(shell, 1.5, .04, .5, .052, 1.15, .07, 1, 1, .85)); sides.Material = new DiffuseMaterial(Across(shell, 1.5, .1, 1, .44, .9, .5, .35, .56, 1)); spine.Material = new DiffuseMaterial(new SolidColorBrush(print));
             Ui.From(swing, AxisAngleRotation3D.AngleProperty, 78, 0, 520);
+            var done = Press.Kept(Key(g)); if (done != null) { Put(g, done); return; }
+            Print(g, "side|" + Key(g), () => new[] { Side(g, null, print) }, p => { if (cover == null) spine.Material = new DiffuseMaterial(new ImageBrush(p[0])); });
             if (g.Cover == null) Dress(null); else Images.Load(g.Cover, () => shown == g, Dress);
         }
+        string Key(Game g) { return g.Id + "|" + g.Cover + "|" + g.Boxed + "|" + Edition + "|" + shape; }
+        static BitmapSource Side(Game g, BitmapSource front, Color print) { return Ps2Box.Is(g) ? Shot(Ps2Box.Spine(g, front), 100, 1000) : PcBox.Is(g) ? Shot(PcBox.Spine(g, front), 100, 1000) : Shot(Spine(g, print), 150, 1000); }
+        async void Print(Game g, string key, Func<BitmapSource[]> make, Action<BitmapSource[]> use)
+        {
+            var p = Press.Kept(key); if (p == null) { p = await Press.Run(make, () => shown == g); if (p == null) return; Press.Keep(key, p); } if (shown == g) use(p);
+        }
+        // Prints the front and the spine: what goes on the box, whether that is a cover (which may be trimmed), and the side.
         void Dress(BitmapSource b)
         {
-            var g = shown; bool ps2 = Ps2Box.Is(g); if (ps2 && !g.Boxed) { var made = Ps2Box.Front(b, Plain(g)); if (made != null) b = made; }
-            if (PcBox.Is(g)) { if (b == null || !g.Boxed) b = PcBox.Front(g, b); spine.Material = new DiffuseMaterial(Picture(PcBox.Spine(g, b), 100, 1000)); }
-            cover = b; if (ps2) spine.Material = new DiffuseMaterial(Picture(Ps2Box.Spine(g, b), 100, 1000)); if (printed) { printed = false; Print(); }
-            Put(b == null ? Picture(Plain(g), Wide, Tall) : new ImageBrush(b), b != null);
+            var g = shown; int w = Wide, h = Tall; Color shell, print; Colours(g.Platform, out shell, out print);
+            Print(g, Key(g), () =>
+            {
+                var x = b; if (Ps2Box.Is(g) && !g.Boxed) x = Ps2Box.Front(b, Plain(g)) ?? b; if (PcBox.Is(g) && (b == null || !g.Boxed)) x = PcBox.Front(g, b); return new[] { x ?? Shot(Plain(g), w, h), x, Side(g, x, print) };
+            }, p => Put(g, p));
+        }
+        void Put(Game g, BitmapSource[] p)
+        {
+            cover = p[1]; spine.Material = new DiffuseMaterial(new ImageBrush(p[2])); if (printed) { printed = false; Print(); } Put(new ImageBrush(p[0]), p[1] != null);
         }
 
         void Put(ImageBrush b, bool crop)
@@ -144,9 +159,9 @@ namespace Lounge
             var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) }; Func<double, Color> k = m => Color.FromRgb((byte)Math.Min(255, c.R * m), (byte)Math.Min(255, c.G * m), (byte)Math.Min(255, c.B * m));
             g.GradientStops.Add(new GradientStop(k(first), 0)); for (int i = 0; i + 1 < stops.Length; i += 2) g.GradientStops.Add(new GradientStop(k(stops[i + 1]), stops[i])); g.Freeze(); return g;
         }
-        public static ImageBrush Picture(FrameworkElement e, int w, int h)
+        public static BitmapSource Shot(FrameworkElement e, int w, int h)
         {
-            e.Measure(new Size(w, h)); e.Arrange(new Rect(0, 0, w, h)); var b = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32); b.Render(e); b.Freeze(); return new ImageBrush(b);
+            e.Measure(new Size(w, h)); e.Arrange(new Rect(0, 0, w, h)); var b = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32); b.Render(e); b.Freeze(); return b;
         }
         static FrameworkElement Spine(Game g, Color print)
         {
@@ -237,7 +252,7 @@ namespace Lounge
         public static BitmapSource Front(BitmapSource art, FrameworkElement plain)
         {
             var s = Sample(); if (s == null) return null; var all = new DockPanel { Background = Brushes.Black }; var top = new Image { Source = Cut(s, Banner), Height = 101, Width = 768, Stretch = Stretch.Fill }; DockPanel.SetDock(top, Dock.Top); all.Children.Add(top);
-            all.Children.Add(art == null ? plain : new Border { Background = new ImageBrush(art) { Stretch = Stretch.UniformToFill } }); return (BitmapSource)CaseView.Picture(all, 768, 1104).ImageSource;
+            all.Children.Add(art == null ? plain : new Border { Background = new ImageBrush(art) { Stretch = Stretch.UniformToFill } }); return CaseView.Shot(all, 768, 1104);
         }
         // The banner's own black, so the cut-out logos blend in.
         static Brush Ink(BitmapSource b)
