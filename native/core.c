@@ -187,9 +187,19 @@ static void gave_up_plain(void) { gave_up("abort", "?", 0); }
 /* A crash on a thread of the core's own, which nothing else would catch. */
 static LONG WINAPI crashed(EXCEPTION_POINTERS *p)
 {
-  static LONG once; char b[300], name[MAX_PATH] = "?"; HMODULE m = NULL; void *at = p->ExceptionRecord->ExceptionAddress; if (InterlockedExchange(&once, 1)) return EXCEPTION_CONTINUE_SEARCH;
+  static LONG once; char b[1000], name[MAX_PATH] = "?"; HMODULE m = NULL; void *at = p->ExceptionRecord->ExceptionAddress; if (InterlockedExchange(&once, 1)) return EXCEPTION_CONTINUE_SEARCH;
   if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)at, &m)) GetModuleFileNameA(m, name, MAX_PATH - 1);
-  _snprintf(b, sizeof b - 1, "crash %08lx in %.200s + %llx", p->ExceptionRecord->ExceptionCode, strrchr(name, 92) ? strrchr(name, 92) + 1 : name, m ? (unsigned long long)((char *)at - (char *)m) : (unsigned long long)at); b[sizeof b - 1] = 0; if (fell) fell(b); return EXCEPTION_CONTINUE_SEARCH;
+  _snprintf(b, sizeof b - 1, "crash %08lx in %.200s + %llx", p->ExceptionRecord->ExceptionCode, strrchr(name, 92) ? strrchr(name, 92) + 1 : name, m ? (unsigned long long)((char *)at - (char *)m) : (unsigned long long)at); b[sizeof b - 1] = 0;
+  /* who called it, as far as can be told */
+  {
+    CONTEXT c = *p->ContextRecord; int i; for (i = 0; i < 24 && c.Rip; i++)
+    {
+      DWORD64 base; void *data; DWORD64 frame; char at_[80]; PRUNTIME_FUNCTION f = RtlLookupFunctionEntry(c.Rip, &base, NULL); if (!f) { if (i || !c.Rsp) break; c.Rip = *(DWORD64 *)c.Rsp; c.Rsp += 8; continue; }
+      RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, c.Rip, f, &c, &data, &frame, NULL); name[0] = 0; if (!c.Rip || !GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)c.Rip, &m)) break; GetModuleFileNameA(m, name, MAX_PATH - 1);
+      _snprintf(at_, sizeof at_ - 1, " < %.24s+%llx", strrchr(name, 92) ? strrchr(name, 92) + 1 : name, (unsigned long long)(c.Rip - (DWORD64)m)); at_[79] = 0; if (strlen(b) + strlen(at_) + 1 >= sizeof b) break; strcat(b, at_);
+    }
+  }
+  if (fell) fell(b); return EXCEPTION_CONTINUE_SEARCH;
 }
 static void swap_import(unsigned char *m, IMAGE_NT_HEADERS *nt, const char *name, void *to)
 {
@@ -217,14 +227,18 @@ static int skip_check(unsigned char *m, IMAGE_NT_HEADERS *nt, const char *text, 
 /* The other half of the same fault: a line is read back wider than the memory for it, OpenGL refuses, and the core stops at the next check for errors. Read what fits. */
 typedef void (APIENTRY *read_t)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *); static read_t real_read;
 static void APIENTRY read_pixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum t, void *to) { GLint line = 0; glGetIntegerv(GL_PACK_ROW_LENGTH, &line); real_read(x, y, line > 0 && w > line ? line : w, h, f, t, to); }
-static FARPROC WINAPI look_up(HMODULE m, const char *name) { FARPROC p = GetProcAddress(m, name); if (p && HIWORD((ULONG_PTR)name) | (ULONG_PTR)name >> 32 && !strcmp(name, "glReadPixels")) { real_read = (read_t)p; return (FARPROC)read_pixels; } return p; }
+/* At the end the core deletes what it asked the card about hidden things, and the driver of AMD crashes over it when some are still on their way. The context goes right after, and they with it. */
+typedef void (APIENTRY *delete_t)(GLsizei, const GLuint *); static delete_t real_delete; static volatile LONG ending;
+static void APIENTRY delete_queries(GLsizei n, const GLuint *q) { if (!ending) real_delete(n, q); }
+static PROC WINAPI look_up_gl(const char *name) { PROC p = wglGetProcAddress(name); if (p && (!strcmp(name, "glDeleteQueries") || !strcmp(name, "glDeleteQueriesARB"))) { real_delete = (delete_t)p; note("glDeleteQueries is Lounge's"); return (PROC)delete_queries; } return p; }
+static FARPROC WINAPI look_up(HMODULE m, const char *name) { FARPROC p = GetProcAddress(m, name); if (!p || !((ULONG_PTR)name >> 16)) return p; if (!strcmp(name, "wglGetProcAddress")) return (FARPROC)look_up_gl; if (!strcmp(name, "glReadPixels")) { real_read = (read_t)p; note("glReadPixels is Lounge's"); return (FARPROC)read_pixels; } return p; }
 OUT int co_guard(HMODULE dll, fell_fn f, int xbox)
 {
-  unsigned char *m = (unsigned char *)dll; IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(m + ((IMAGE_DOS_HEADER *)m)->e_lfanew); fell = f; swap_import(m, nt, "_assert", (void *)gave_up); swap_import(m, nt, "abort", (void *)gave_up_plain);
-  if (xbox) swap_import(m, nt, "GetProcAddress", (void *)look_up);
+  unsigned char *m = (unsigned char *)dll; IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(m + ((IMAGE_DOS_HEADER *)m)->e_lfanew); fell = f; ending = 0; swap_import(m, nt, "_assert", (void *)gave_up); swap_import(m, nt, "abort", (void *)gave_up_plain);
+  if (xbox & 4) { swap_import(m, nt, "GetProcAddress", (void *)look_up); swap_import(m, nt, "wglGetProcAddress", (void *)look_up_gl); }
   SetUnhandledExceptionFilter(crashed); if (!xbox) return 0;
   /* An error OpenGL still remembers from an earlier call is no reason to end the game either. */
-  { int errors = skip_check(m, nt, "glGetError() == GL_NO_ERROR", 0x85), wide = skip_check(m, nt, "surface->pitch >= (surface->width * surface->fmt.bytes_per_pixel)", 0x82); return wide | errors << 8; }
+  { int errors = !(xbox & 2) ? 0 : skip_check(m, nt, "glGetError() == GL_NO_ERROR", 0x85), wide = !(xbox & 1) ? 0 : skip_check(m, nt, "surface->pitch >= (surface->width * surface->fmt.bytes_per_pixel)", 0x82); return wide | errors << 8; }
 }
 
 /* ---- what Lounge calls, all on the thread that runs the game */
@@ -264,7 +278,11 @@ OUT int co_read(unsigned char *to)
   ID3D11DeviceContext_CopyResource(ctx, (ID3D11Resource *)stage, (ID3D11Resource *)tex); if (FAILED(ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)stage, 0, D3D11_MAP_READ, 0, &m))) return 0; swap = texd.Format == DXGI_FORMAT_R8G8B8A8_UNORM;
   for (y = 0; y < pic.high; y++) { const unsigned char *s = (const unsigned char *)m.pData + (size_t)(pic.flip ? pic.high - 1 - y : y) * m.RowPitch; unsigned char *t = to + (size_t)y * pic.wide * 4; if (!swap) memcpy(t, s, (size_t)pic.wide * 4); else for (x = 0; x < pic.wide; x++, s += 4, t += 4) { t[0] = s[2]; t[1] = s[1]; t[2] = s[0]; t[3] = 255; } } ID3D11DeviceContext_Unmap(ctx, (ID3D11Resource *)stage, 0); return 1;
 }
-OUT void co_end(void) { if (hw_on && hw.destroy) hw.destroy(); hw.destroy = NULL; }
+/* The core's own threads may wait for pictures that hang on what was given to Direct3D last, and with the game over nothing would send that off any more. */
+OUT void co_end(void)
+{
+  ending = 1; if (hw_on == 2) { gl_mine(); gl_lock(0); if (ctx) ID3D11DeviceContext_Flush(ctx); glFinish(); }
+  if (hw_on && hw.destroy) hw.destroy(); hw.destroy = NULL; }
 OUT void co_close(void)
 {
   struct option *o; if (hw_on == 2) gl_close(); forget(); if (ctx) { ID3D11DeviceContext_ClearState(ctx); ID3D11DeviceContext_Flush(ctx); } DROP(ours); DROP(theirs); DROP(ctx1); DROP(ctx); DROP(dev); hw_on = 0; memset(&pic, 0, sizeof pic); memory_map(NULL);
