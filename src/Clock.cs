@@ -76,6 +76,8 @@ namespace Lounge
     // Gives a flat shape depth: a painted face, and a wall along every edge. Shapes have y down, the scene has y up.
     static class Solid
     {
+        // A gradient as a small picture. On a shape in space WPF paints a gradient anew for every picture of the screen, a picture only once.
+        public static Brush Baked(Brush b, int w, int h) { var v = new DrawingVisual(); using (var d = v.RenderOpen()) d.DrawRectangle(b, null, new Rect(0, 0, w, h)); var r = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze(); var i = new ImageBrush(r); i.Freeze(); return i; }
         public static Brush B(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
         static readonly double[] steps = { 0, .35, .75, 1 };
         // "deep" is half the thickness; "fine" is how many pixels the face is painted with per unit.
