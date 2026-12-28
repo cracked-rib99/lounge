@@ -175,10 +175,15 @@ namespace Lounge
     partial class MainWindow
     {
         readonly Grid game = new Grid { Background = Brushes.Black, Visibility = Visibility.Collapsed, ClipToBounds = true }; readonly Frame frame = new Frame(); readonly Image screen = new Image { Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
-        readonly Display display = new Display { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }; bool direct; readonly DispatcherTimer look = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        Display display = Blank(); static Display Blank() { return new Display { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed }; } bool direct; readonly DispatcherTimer look = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         WriteableBitmap bitmap; int seen; double shape; Rect place; bool drawing, smooth, art; DateTime began; readonly Image[] sides = { new Image { Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Left }, new Image { Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Right } };
         bool InGame { get { return game.Visibility == Visibility.Visible; } }
 
+        // Windows keeps the last picture of a window until the next one comes, so each game gets a window of its own: else the game before stays in view while this one loads.
+        void NewDisplay()
+        {
+            if (!display.Used) return; int at = game.Children.IndexOf(display); if (at >= 0) game.Children.RemoveAt(at); display.Dispose(); display = Blank(); if (at >= 0) game.Children.Insert(at, display);
+        }
         void ShowGame(bool on)
         {
             var p = Player.Now; if (p == null) on = false; if (on) { EndStarting(); Arrange(p); }
@@ -210,12 +215,12 @@ namespace Lounge
         async void GameIn(Player p)
         {
             bool on = await Task.Run(() => p.GoOn()); int left = 1300 - (int)(DateTime.UtcNow - began).TotalMilliseconds; if (left > 0 && !Ui.NoAnim) await Task.Delay(left); if (Player.Now != p) return;
-            if (starting.Visibility == Visibility.Visible) { Fade(0, 1, 220); await Task.Delay(Ui.NoAnim ? 1 : 240); if (Player.Now != p) { Fade(1, 0, 1); return; } if (starting.Visibility == Visibility.Visible) ShowGame(true); Fade(1, 0, 320); } if (!InGame) Pause.Freeze(p.Game); if (on) Toast("Going on where you left off"); else if (same) Toast("The game could not go on from there and started from the beginning"); same = false;
+            if (starting.Visibility == Visibility.Visible) { Fade(0, 1, 220); await Task.Delay(Ui.NoAnim ? 1 : 240); if (Player.Now != p) { Fade(1, 0, 1); return; } if (starting.Visibility == Visibility.Visible) ShowGame(true); Fade(1, 0, 320); Ui.From(screen, OpacityProperty, 0, 1, Display.Rise); } if (!InGame) Pause.Freeze(p.Game); if (on) Toast("Going on where you left off"); else if (same) Toast("The game could not go on from there and started from the beginning"); same = false;
         }
         Rect GamePicture() { if (!InGame || !Stage.Framed(runner.Current.Platform)) return Rect.Empty; double k = Scale * PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11; return new Rect(Math.Round(place.X * k), Math.Round(place.Y * k), Math.Floor(place.Width * k), Math.Floor(place.Height * k)); }
         void SetUpPlayer()
         {
-            look.Tick += (s, e) => { var p = Player.Now; if (p != null && InGame && (Math.Abs(p.Aspect - shape) > .001 || art != Store.Settings.SideArt || smooth != Store.Settings.SmoothCore || display.Failed && display.IsVisible)) Arrange(p); }; direct = !test; Player.Told = t => Post(() => { if (over.Open) over.Tell(t); else Toast(t); }); runner.Prepare = p => { p.Goals.Told = n => Post(() => Earned(n)); if (direct) p.core.Screen = display; };
+            look.Tick += (s, e) => { var p = Player.Now; if (p != null && InGame && (Math.Abs(p.Aspect - shape) > .001 || art != Store.Settings.SideArt || smooth != Store.Settings.SmoothCore || display.Failed && display.IsVisible)) Arrange(p); }; direct = !test; Player.Told = t => Post(() => { if (over.Open) over.Tell(t); else Toast(t); }); runner.Prepare = p => { p.Goals.Told = n => Post(() => Earned(n)); if (direct) { NewDisplay(); p.core.Screen = display; } };
             runner.ToInner = () => { Pause.Wake(); ShowGame(true); if (!test) Native.Focus(handle); Status(); }; runner.Failed = e => Post(() => { EndStarting(); Status(); Toast(e); });
             Core.GaveUp = t => { string more = Environment.GetEnvironmentVariable("LOUNGE_FELL"); if (test && more == null) return; var g = runner.Lost(); global::System.Diagnostics.Process.Start(global::System.Reflection.Assembly.GetExecutingAssembly().Location, "--fell " + global::System.Diagnostics.Process.GetCurrentProcess().Id + " \"" + (g == null ? "The game" : g.Title.Replace("\"", "")) + "\" " + (test ? more : "")); };
             runner.Go = g => { var p = Player.Now; return p != null && p.Shown && !Pause.On && (front || test || over.Open) && (!over.Open || g.State.NoPause); }; runner.Typing = () => front && !over.Open; Pause.Inside = () => Player.Now != null;

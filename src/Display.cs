@@ -48,8 +48,19 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
 
         IntPtr window, chain, device, context, target, texture, view, sampler, constants, vs, ps; int wide, high, texWide, texHigh, tries; byte[] pixels = new byte[0]; readonly float[] numbers = new float[8]; double hertz; long asked; readonly Stopwatch clock = Stopwatch.StartNew(); long shown = -1; bool smoothed, hard; volatile bool failed;
         public bool Failed { get { return failed; } }                 // then WPF draws
+        public const int Rise = 3000;                                 // a game comes out of the dark, in ms from its first picture; it runs as usual meanwhile
+        public bool Used { get { return shown >= 0; } }
         public Display() { IsHitTestVisible = false; Focusable = false; }
-        protected override HandleRef BuildWindowCore(HandleRef parent) { window = CreateWindowExW(0, "static", "", 0x40000000 | 0x10000000 | 0x04000000 | 4, 0, 0, 8, 8, parent.Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); return new HandleRef(this, window); }        // black, and lets the mouse through
+        protected override HandleRef BuildWindowCore(HandleRef parent) { window = CreateWindowExW(0, "static", "", 0x40000000 | 0x10000000 | 0x04000000 | 4, 0, 0, 8, 8, parent.Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); return new HandleRef(this, window); }        // lets the mouse through
+        [StructLayout(LayoutKind.Sequential)] struct Paint { public IntPtr Dc; public int Erase; public Box R; public int A, B, C0, C1, C2, C3, C4, C5, C6, C7; }
+        [DllImport("user32.dll")] static extern IntPtr BeginPaint(IntPtr h, out Paint p); [DllImport("user32.dll")] static extern bool EndPaint(IntPtr h, ref Paint p); [DllImport("user32.dll")] static extern int FillRect(IntPtr dc, ref Box r, IntPtr brush); [DllImport("gdi32.dll")] static extern IntPtr GetStockObject(int n);
+        // Black until the first picture; the frame colour Windows would use is grey.
+        protected override IntPtr WndProc(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool done)
+        {
+            if (msg == 0x14) { done = true; return new IntPtr(1); }
+            if (msg == 0x0F) { Paint p; Box r; var dc = BeginPaint(h, out p); GetClientRect(h, out r); FillRect(dc, ref r, GetStockObject(4)); EndPaint(h, ref p); done = true; return IntPtr.Zero; }
+            return base.WndProc(h, msg, w, l, ref done);
+        }
         protected override void DestroyWindowCore(HandleRef h) { window = IntPtr.Zero; DestroyWindow(h.Handle); }
 
         // ---- on the game's thread from here
@@ -115,10 +126,10 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
         }
         void Target() { var id = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c"); IntPtr b; Ok(V<GetB>(chain, 9)(chain, 0, ref id, out b), "buffer"); try { Ok(V<MakeV>(device, 9)(device, b, IntPtr.Zero, out target), "target"); } finally { Free(ref b); } }
         public void Close() { if (hard) Inside.co_ours(1); try { Drop(); } finally { if (hard) Inside.co_ours(0); } }
-        void Drop() { if (context != IntPtr.Zero) { V<Plain>(context, 110)(context); } Free(ref view); Free(ref texture); Free(ref target); Free(ref sampler); Free(ref constants); Free(ref vs); Free(ref ps); Free(ref chain); if (context != IntPtr.Zero) V<Plain>(context, 111)(context); Free(ref context); Free(ref device); texWide = 0; shown = -1; }
+        void Drop() { if (context != IntPtr.Zero) { V<Plain>(context, 110)(context); } Free(ref view); Free(ref texture); Free(ref target); Free(ref sampler); Free(ref constants); Free(ref vs); Free(ref ps); Free(ref chain); if (context != IntPtr.Zero) V<Plain>(context, 111)(context); Free(ref context); Free(ref device); texWide = 0; }
 
         // Whether the picture must be drawn again although the game rests.
-        public bool Stale() { if (failed || window == IntPtr.Zero || chain == IntPtr.Zero) return false; Box r; GetClientRect(window, out r); return Math.Max(8, r.R) != wide || Math.Max(8, r.B) != high || smoothed != Store.Settings.SmoothCore || Wanted != null || clock.ElapsedMilliseconds - shown < 500; }
+        public bool Stale() { if (failed || window == IntPtr.Zero || chain == IntPtr.Zero) return false; Box r; GetClientRect(window, out r); return Math.Max(8, r.R) != wide || Math.Max(8, r.B) != high || smoothed != Store.Settings.SmoothCore || Wanted != null || clock.ElapsedMilliseconds - shown < Rise + 200; }
         // Shows the latest picture. every: for how many pictures of the screen it stays, which this waits for; 0 shows it at once. False when nothing was shown.
         public bool Show(Core c, int every)
         {
@@ -129,9 +140,9 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
         {
             try
             {
-                if (chain != IntPtr.Zero && c.Hard && !hard) Close(); hard = c.Hard; if (chain == IntPtr.Zero) { Open(c); shown = clock.ElapsedMilliseconds; } Box r; GetClientRect(window, out r); int w = Math.Max(8, r.R), h = Math.Max(8, r.B);
+                if (chain != IntPtr.Zero && c.Hard && !hard) Close(); hard = c.Hard; if (chain == IntPtr.Zero) { Open(c); if (shown < 0) shown = clock.ElapsedMilliseconds; } Box r; GetClientRect(window, out r); int w = Math.Max(8, r.R), h = Math.Max(8, r.B);
                 if (w != wide || h != high) { IntPtr none = IntPtr.Zero; V<SetT>(context, 33)(context, 0, ref none, IntPtr.Zero); Free(ref target); Ok(V<Resize>(chain, 13)(chain, 0, w, h, 0, 0), "size"); wide = w; high = h; Target(); }
-                IntPtr show = c.View; if (!hard) { Fill(c); show = view; } smoothed = Store.Settings.SmoothCore; numbers[0] = c.Wide; numbers[1] = c.High; numbers[2] = Math.Max(1, wide / (float)c.Wide); numbers[3] = Math.Max(1, high / (float)c.High); numbers[6] = hard ? c.Wide / (float)c.TexWide : 1; numbers[7] = hard ? (c.Flip ? -1 : 1) * c.High / (float)c.TexHigh : 1; numbers[4] = smoothed ? 1 : 0; numbers[5] = Math.Min(1, (clock.ElapsedMilliseconds - shown) / 320f);
+                IntPtr show = c.View; if (!hard) { Fill(c); show = view; } smoothed = Store.Settings.SmoothCore; numbers[0] = c.Wide; numbers[1] = c.High; numbers[2] = Math.Max(1, wide / (float)c.Wide); numbers[3] = Math.Max(1, high / (float)c.High); numbers[6] = hard ? c.Wide / (float)c.TexWide : 1; numbers[7] = hard ? (c.Flip ? -1 : 1) * c.High / (float)c.TexHigh : 1; numbers[4] = smoothed ? 1 : 0; float t = Math.Min(1, (clock.ElapsedMilliseconds - shown) / (float)Rise); numbers[5] = t * t * (3 - 2 * t);
                 var pin = GCHandle.Alloc(numbers, GCHandleType.Pinned); try { V<Update>(context, 48)(context, constants, 0, IntPtr.Zero, pin.AddrOfPinnedObject(), 0, 0); } finally { pin.Free(); }
                 var v = new View { W = wide, H = high, Far = 1 }; V<SetT>(context, 33)(context, 1, ref target, IntPtr.Zero); V<SetV>(context, 44)(context, 1, ref v); V<Void1>(context, 24)(context, 4); V<VoidP>(context, 17)(context, IntPtr.Zero); V<SetP>(context, 11)(context, vs, IntPtr.Zero, 0); V<SetP>(context, 9)(context, ps, IntPtr.Zero, 0);
                 V<SetN>(context, 8)(context, 0, 1, ref show); V<SetN>(context, 10)(context, 0, 1, ref sampler); V<SetN>(context, 16)(context, 0, 1, ref constants); V<Void2>(context, 13)(context, 3, 0); var want = Wanted; if (want != null) { Wanted = null; want(Grab()); }

@@ -83,6 +83,7 @@ NES, Super Nintendo, Sega Genesis, PlayStation, Nintendo 64, PSP, GameCube, Play
 - Saves and states are in `data\cores\<console>`, the PlayStation 2's memory cards in `cores\system\pcsx2\memcards`. Cartridge saves are written every few seconds when they change. States are not interchangeable with Mednafen's.
 - The picture is drawn with Direct3D in step with the screen: at 60, 120, 180 or 240 Hz every frame of the game stays equally long, and the sound is stretched by a hair (under 1%) to match. At other rates, such as 144 Hz, frames follow the clock and some stay a little longer. `data\log.txt` notes after each game how even it was.
 - For the NES the outermost 8 lines at the top and bottom are left out, as a television did. **Settings of Mesen > All settings** brings them back (Top and Bottom Overscan).
+- A game played inside Lounge fades in over three seconds from its first picture, while it already runs as usual.
 - While a game runs, **Continue** on the home page shows that game and leads back to it.
 - Closing Lounge in the middle of a game keeps the place, and the next start goes on from there.
 - They earn RetroAchievements once you sign in; see below.
