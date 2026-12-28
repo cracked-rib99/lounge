@@ -97,6 +97,8 @@ static int gl_open(void)
   G(DxOpen, dxopen_t, "wglDXOpenDeviceNV"); G(DxClose, dxclose_t, "wglDXCloseDeviceNV"); G(DxReg, dxreg_t, "wglDXRegisterObjectNV"); G(DxUnreg, dxunreg_t, "wglDXUnregisterObjectNV"); G(DxLock, dxlock_t, "wglDXLockObjectsNV"); G(DxUnlock, dxlock_t, "wglDXUnlockObjectsNV"); G(swap, swap_t, "wglSwapIntervalEXT"); if (swap) swap(0);
   if (!GenFB || !GenRB || !BindFB || !BindRB || !FBTex || !Store || !FBRB || !CheckFB || !DelFB || !DelRB) { gl_close(); return 0; } return 1;
 }
+/* A core may switch to a context of its own and leave it at that. */
+static void gl_mine(void) { if (rc && wglGetCurrentContext() != rc) wglMakeCurrent(dc, rc); }
 static void gl_lock(int on) { if (link && locked != on) { if (on ? DxLock(bridge, 1, &link) : DxUnlock(bridge, 1, &link)) locked = on; } }
 /* The core draws into this. Its number stays the same when the size changes. */
 static int gl_size(unsigned w, unsigned h)
@@ -192,7 +194,7 @@ OUT void co_set(const char *key, const char *val)
 }
 /* After retro_load_game: the largest picture, as retro_get_system_av_info gives it. */
 OUT int co_begin(const struct av *a) { av = *a; if (hw_on == 2 && !gl_size(max(a->shape.most_wide, a->shape.wide), max(a->shape.most_high, a->shape.high))) return 0; if (hw_on && hw.reset) hw.reset(); return hw_on; }
-OUT void co_run(void (*run)(void), int quick) { fast = quick; if (hw_on == 2) gl_lock(1); run(); if (hw_on == 2) { glFlush(); gl_lock(0); } }
+OUT void co_run(void (*run)(void), int quick) { fast = quick; if (hw_on == 2) { gl_mine(); gl_lock(1); } run(); if (hw_on == 2) { gl_mine(); glFlush(); gl_lock(0); } }
 /* 0 nothing new, 1 rate and shape, 2 the shape alone */
 OUT int co_av(struct av *a) { int n = av_new; if (!n) return 0; av_new = 0; *a = av; if (hw_on == 2 && (n & 1)) gl_size(max(av.shape.most_wide, av.shape.wide), max(av.shape.most_high, av.shape.high)); return n & 1 ? 1 : 2; }
 OUT void co_picture(struct picture *p) { *p = pic; }

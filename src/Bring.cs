@@ -18,7 +18,9 @@ namespace Lounge
         static string Line(string file, string key) { if (file == null || !File.Exists(file)) return null; foreach (string l in File.ReadLines(file)) { var m = Regex.Match(l, "^" + key + @"\s*=\s*(.+?)\s*$"); if (m.Success) return m.Groups[1].Value; } return null; }
 
         static readonly Dictionary<string, string> Xbox = new Dictionary<string, string> { { "bootrom_path", "mcpx_1.0.bin" }, { "flashrom_path", "Complex_4627v1.03.bin" }, { "eeprom_path", "xbox_eeprom.bin" } };
-        public static bool NoXbox(string system) { return !File.Exists(Path.Combine(system, "xemu", "mcpx_1.0.bin")) || !File.Exists(Path.Combine(system, "xemu", "Complex_4627v1.03.bin")); }
+        public static bool NoXbox() { return XboxFile.Missing > 0; }
+        // The BIOS chosen in PCSX2, for when there are several.
+        static string ps2; public static string Ps2Bios { get { if (ps2 == null) { string home = Home("PlayStation 2"); ps2 = new[] { home == null ? null : Path.Combine(home, @"inis\PCSX2.ini"), Docs(@"PCSX2\inis\PCSX2.ini") }.Where(f => f != null && File.Exists(f)).Select(f => Line(f, "BIOS")).FirstOrDefault() ?? ""; if (!File.Exists(Path.Combine(Player.SystemDir, @"pcsx2\bios", ps2))) ps2 = ""; } return ps2 == "" ? null : ps2; } }
         // What is missing, in words, or null.
         public static string Ready(string platform, string system, string saves)
         {
@@ -47,10 +49,10 @@ namespace Lounge
             if (platform == "Xbox")
             {
                 string to = Path.Combine(system, "xemu"), exe = Emulator.Exe(Store.Console(platform)), toml = exe == "" ? null : Emulator.XboxToml(exe); Func<string, string> set = key => { string f = toml == null ? null : (Emulator.Ini(toml, "sys.files", key) ?? "").Trim('\'', '"'); return !string.IsNullOrEmpty(f) && File.Exists(f) ? f : null; };
-                foreach (var p in Xbox) { string f = Path.Combine(to, p.Value); if (!File.Exists(f) && set(p.Key) != null) { Copy(set(p.Key), f); Store.Log("Taken along: " + set(p.Key)); } }
-                if (NoXbox(system)) return "Xbox games need two files from your own Xbox. Add them under Settings > Cores > Xbox";
+                foreach (var p in Xbox) { string f = Path.Combine(to, p.Value); var x = XboxFile.All.FirstOrDefault(a => a.Name == p.Value); string o = (x == null ? null : x.Near) ?? set(p.Key); if (!File.Exists(f) && o != null) { Copy(o, f); Store.Log("Taken along: " + o); } }
+                if (NoXbox()) return "Xbox games need two files from your own Xbox. Add them under Settings > Cores > Xbox";
                 // Without a hard disk xemu makes an empty one. If the old one, with the saves on it, turns up later, it takes that one's place, and the other is kept beside it.
-                string disk = Path.Combine(to, "xbox_hdd.qcow2"), made = disk + ".made", own = set("hdd_path");
+                string disk = Path.Combine(to, "xbox_hdd.qcow2"), made = disk + ".made", own = XboxFile.All[2].Near ?? set("hdd_path");
                 if (own != null && File.Exists(disk) && File.Exists(made)) { string aside = Path.Combine(to, "xbox_hdd.made-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".qcow2"); File.Move(disk, aside); Store.Log("The hard disk made before is kept as " + aside); }
                 if (own != null && !File.Exists(disk)) { Copy(own, disk); File.Delete(made); Store.Log("Taken along: " + own); } else if (!File.Exists(disk)) File.WriteAllText(made, "");
             }
