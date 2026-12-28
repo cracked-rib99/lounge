@@ -104,7 +104,7 @@ namespace Lounge
                 var g = new GameInfo { Path = Text(path) }; if (!si.Path) { var pin = GCHandle.Alloc(data, GCHandleType.Pinned); pins.Add(pin); g.Data = pin.AddrOfPinnedObject(); g.Size = (UIntPtr)data.Length; }
                 if (!F<LoadCall>("retro_load_game")(ref g)) throw new InvalidDataException(Name + " cannot play this file"); open = true;
                 AvInfo av; F<AvCall>("retro_get_system_av_info")(out av); shape = av.Shape; Aspect = Ratio(); Fps = av.Fps > 10 && av.Fps < 300 ? av.Fps : 60; Rate = av.Rate; LoadSave();
-                speaker = new Speaker((int)Math.Round(av.Rate), Silent); told = true; ready(null); Loop(); Flush(); return null;
+                speaker = new Speaker((int)Math.Round(av.Rate), Silent); told = true; ready(null); Loop(); Flush(); Store.Log("Played " + Pace); return null;
             }
             catch (Exception e)
             {
@@ -113,27 +113,37 @@ namespace Lounge
             }
             finally
             {
+                try { if (Screen != null) Screen.Close(); } catch (Exception e) { Store.Log("Display: " + e.Message); }
                 try { if (dll != IntPtr.Zero) { if (open) F<Plain>("retro_unload_game")(); F<Plain>("retro_deinit")(); } } catch (Exception e) { Store.Log("Core: " + e.Message); dll = IntPtr.Zero; }
                 foreach (var p in pins) p.Free(); if (dll != IntPtr.Zero) Shut(); if (temp != null) try { File.Delete(temp); } catch (IOException) { }
             }
         }
         double Ratio() { return shape.Aspect > 0 ? shape.Aspect : shape.High == 0 ? 4 / 3.0 : shape.Wide / (double)shape.High; }
 
+        public Display Screen;                                        // draws in step with the screen; without it, whoever shows Picture keeps the time
+        public string Pace = "";                                      // how it went, for the log
         void Loop()
         {
-            var run = F<Plain>("retro_run"); var clock = Stopwatch.StartNew(); double next = 0, tick = Stopwatch.Frequency; long saved = 0; bool ran = false;
+            var run = F<Plain>("retro_run"); var clock = Stopwatch.StartNew(); double next = 0, tick = Stopwatch.Frequency, last = 0, apart = -1; long saved = 0, step = 0, late = 0, free = 0; bool ran = false; var gaps = new List<double>(); double hz = 0;
             while (!stop)
             {
-                Action a; while (todo.TryDequeue(out a)) { a(); next = 0; }
-                if (Go != null && !Go()) { if (ran) { ran = false; speaker.Rest(); Flush(); } Thread.Sleep(8); next = 0; continue; }
-                double now = clock.ElapsedTicks / tick; if (next == 0 || now - next > .1) next = now;
-                while ((now = clock.ElapsedTicks / tick) < next) if (next - now > .002) Thread.Sleep(1); else Thread.SpinWait(40);
+                Action a; while (todo.TryDequeue(out a)) { a(); next = last = 0; }
+                if (Go != null && !Go()) { if (ran) { ran = false; speaker.Rest(); Flush(); } if (Screen != null && Screen.Stale()) Screen.Show(this, 0); Thread.Sleep(8); next = last = 0; gaps.Clear(); continue; }
+                double now = clock.ElapsedTicks / tick; hz = Screen == null || Screen.Failed ? 0 : Screen.Hertz(); int every = (int)Math.Round(hz / Fps);
+                // A screen that shows 60, 120, 180 or 240 pictures a second sets the pace, so each frame stays equally long. Any other gets each frame when it is due.
+                bool along = every >= 1 && every <= 4 && Math.Abs(hz / every / Fps - 1) < .012 && !Fast && now > apart; double due = along ? last + .6 / Fps : next;
+                if (!along) { if (next == 0 || now - next > .1) due = next = now; }
+                while ((now = clock.ElapsedTicks / tick) < due) if (due - now > .002) Thread.Sleep(1); else Thread.SpinWait(40);
+                if (along && last > 0) { gaps.Add(now - last); if (now - last > (every + .5) / hz) late++; if (gaps.Count == 45) { gaps.Sort(); double mid = gaps[22] * hz / every; gaps.Clear(); if (Math.Abs(mid - 1) > .08) { apart = now + 20; next = 0; if (free == 0) Store.Log("Display: the screen does not set the pace (" + mid.ToString("0.00") + ")"); } } }
+                last = now; if (along) step++; else free++;
                 ran = true; if (Poll != null) Poll(); int times = Fast ? 4 : 1; for (int i = 0; i < times; i++) { sounds = 0; run(); Frames++; }
-                // The sound card has a clock of its own. The game follows it by a hair, so the sound neither runs dry nor falls behind.
-                double fill = Fill = speaker.Write(sound, sounds); next += 1 / Fps * (1 + Math.Max(-.005, Math.Min(.005, (fill - .045) * .12)));
+                // The sound card has a clock of its own. Along with the screen, the sound is stretched by a hair to fit; else the game follows it.
+                double fill = Fill = speaker.Write(sound, sounds, along ? Fps * every / hz : 1, along);
+                if (Screen != null && !Screen.Show(this, along ? every : 0) && along) { apart = now + .2; gaps.Clear(); } if (along) next = 0; else next += 1 / Fps * (1 + Math.Max(-.005, Math.Min(.005, (fill - .045) * .12)));
                 if (clock.ElapsedMilliseconds - saved > 5000) { saved = clock.ElapsedMilliseconds; Flush(); }
-                if (speaker.Fresh) { speaker.Fresh = false; next = 0; }      // opening the sound took a moment that need not be caught up
+                if (speaker.Fresh) { speaker.Fresh = false; next = last = 0; }      // opening the sound took a moment that need not be caught up
             }
+            Pace = Fps.ToString("0.00") + " frames a second on " + hz.ToString("0.##") + " Hz: " + step + " in step, " + late + " of them late, " + free + " by the clock, sound ran dry " + speaker.Dry + " times";
         }
 
         // ---- what the core asks for
@@ -229,12 +239,25 @@ namespace Lounge
             catch (Exception e) { if (!(e is COMException || e is InvalidCastException)) throw; Store.Log("Sound: " + e.Message); Close(); }
             finally { if (d != null) Marshal.ReleaseComObject(d); }
         }
-        // Gives the seconds of sound that wait to be played; the aim itself when there is no device.
-        public double Write(short[] data, int count)
+        // Gives the seconds of sound that wait to be played; the aim itself when there is no device. fit: how much longer the sound must be made, and then a little more or less to keep to the aim.
+        public double Write(short[] data, int count, double fit = 1, bool stretch = false)
         {
-            Look(); if (client == null) return Aim; int wait, n = count / 2; if (client.GetCurrentPadding(out wait) != 0) { Close(); return Aim; }
-            if (!going || wait == 0) { int gap = Math.Max(0, (int)(rate * Aim) - n); Put(null, gap); wait += gap; }
+            Look(); if (client == null) return Aim; int wait; if (client.GetCurrentPadding(out wait) != 0) { Close(); return Aim; }
+            if (stretch) { level += (wait / (double)rate - level) * .05; data = Stretch(data, ref count, fit * (1 + Math.Max(-.005, Math.Min(.005, (Aim - .012 - level) * .15)))); } int n = count / 2;
+            if (!going || wait == 0) { int gap = Math.Max(0, (int)(rate * Aim) - n); if (going) Dry++; Put(null, gap); wait += gap; level = Aim - .012; }
             n = Math.Min(n, room - wait); if (n > 0) Put(data, n); if (!going) { client.Start(); going = Fresh = true; } return (wait + n) / (double)rate;
+        }
+        public int Dry; double level = Aim - .012, phase; readonly double[] past = new double[6]; short[] longer = new short[8192];      // past: the last three samples, left and right
+        internal short[] Stretch(short[] d, ref int count, double by)
+        {
+            int n = count / 2, o = 0; double step = 1 / by; if (longer.Length < (int)(count * by) + 16) longer = new short[(int)(count * by) + 1024]; if (n == 0) return d;
+            for (int ch = 0; ch < 2; ch++)
+            {
+                double at = phase; o = 0; Func<int, double> s = i => i < 3 ? past[i * 2 + ch] : d[(i - 3) * 2 + ch];
+                for (; at < n; at += step, o++) { int i = (int)at; double t = at - i, a = s(i), b = s(i + 1), c = s(i + 2), e = s(i + 3), v = b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - e + t * (3 * (b - c) + e - a))); longer[o * 2 + ch] = (short)Math.Max(-32768, Math.Min(32767, v)); }
+                double x = s(n), y = s(n + 1), z = s(n + 2); past[ch] = x; past[2 + ch] = y; past[4 + ch] = z; if (ch == 1) phase = at - n;
+            }
+            count = o * 2; return longer;
         }
         void Put(short[] data, int n) { IntPtr p; if (n <= 0 || render.GetBuffer(n, out p) != 0) return; if (data != null && !silent) Marshal.Copy(data, 0, p, n * 2); render.ReleaseBuffer(n, data == null || silent ? 2 : 0); }
         public void Rest() { if (client == null || !going) return; client.Stop(); client.Reset(); going = false; }

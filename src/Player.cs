@@ -18,11 +18,11 @@ namespace Lounge
     class Player
     {
         public class Press { public string Text, Usual; public int Id, Key; }
-        public class Unit { public string Platform, File, Name; public Press[] Buttons; public string[] Main; }
+        public class Unit { public string Platform, File, Name; public Press[] Buttons; public string[] Main; public Dictionary<string, string> Start = new Dictionary<string, string>(); }
         static Press P(string text, int id, string usual, int key) { return new Press { Text = text, Id = id, Usual = usual, Key = key }; }
         const int Z = 0x5A, X = 0x58, A = 0x41, S = 0x53, Q = 0x51, W = 0x57, Enter = 0x0D, Shift = 0xA1, C = 0x43;
         public static readonly Unit[] Units = {
-            new Unit { Platform = "NES", File = "mesen", Name = "Mesen", Buttons = new[] { P("A", 8, "A", X), P("B", 0, "X", Z), P("Start", 3, "Start", Enter), P("Select", 2, "Back", Shift) }, Main = new[] { "mesen_aspect_ratio", "mesen_palette", "mesen_ntsc_filter", "mesen_nospritelimit", "mesen_overclock" } },
+            new Unit { Platform = "NES", File = "mesen", Name = "Mesen", Buttons = new[] { P("A", 8, "A", X), P("B", 0, "X", Z), P("Start", 3, "Start", Enter), P("Select", 2, "Back", Shift) }, Main = new[] { "mesen_aspect_ratio", "mesen_palette", "mesen_ntsc_filter", "mesen_nospritelimit", "mesen_overclock" }, Start = { { "mesen_overscan_up", "8px" }, { "mesen_overscan_down", "8px" } } },
             new Unit { Platform = "Super Nintendo", File = "snes9x", Name = "Snes9x", Buttons = new[] { P("A", 8, "B", X), P("B", 0, "A", Z), P("X", 9, "Y", S), P("Y", 1, "X", A), P("L", 10, "LB", Q), P("R", 11, "RB", W), P("Start", 3, "Start", Enter), P("Select", 2, "Back", Shift) }, Main = new[] { "snes9x_aspect", "snes9x_blargg", "snes9x_mode7_hires", "snes9x_reduce_sprite_flicker", "snes9x_overclock_superfx" } },
             new Unit { Platform = "Sega Genesis", File = "genesis_plus_gx", Name = "Genesis Plus GX", Buttons = new[] { P("A", 1, "X", Z), P("B", 0, "A", X), P("C", 8, "B", C), P("X", 10, "LB", A), P("Y", 9, "Y", S), P("Z", 11, "RB", W), P("Start", 3, "Start", Enter), P("Mode", 2, "Back", Shift) }, Main = new[] { "genesis_plus_gx_aspect_ratio", "genesis_plus_gx_blargg_ntsc_filter", "genesis_plus_gx_no_sprite_limit", "genesis_plus_gx_overclock", "genesis_plus_gx_region_detect" } } };
         public static Unit Of(string platform) { return Units.FirstOrDefault(u => u.Platform == platform); }
@@ -37,13 +37,15 @@ namespace Lounge
         public static void Use(string platform, bool on) { Store.Settings.Outside.Remove(platform); if (!on) Store.Settings.Outside.Add(platform); Store.SaveSettings(); }
 
         // ---- the core's own settings
-        public static string Value(string key) { string v; return Store.Settings.CoreOptions.TryGetValue(key, out v) ? v : null; }
+        // What a core starts with, unless Lounge begins elsewhere: a television hid the outer lines of the NES, and games leave rubbish there.
+        static string First(string key) { string v; foreach (var u in Units) if (u.Start.TryGetValue(key, out v)) return v; return null; }
+        public static string Value(string key) { string v; return Store.Settings.CoreOptions.TryGetValue(key, out v) ? v : First(key); }
         public static List<Core.Choice> Choices(Unit u) { var n = Now; if (n != null && n.unit == u) return n.core.Choices; return Core.Ask(Dll(u), Path.Combine(Cores, "system"), Folder(u.Platform)); }
         public static string Say(Core.Choice c) { string v = Value(c.Key); v = v != null && c.Values.Contains(v) ? v : c.Values[0]; v = v.Replace(" (Default)", "").Replace(" (Recommended)", ""); string l = v.ToLowerInvariant(); return l == "disabled" || l == "none" ? "Off" : l == "enabled" ? "On" : v == "" ? v : char.ToUpperInvariant(v[0]) + v.Substring(1); }
         public static string Title(Core.Choice c) { string t = c.Text.Replace("Core-Provided ", "").Replace("Preferred ", ""); int at = t.IndexOf(" ("); return at > 3 ? t.Substring(0, at) : t; }
         public static void Next(Core.Choice c)
         {
-            string v = Value(c.Key); int at = Math.Max(0, Array.IndexOf(c.Values, v)); at = (at + 1) % c.Values.Length; if (at == 0) Store.Settings.CoreOptions.Remove(c.Key); else Store.Settings.CoreOptions[c.Key] = c.Values[at]; Store.SaveSettings(); var n = Now; if (n != null) n.core.Changed = true;
+            string v = Value(c.Key); int at = Math.Max(0, Array.IndexOf(c.Values, v)); at = (at + 1) % c.Values.Length; if (c.Values[at] == (First(c.Key) ?? c.Values[0])) Store.Settings.CoreOptions.Remove(c.Key); else Store.Settings.CoreOptions[c.Key] = c.Values[at]; Store.SaveSettings(); var n = Now; if (n != null) n.core.Changed = true;
         }
 
         // ---- buttons
@@ -116,6 +118,7 @@ namespace Lounge
     partial class MainWindow
     {
         readonly Grid game = new Grid { Background = Brushes.Black, Visibility = Visibility.Collapsed, ClipToBounds = true }; readonly Frame frame = new Frame(); readonly Image screen = new Image { Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        readonly Display display = new Display { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }; bool direct; readonly DispatcherTimer look = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         WriteableBitmap bitmap; int seen; double shape; Rect place; bool drawing, smooth; DateTime began;
         bool InGame { get { return game.Visibility == Visibility.Visible; } }
 
@@ -123,18 +126,19 @@ namespace Lounge
         {
             var p = Player.Now; if (p == null) on = false; if (on) { EndStarting(); Arrange(p); }
             game.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (p != null) { if (on) p.Calm(); p.Shown = on; } frame.Run(on && Stage.Framed(p.Game.Platform));
-            if (on != drawing) { drawing = on; if (on) CompositionTarget.Rendering += Draw; else CompositionTarget.Rendering -= Draw; } if (!on) { bitmap = null; screen.Source = null; }
+            if (on != drawing) { drawing = on; if (on) look.Start(); else { look.Stop(); CompositionTarget.Rendering -= Draw; } } if (!on) { bitmap = null; screen.Source = null; }
             bool alive = !on && front; Orb.Run(alive && Look.Now == Look.Xbox); scenery.Run(alive); clock.Run(alive); Hear(); if (on) { stirred = DateTime.UtcNow; Cursor = Cursors.None; }
         }
         void Arrange(Player p)
         {
             shape = p.core.Aspect; smooth = Store.Settings.SmoothCore; bool framed = Stage.Framed(p.Game.Platform); double s = Scale, wide = ActualWidth / s, high = ActualHeight / s, a = shape;
             if (framed) place = Surround.Hole(wide, a); else { double w = Math.Min(wide, high * a); place = new Rect((wide - w) / 2, (high - w / a) / 2, w, w / a); }
-            game.Children.Clear(); if (framed) { frame.Dress(p.Game, place, stage.Hint()); game.Children.Add(frame); } screen.Width = place.Width; screen.Height = place.Height; screen.Margin = new Thickness(place.X, place.Y, 0, 0); RenderOptions.SetBitmapScalingMode(screen, Store.Settings.SmoothCore ? BitmapScalingMode.Linear : BitmapScalingMode.NearestNeighbor); game.Children.Add(screen); frame.Run(framed);
+            bool d = direct && !display.Failed; CompositionTarget.Rendering -= Draw; if (!d) CompositionTarget.Rendering += Draw; if (!game.Children.Contains(screen)) { game.Children.Add(screen); game.Children.Add(display); }
+            screen.Visibility = d ? Visibility.Collapsed : Visibility.Visible; display.Visibility = d ? Visibility.Visible : Visibility.Collapsed; display.Width = place.Width; display.Height = place.Height; display.Margin = new Thickness(place.X, place.Y, 0, 0); game.Children.Remove(frame); if (framed) { frame.Dress(p.Game, place, stage.Hint()); game.Children.Insert(0, frame); } screen.Width = place.Width; screen.Height = place.Height; screen.Margin = new Thickness(place.X, place.Y, 0, 0); RenderOptions.SetBitmapScalingMode(screen, Store.Settings.SmoothCore ? BitmapScalingMode.Linear : BitmapScalingMode.NearestNeighbor); frame.Run(framed);
         }
         void Draw(object o, EventArgs e)
         {
-            var p = Player.Now; if (p == null) return; var c = p.core; if (Math.Abs(c.Aspect - shape) > .001 || smooth != Store.Settings.SmoothCore) Arrange(p);
+            var p = Player.Now; if (p == null) return; var c = p.core;
             lock (c.Gate)
             {
                 if (c.Wide == 0 || c.Fresh == seen && bitmap != null) return; seen = c.Fresh; if (bitmap == null || bitmap.PixelWidth != c.Wide || bitmap.PixelHeight != c.High || bitmap.Format != c.Format) screen.Source = bitmap = new WriteableBitmap(c.Wide, c.High, 96, 96, c.Format, null);
@@ -150,6 +154,7 @@ namespace Lounge
         Rect GamePicture() { if (!InGame || !Stage.Framed(runner.Current.Platform)) return Rect.Empty; double k = Scale * PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11; return new Rect(Math.Round(place.X * k), Math.Round(place.Y * k), Math.Floor(place.Width * k), Math.Floor(place.Height * k)); }
         void SetUpPlayer()
         {
+            look.Tick += (s, e) => { var p = Player.Now; if (p != null && InGame && (Math.Abs(p.core.Aspect - shape) > .001 || smooth != Store.Settings.SmoothCore || display.Failed && display.IsVisible)) Arrange(p); }; direct = !test; runner.Prepare = p => { if (direct) p.core.Screen = display; };
             runner.ToInner = () => { Pause.Wake(); ShowGame(true); if (!test) Native.Focus(handle); Status(); }; runner.Failed = e => Post(() => { EndStarting(); Status(); Toast(e); });
             runner.Go = g => { var p = Player.Now; return p != null && p.Shown && !Pause.On && (front || test || over.Open) && (!over.Open || g.State.NoPause); }; runner.Typing = () => front && !over.Open; Pause.Inside = () => Player.Now != null;
         }

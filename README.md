@@ -74,6 +74,8 @@ NES, Super Nintendo and Sega Genesis games run inside Lounge's own window, with 
 - The overlay saves and loads three states directly, and has fast forward, reset, a smooth picture and the core's main settings. All of the core's settings are under **Settings of** the core, beside **Controller buttons** for two players.
 - On the keyboard: arrows, Z, X, A, S (C on the Genesis), Q and W, Enter for Start, right Shift for Select. Esc opens the overlay.
 - Saves and states are in `data\cores\<console>`. Cartridge saves are written every few seconds when they change. States are not interchangeable with Mednafen's. A cartridge save from Mednafen is copied the first time a game starts here, if it has the same name and size.
+- The picture is drawn with Direct3D in step with the screen: at 60, 120, 180 or 240 Hz every frame of the game stays equally long, and the sound is stretched by a hair (under 1%) to match. At other rates, such as 144 Hz, frames follow the clock and some stay a little longer. `data\log.txt` notes after each game how even it was.
+- For the NES the outermost 8 lines at the top and bottom are left out, as a television did. **Settings of Mesen > All settings** brings them back (Top and Bottom Overscan).
 - Closing Lounge in the middle of a game keeps the place, and the next start goes on from there.
 - Games played this way do not earn RetroAchievements.
 

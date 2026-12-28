@@ -425,7 +425,7 @@ namespace Lounge
             return new Border { Child = t, Height = 34, MinWidth = 34, Padding = new Thickness(s.Length == 1 ? 0 : 11, 0, s.Length == 1 ? 0 : 11, 0), CornerRadius = new CornerRadius(17), Background = fill, BorderThickness = new Thickness(jewel ? 0 : 1.5), BorderBrush = Ui.Rim, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
         }
         void SetMode(bool pad) { if (pad) Cursor = Cursors.None; if (PadMode != pad) { PadMode = pad; ShowHints(); if (panel.Open) panel.Hint(); if (over.Open) over.Hint(); } }
-        public void Toast(string s) { if (!front && !test && !over.Open && runner.Current != null && runner.Seen) { Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s }); return; } toastText.Text = s; toast.Margin = new Thickness(0, 0, 0, menu.Open ? 8 : 150); Ui.To(toast, OpacityProperty, 1); toastTimer.Stop(); toastTimer.Start(); }
+        public void Toast(string s) { if ((!front || InGame) && !test && !over.Open && runner.Current != null && runner.Seen) { Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s }); return; } toastText.Text = s; toast.Margin = new Thickness(0, 0, 0, menu.Open ? 8 : 150); Ui.To(toast, OpacityProperty, 1); toastTimer.Stop(); toastTimer.Start(); }
 
         public void Play(Game g)
         {
@@ -690,6 +690,8 @@ namespace Lounge
                 else if (s.StartsWith("play:")) { runner.Inner = true; Play(All.First(g => g.Title == s.Substring(5) && Player.Can(g))); for (int i = 0; i < 200 && !InGame; i++) await Task.Delay(50); Store.Log("in game " + InGame); }
                 else if (s.StartsWith("hold:")) { var v = s.Split(':'); await Task.Run(() => Player.Now.Hold(int.Parse(v[1]), int.Parse(v[2]))); }
                 else if (s == "frames") Store.Log("frames " + (Player.Now == null ? "none" : Player.Now.core.Frames + " drawn " + seen + " paused " + Pause.On));
+                else if (s == "direct" || s == "beat") { direct = true; Display.Beat = s == "beat"; }
+                else if (s.StartsWith("gshot:")) { var got = new TaskCompletionSource<BitmapSource>(); display.Wanted = b => got.TrySetResult(b); if (await Task.WhenAny(got.Task, Task.Delay(3000)) == got.Task) { var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(got.Task.Result)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) e.Save(f); } else Store.Log("no picture"); }
                 else if (s == "resume") over.Resume(); else if (s == "back") runner.Resume(); else if (s == "quit") { runner.Quit(false); await Task.Delay(700); }
                 else if (s.StartsWith("go:")) Go(int.Parse(s.Substring(3)));
                 else if (s == "saver") saver.Start();

@@ -264,11 +264,11 @@ namespace Lounge
         }
 
         // The game runs in Lounge itself.
-        public bool Inner; public Func<Game, bool> Go; public Func<bool> Typing; public Action ToInner; public Action<string> Failed;     // Inner: tests may
+        public bool Inner; public Func<Game, bool> Go; public Func<bool> Typing; public Action ToInner; internal Action<Player> Prepare; public Action<string> Failed;     // Inner: tests may
         void Inside(Game g, int mine)
         {
             var p = new Player(g) { Typing = Typing }; clock = Stopwatch.StartNew(); since = lastAlive = 0; began = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            p.Start(() => Go(g), e => { if (session != mine) return; if (e != null) { Current = null; Failed(e); return; } Seen = true; since = clock.ElapsedMilliseconds; g.State.Last = began; Store.SaveStates(); Started(); },
+            Prepare(p); p.Start(() => Go(g), e => { if (session != mine) return; if (e != null) { Current = null; Failed(e); return; } Seen = true; since = clock.ElapsedMilliseconds; g.State.Last = began; Store.SaveStates(); Started(); },
                 e => { if (session != mine) return; lastAlive = clock.ElapsedMilliseconds; Count(g); Pause.Wake(); Current = null; Ended(g); if (e != null) Failed(e); });
         }
 
