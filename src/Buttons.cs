@@ -224,10 +224,11 @@ namespace Lounge
     {
         void PadsMenu()
         {
-            menu.Show("Controller buttons", "Which button does what, for each console. Player 2 is inside each one.", () => Store.Config().Consoles.Where(c => PadMap.Can(c.Name)).Select(c => { var p = new PadMap(c.Name); int n = p.Mapped(); return I(c.Name, () => PadMenu(c.Name), p.Why() != null ? "Not yet" : n == 0 ? "Keyboard only" : n < p.Controls.Count(x => x.Usual != "") ? n + " of " + p.Controls.Count(x => x.Usual != "") : "Set", true); }).ToList());
+            menu.Show("Controller buttons", "Which button does what, for each console. Player 2 is inside each one.", () => Store.Config().Consoles.Where(c => Player.On(c.Name) || PadMap.Can(c.Name)).Select(c => { if (Player.On(c.Name)) return I(c.Name, () => PadMenu(c.Name), "Set", true); var p = new PadMap(c.Name); int n = p.Mapped(); return I(c.Name, () => PadMenu(c.Name), p.Why() != null ? "Not yet" : n == 0 ? "Keyboard only" : n < p.Controls.Count(x => x.Usual != "") ? n + " of " + p.Controls.Count(x => x.Usual != "") : "Set", true); }).ToList());
         }
         void PadMenu(string platform, int player = 1)
         {
+            if (Player.On(platform)) { CorePads(Player.Of(platform), player); return; }
             var first = new PadMap(platform, player); string why = first.Why(); if (why != null) { Toast(why); return; } string name = EmuSettings.Title(first.Name);
             menu.Show(platform + (player == 2 ? " player 2" : " buttons"), first.Shared ? "Both controllers are of the same kind, so they share their buttons." : "Choose one, then press the button that should do it." + (player == 2 ? " Either controller will do." : ""), () =>
             {

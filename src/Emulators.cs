@@ -44,7 +44,7 @@ namespace Lounge
         // What stops a console's games from starting, or null.
         public static string Needs(string platform)
         {
-            if (Consoles.Of(platform) == null) return null; var c = Store.Console(platform); string exe = Exe(c);
+            if (Consoles.Of(platform) == null || Player.On(platform)) return null; var c = Store.Console(platform); string exe = Exe(c);
             if (exe == "") return "No emulator"; if (!File.Exists(exe)) return "Emulator missing";
             if (Name(exe) == "xemu" && XboxFiles(exe).Count > 0) return "Needs Xbox files";
             return Name(exe) == "duckstation" && !HasBios(Path.Combine(Home(exe), "bios")) ? "Needs a BIOS" : null;
@@ -70,8 +70,8 @@ namespace Lounge
         }
 
         // ---- what the overlay can ask of an emulator. Lounge presses the emulator's own keys; states go to high slots, so the ones made by hand are left alone
-        public class Tool { public string Text, Note; public int[][] Press; public bool Ask; }      // each press: the key, then what is held with it. Ask: it loses progress
-        public class Kit { public string Name, Why; public int Slots = 1; public Func<int, int[][]> Save, Load; public List<Tool> Tools = new List<Tool>(); }     // Why: the reason states cannot be used. Slots count from 0
+        public class Tool { public string Text, Note; public int[][] Press; public bool Ask; public Action Run; public Func<string> Show; }      // each press: the key, then what is held with it. Ask: it loses progress
+        public class Kit { public Func<int, bool> Keep, Fetch; public Func<int, DateTime?> When; public string Name, Why; public int Slots = 1; public Func<int, int[][]> Save, Load; public List<Tool> Tools = new List<Tool>(); }     // Why: the reason states cannot be used. Slots count from 0
         const int Shift = 0x10, Ctrl = 0x11, Esc = 0x1B;
         static int F(int n) { return 0x6F + n; }
         static int[][] One(params int[] k) { return new[] { k }; }
@@ -108,7 +108,7 @@ namespace Lounge
         }
         public static Kit KitOf(string platform)
         {
-            if (Consoles.Of(platform) == null) return null; string exe = Exe(Store.Console(platform)); if (exe == "") return null; var k = new Kit(); string name = Name(exe);
+            if (Player.On(platform)) return Player.KitFor(platform); if (Consoles.Of(platform) == null) return null; string exe = Exe(Store.Console(platform)); if (exe == "") return null; var k = new Kit(); string name = Name(exe);
             switch (name)
             {
                 case "mednafen":

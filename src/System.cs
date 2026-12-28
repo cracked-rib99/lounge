@@ -248,7 +248,7 @@ namespace Lounge
         {
             Current = g; Seen = false; Pause.NewGame();
             const string Stay = "SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS"; int mine = ++session;
-            if (DryRun) return;
+            if (Player.Can(g) && (!DryRun || Inner)) { Inside(g, mine); return; } if (DryRun) return;
             try
             {
                 PadMap.Ready(g); bool stay = Stage.Can(g);
@@ -263,10 +263,19 @@ namespace Lounge
             new Thread(() => Watch(g, mine)) { IsBackground = true, Name = "watch" }.Start();
         }
 
+        // The game runs in Lounge itself.
+        public bool Inner; public Func<Game, bool> Go; public Func<bool> Typing; public Action ToInner; public Action<string> Failed;     // Inner: tests may
+        void Inside(Game g, int mine)
+        {
+            var p = new Player(g) { Typing = Typing }; clock = Stopwatch.StartNew(); since = lastAlive = 0; began = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            p.Start(() => Go(g), e => { if (session != mine) return; if (e != null) { Current = null; Failed(e); return; } Seen = true; since = clock.ElapsedMilliseconds; g.State.Last = began; Store.SaveStates(); Started(); },
+                e => { if (session != mine) return; lastAlive = clock.ElapsedMilliseconds; Count(g); Pause.Wake(); Current = null; Ended(g); if (e != null) Failed(e); });
+        }
+
         Stopwatch clock; long since, lastAlive, began;
         void Count(Game g) { long s = Math.Max(0, (lastAlive - since) / 1000 - Pause.Seconds); g.State.Seconds += s; Store.SaveStates(); History.Add(g, began, s); }
         // Lounge closes while the game goes on: what was played so far still counts.
-        public void Finish() { var g = Current; if (g == null || !Seen || DryRun || clock == null) return; session++; Count(g); }
+        public void Finish() { var g = Current; if (g == null || !Seen || DryRun && !Inner || clock == null) return; session++; var p = Player.Now; if (p != null) { lastAlive = clock.ElapsedMilliseconds; p.Close(); } Count(g); }
 
         void Watch(Game g, int mine)
         {
@@ -315,14 +324,14 @@ namespace Lounge
 
         public void Resume()
         {
-            if (Current == null) return; Pause.Wake();     // a sleeping window cannot take the focus
+            if (Current == null) return; if (Player.Now != null) { ToInner(); return; } Pause.Wake();     // a sleeping window cannot take the focus
             var w = Native.WindowsOf(Find(Current).Select(p => p.Id));   // front-most first
             if (w.Count > 0) Native.Focus(w[0]);
         }
         // False when there was nothing to ask.
         public bool Quit(bool force)
         {
-            if (Current == null || DryRun) return false;
+            var inner = Player.Now; if (Current != null && inner != null) { inner.core.Stop(0); return true; } if (Current == null || DryRun) return false;
             Pause.Wake(); var all = Find(Current);
             if (!force) { var w = Native.WindowsOf(all.Select(p => p.Id)); foreach (var h in w) Native.PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); return w.Count > 0; }
             foreach (var p in all) try { p.Kill(); } catch (Exception e) { Store.Log("Quit: " + e.Message); }

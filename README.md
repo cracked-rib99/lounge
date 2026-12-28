@@ -10,7 +10,7 @@ A fullscreen, controller-first game launcher for this PC, styled after the origi
 | Anything else on PC | Put a shortcut in `Desktop\GAMES` |
 | PlayStation 2 | Disc images in `F:\PS2\DVD`, played with PCSX2 |
 | Xbox | Disc images in `F:\XBOX`, played with xemu, which needs files from an Xbox |
-| NES, Super Nintendo, Sega Genesis | `F:\NES`, `F:\SNES`, `F:\Sega Genesis`, played with Mednafen |
+| NES, Super Nintendo, Sega Genesis | `F:\NES`, `F:\SNES`, `F:\Sega Genesis`, played by Lounge itself, or with Mednafen |
 | GameCube | `F:\GC`, played with Dolphin |
 | PlayStation | `F:\PSX`, played with DuckStation, which needs a BIOS (one from a PlayStation 2 works too) |
 | Nintendo 64, PSP | `F:\N64`, `F:\PSP`, played with RMG and PPSSPP |
@@ -65,6 +65,17 @@ While a game you started from Lounge is running, the overlay opens on top of it 
 - **Save state** and **Load state** work with Mednafen, Dolphin, DuckStation, PPSSPP, RMG and PCSX2. Lounge goes back to the game and presses the emulator's own keys. There are three slots, changed with left and right: they are the emulator's 9, 8 and 7 (8, 7 and 6 in Dolphin), so your own low slots are left alone. PPSSPP uses whichever slot is chosen in it. If you changed an emulator's keys, the choice is not offered.
 - **The emulator's options** (DuckStation, PCSX2, PPSSPP, RMG, Mednafen) hold fast forward, a reset, the emulator's own menu and, for PlayStation, the switch for the sticks, as far as each has them.
 - DuckStation, PCSX2, PPSSPP and Mednafen are set up once: Systems, pick the console, options, **Emulator options in the overlay**. This adds the keys F13 to F22 to the first two and takes the Home button out of the first three; Mednafen's fast forward key becomes on and off. The old settings are kept beside the new ones as `.before-lounge`.
+
+## Played by Lounge itself
+
+NES, Super Nintendo and Sega Genesis games run inside Lounge's own window, with the same libretro cores RetroArch uses: Mesen, Snes9x and Genesis Plus GX. **Consoles and emulators**, pick the console, **Played by** switches between Lounge and the emulator set for it, such as Mednafen.
+
+- The cores are not part of this repository. Get `mesen_libretro.dll`, `snes9x_libretro.dll` and `genesis_plus_gx_libretro.dll` (64-bit Windows) from [buildbot.libretro.com](https://buildbot.libretro.com/nightly/windows/x86_64/latest/) and put them in a folder `cores` beside `Lounge.exe`. Without its core, a console uses its emulator. Each core has its own licence; that of Snes9x and Genesis Plus GX forbids commercial use.
+- The overlay saves and loads three states directly, and has fast forward, reset, a smooth picture and the core's main settings. All of the core's settings are under **Settings of** the core, beside **Controller buttons** for two players.
+- On the keyboard: arrows, Z, X, A, S (C on the Genesis), Q and W, Enter for Start, right Shift for Select. Esc opens the overlay.
+- Saves and states are in `data\cores\<console>`. Cartridge saves are written every few seconds when they change. States are not interchangeable with Mednafen's. A cartridge save from Mednafen is copied the first time a game starts here, if it has the same name and size.
+- Closing Lounge in the middle of a game keeps the place, and the next start goes on from there.
+- Games played this way do not earn RetroAchievements.
 
 ## Emulators
 

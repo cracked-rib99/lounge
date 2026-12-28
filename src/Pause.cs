@@ -21,6 +21,7 @@ namespace Lounge
         class Held { public IntPtr Process, Change; }
         static readonly List<Held> held = new List<Held>(); static readonly object gate = new object(); static volatile bool want, on; static volatile string why;
         static readonly System.Diagnostics.Stopwatch rest = new System.Diagnostics.Stopwatch();
+        public static Func<bool> Inside = () => false;           // the game runs in Lounge itself, and stops by itself
         public static bool Pretend;                              // tests without a real game
         public static bool On { get { return on; } }
         public static string Why { get { return why; } }         // why the last try did nothing, or null
@@ -30,7 +31,7 @@ namespace Lounge
         // Finding the processes takes a moment, so this is done off the UI thread.
         public static void Freeze(Game g)
         {
-            want = true; why = null; if (Pretend) { on = true; return; }
+            want = true; why = null; if (Inside()) { on = true; rest.Start(); return; } if (Pretend) { on = true; return; }
             Task.Run(() =>
             {
                 lock (gate)

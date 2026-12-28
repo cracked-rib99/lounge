@@ -68,14 +68,14 @@ namespace Lounge
         const int Keep = 5; const long Most = 1L << 30; static readonly object gate = new object();
         static string Root(Game g) { return Path.Combine(Store.DataDir, "saves", Shots.Folder(g.Id)); }
         public static bool Shared(Game g) { return Kind(g) == "pcsx2"; }                // one memory card for every game
-        static string Kind(Game g) { return Consoles.Of(g.Platform) == null ? null : Emulator.Name(Emulator.Exe(Store.Console(g.Platform))); }
-        public static bool Known(Game g) { return !string.IsNullOrEmpty(g.State.SaveDir) || new[] { "pcsx2", "mednafen", "dolphin", "duckstation", "ppsspp", "rmg" }.Contains(Kind(g)); }
+        static string Kind(Game g) { return Player.Can(g) ? "lounge" : Consoles.Of(g.Platform) == null ? null : Emulator.Name(Emulator.Exe(Store.Console(g.Platform))); }
+        public static bool Known(Game g) { return !string.IsNullOrEmpty(g.State.SaveDir) || new[] { "pcsx2", "mednafen", "dolphin", "duckstation", "ppsspp", "rmg", "lounge" }.Contains(Kind(g)); }
 
         // The files to keep. since: for emulators whose files do not say which game they are for, only what changed while playing.
         static IEnumerable<string> Files(Game g, DateTime since)
         {
             Func<string, IEnumerable<string>> deep = d => Directory.Exists(d) ? Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories) : new string[0];
-            if (!string.IsNullOrEmpty(g.State.SaveDir)) return deep(g.State.SaveDir); string kind = Kind(g); if (kind == null || g.Rom == null) return new string[0];
+            if (!string.IsNullOrEmpty(g.State.SaveDir)) return deep(g.State.SaveDir); string kind = Kind(g); if (kind == null || g.Rom == null) return new string[0]; if (kind == "lounge") return new[] { Path.Combine(Player.Folder(g.Platform), Path.GetFileNameWithoutExtension(g.Rom) + ".srm") }.Where(File.Exists);
             string exe = Emulator.Exe(Store.Console(g.Platform)), home = Emulator.Home(exe), rom = Path.GetFileNameWithoutExtension(g.Rom); Func<string, IEnumerable<string>> recent = d => deep(d).Where(f => File.GetLastWriteTimeUtc(f) >= since);
             switch (kind)
             {

@@ -38,7 +38,7 @@ namespace Lounge
         public string Exe, Name, File, Section, Serial, Why; public uint Crc; public Game Game;      // Section: when one file holds all games. Why: what stands in the way
         static readonly Dictionary<string, GameSettings> known = new Dictionary<string, GameSettings>(StringComparer.OrdinalIgnoreCase);
 
-        public static bool Can(Game g) { return g != null && g.Rom != null && g.Target != null && Consoles.Of(g.Platform) != null && EmuSettings.Known.Contains(Emulator.Name(g.Target)); }
+        public static bool Can(Game g) { return g != null && !Player.Can(g) && g.Rom != null && g.Target != null && Consoles.Of(g.Platform) != null && EmuSettings.Known.Contains(Emulator.Name(g.Target)); }
         public static GameSettings Of(Game g)
         {
             GameSettings s; string key = g.Target + "|" + g.Rom; if (known.TryGetValue(key, out s)) return s; s = new GameSettings { Exe = g.Target, Name = Emulator.Name(g.Target), Game = g };

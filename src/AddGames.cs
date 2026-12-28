@@ -142,16 +142,18 @@ namespace Lounge
         // ---- consoles and their emulators
         void ConsolesMenu()
         {
-            menu.Show("Consoles and emulators", "", () => { var set = Store.Config().Consoles; return Consoles.All.AsEnumerable().Reverse().OrderBy(k => set.Any(c => c.Name == k.Name) ? 0 : 1).Select(k => { var c = set.FirstOrDefault(x => x.Name == k.Name); return I(k.Name, () => ConsoleMenu(k), c == null ? "" : Player(c) ?? "No emulator", true); }).ToList(); });
+            menu.Show("Consoles and emulators", "", () => { var set = Store.Config().Consoles; return Consoles.All.AsEnumerable().Reverse().OrderBy(k => set.Any(c => c.Name == k.Name) ? 0 : 1).Select(k => { var c = set.FirstOrDefault(x => x.Name == k.Name); return I(k.Name, () => ConsoleMenu(k), c == null ? "" : PlayedBy(c) ?? "No emulator", true); }).ToList(); });
         }
-        static string Player(ConsoleConfig c) { string e = Environment.ExpandEnvironmentVariables(c.Exe ?? ""); return e == "" ? null : File.Exists(e) ? System.IO.Path.GetFileNameWithoutExtension(e) : "Missing"; }
+        static string PlayedBy(ConsoleConfig c) { string e = Environment.ExpandEnvironmentVariables(c.Exe ?? ""); return e == "" ? null : File.Exists(e) ? System.IO.Path.GetFileNameWithoutExtension(e) : "Missing"; }
         public void ConsoleMenu(Kind k, string note = "")
         {
             Sound.Ok(); menu.Show(k.Name, note, () =>
             {
-                var c = Store.Console(k.Name); var m = new List<MenuItemDef> { I(Player(c) == null ? "Choose the emulator" : "Emulator", () => PickEmulator(k), Player(c) ?? "None yet", true), I("Add a folder of games", () => AddFolder(k), null, true) };
+                var c = Store.Console(k.Name); var m = new List<MenuItemDef> { I(PlayedBy(c) == null ? "Choose the emulator" : "Emulator", () => PickEmulator(k), PlayedBy(c) ?? "None yet", true), I("Add a folder of games", () => AddFolder(k), null, true) };
                 var states = StatesItem(k); if (states != null) m.Insert(1, states); string prog = Emulator.Exe(c); if (File.Exists(prog) && EmuSettings.Known.Contains(Emulator.Name(prog))) m.Insert(1, I("Settings of " + EmuSettings.Title(Emulator.Name(prog)), () => EmuMenu(prog), null, true));
-                if (Stage.Can(k.Name)) m.Insert(1, I("Picture", () => Stage.Frame(k.Name, !Stage.Framed(k.Name)), Stage.Say(k.Name), true));
+                if (Player.On(k.Name)) { var u = Player.Of(k.Name); m.Clear(); m.Add(I("Settings of " + u.Name, () => CoreMenu(u), null, true)); m.Add(I("Controller buttons", () => CorePads(u), null, true)); m.Add(I("Add a folder of games", () => AddFolder(k), null, true)); }
+                if (Player.Has(k.Name)) m.Insert(0, I("Played by", () => { if (Player.Now != null) { Toast("Quit the game first"); return; } bool on = Player.On(k.Name); if (on && PlayedBy(c) == null) { Toast("There is no other emulator set for " + k.Name); return; } Player.Use(k.Name, !on); Rescan(false); }, Player.On(k.Name) ? "Lounge" : PlayedBy(c) == "mednafen" ? "Mednafen" : PlayedBy(c) ?? "None yet", true));
+                if (Stage.Can(k.Name) || Player.On(k.Name)) m.Insert(1, I("Picture", () => Stage.Frame(k.Name, !Stage.Framed(k.Name)), Stage.Say(k.Name), true));
                 foreach (var f in c.Folders) { string dir = f; m.Add(I(dir, () => Confirm("Stop using this folder?", dir + "\nIts games leave the list. No files are deleted.", "Stop using it", () => { var x = Store.Console(k.Name); x.Folders.Remove(dir); if (SaveConsole(x)) Rescan(true); }), "Remove", true)); }
                 return m;
             });

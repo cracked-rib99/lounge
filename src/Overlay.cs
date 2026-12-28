@@ -123,11 +123,18 @@ namespace Lounge
             System.Threading.Tasks.Task.Run(() => { if (!Emulator.Press(keys, Front)) Store.Log("Overlay: " + g.Title + " was not in front, so no key was pressed"); else if (done != null) Dispatcher.BeginInvoke(done); });
         }
         int Slot { get { return Math.Max(0, Math.Min(kit.Slots - 1, game.State.Slot)); } }
-        void State(bool save) { var g = game; int n = Slot; Press((save ? kit.Save : kit.Load)(n), save ? () => { g.State.Saved[n.ToString()] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Store.SaveStates(); } : (Action)null); }
+        void State(bool save)
+        {
+            if (kit.Keep != null) { if (save) { Say(kit.Keep(Slot) ? "" : "The state could not be saved."); Fill(); } else if (kit.Fetch(Slot)) Leave(ToGame); else { Return(); Say(kit.When(Slot) == null ? "Nothing is saved here yet." : "The state could not be loaded."); } return; }
+ var g = game; int n = Slot; Press((save ? kit.Save : kit.Load)(n), save ? () => { g.State.Saved[n.ToString()] = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Store.SaveStates(); } : (Action)null); }
         void NextSlot(int d) { game.State.Slot = (Slot + d + kit.Slots) % kit.Slots; Store.SaveStates(); Fill(); }
         string Saved()
         {
-            long at; if (!game.State.Saved.TryGetValue(Slot.ToString(), out at)) return kit.Slots > 1 ? "Not saved here yet" : ""; var t = DateTimeOffset.FromUnixTimeSeconds(at).LocalDateTime;
+            if (kit.When != null) { var w = kit.When(Slot); return w == null ? "Not saved here yet" : Day(w.Value); }
+            long at; if (!game.State.Saved.TryGetValue(Slot.ToString(), out at)) return kit.Slots > 1 ? "Not saved here yet" : ""; return Day(DateTimeOffset.FromUnixTimeSeconds(at).LocalDateTime);
+        }
+        static string Day(DateTime t)
+        {
             return "Saved " + (t.Date == DateTime.Today ? t.ToString("t") : t.Date == DateTime.Today.AddDays(-1) ? "yesterday" : t.ToString("d MMM"));
         }
         async void Picture()
@@ -143,7 +150,7 @@ namespace Lounge
         void Ask(int page)
         {
             if (!asking) last = at; asking = page != 0; this.page = page; at = 0; var reset = kit == null ? null : kit.Tools.FirstOrDefault(t => t.Ask); Say(page == 4 ? "Reset the console? Anything not saved will be lost." : page == 1 ? "Quit " + game.Title + "? Anything not saved will be lost." : page == 2 ? "Load the saved state? What you did since then is lost." : "");
-            rows = page == 5 ? Trophies(game).Select(m => { bool secret = m.Hidden && !m.Got; return new Row { Text = secret ? "Secret achievement" : m.Name, Value = () => m.Got ? m.Date : m.Extra != null ? m.Extra : m.Progress == "" ? "Locked" : m.Progress, Run = () => Say(secret || m.Text == "" ? "Keep playing to find out." : m.Text + ".") }; }).Concat(new[] { new Row { Text = "Back", Run = Return } }).ToList() : page == 4 ? new List<Row> { new Row { Text = "Cancel", Run = Return }, new Row { Text = "Reset", Run = () => Press(reset.Press) } } : page == 3 ? kit.Tools.Select(t => new Row { Text = t.Text, Value = t.Note == null ? (Func<string>)null : () => t.Note, Run = () => { if (t.Ask) Ask(4); else Press(t.Press); } }).Concat(new[] { new Row { Text = "Back", Run = Return } }).ToList() : page == 2 ? new List<Row> { new Row { Text = "Cancel", Run = Return }, new Row { Text = "Load state", Run = () => State(false) } } : page == 1 ? new List<Row> { new Row { Text = "Cancel", Run = Return }, new Row { Text = "Quit", Run = Quit }, new Row { Text = "Force quit", Value = () => "If it is stuck", Run = () => { bool did = runner.Quit(true); if (did) ToLounge(); else Say("It could not be closed."); } } }
+            rows = page == 5 ? Trophies(game).Select(m => { bool secret = m.Hidden && !m.Got; return new Row { Text = secret ? "Secret achievement" : m.Name, Value = () => m.Got ? m.Date : m.Extra != null ? m.Extra : m.Progress == "" ? "Locked" : m.Progress, Run = () => Say(secret || m.Text == "" ? "Keep playing to find out." : m.Text + ".") }; }).Concat(new[] { new Row { Text = "Back", Run = Return } }).ToList() : page == 4 ? new List<Row> { new Row { Text = "Cancel", Run = Return }, new Row { Text = "Reset", Run = () => { if (reset.Run != null) { reset.Run(); Leave(ToGame); } else Press(reset.Press); } } } : page == 3 ? kit.Tools.Select(t => new Row { Text = t.Text, Value = t.Show ?? (t.Note == null ? (Func<string>)null : () => t.Note), Run = () => { if (t.Ask) Ask(4); else if (t.Run != null) { t.Run(); Fill(); } else Press(t.Press); } }).Concat(new[] { new Row { Text = "Back", Run = Return } }).ToList() : page == 2 ? new List<Row> { new Row { Text = "Cancel", Run = Return }, new Row { Text = "Load state", Run = () => State(false) } } : page == 1 ? new List<Row> { new Row { Text = "Cancel", Run = Return }, new Row { Text = "Quit", Run = Quit }, new Row { Text = "Force quit", Value = () => "If it is stuck", Run = () => { bool did = runner.Quit(true); if (did) ToLounge(); else Say("It could not be closed."); } } }
                 : new List<Row> {
                     new Row { Text = "Resume game", Run = Resume },
                     new Row { Text = "Volume", Value = () => { int v = Volume.Level; return v < 0 ? "No sound device" : Volume.Muted ? "Muted" : "◄  " + v + "%  ►"; }, Run = () => { Volume.Muted = !Volume.Muted; Fill(); }, Turn = d => { Volume.Muted = false; Volume.Level = Math.Max(0, Math.Min(100, (int)Math.Round(Volume.Level / 5.0) * 5 + d * 5)); Fill(); } },
@@ -153,7 +160,7 @@ namespace Lounge
                     new Row { Text = "Quit game", Run = () => Ask(1) } };
             if (page == 0)
             {
-                if (Stage.Can(game)) rows.Insert(1, new Row { Text = "Picture", Value = () => Stage.Say(game.Platform), Run = Turn });
+                if (Stage.Can(game) || Player.Can(game)) rows.Insert(1, new Row { Text = "Picture", Value = () => Stage.Say(game.Platform), Run = Turn });
                 rows.Insert(1, new Row { Text = "Achievements", Value = () => steam == null ? null : steam.Got + " of " + steam.Medals.Count, Run = () => Ask(5) }); rows.Insert(1, new Row { Text = "Take a picture", Run = Picture });
                 if (kit != null && kit.Tools.Count > 0) rows.Insert(1, new Row { Text = kit.Name + " options", Run = () => Ask(3) });
                 if (kit != null && kit.Why == null)

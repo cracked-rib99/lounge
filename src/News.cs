@@ -16,11 +16,11 @@ namespace Lounge
 
         void StartNews()
         {
-            Notices.Test = test; Notices.Scale = () => Scale; Notices.Worn = () => runner.Current != null && runner.Seen && !front ? Look.For(runner.Current.Platform) : Look.Now; Notices.Changed = () => { if (Loaded_) page[0].Reload(); };
+            Notices.Test = test; Notices.Scale = () => Scale; Notices.Worn = () => runner.Current != null && runner.Seen && (!front || InGame) ? Look.For(runner.Current.Platform) : Look.Now; Notices.Changed = () => { if (Loaded_) page[0].Reload(); };
             Toasts.Came = t => Post(() => Heard(t)); over.Trophies = Trophies; if (test) return;
             medalTimer.Tick += (s, e) => { CheckMedals(); Remind(); }; steamTimer.Tick += (s, e) => { if (runner.Seen) { SteamNews(runner.Current); RetroNews(runner.Current); } }; medalTimer.Start(); steamTimer.Start(); Toasts.Start();
         }
-        bool GameInFront() { var g = runner.Current; if (g == null || !runner.Seen) return false; string p = Native.PathOf(Native.PidOf(Native.GetForegroundWindow())); return p != "" && g.Dirs.Any(d => Runner.Under(p, d)); }
+        bool GameInFront() { var g = runner.Current; if (g == null || !runner.Seen) return false; if (InGame) return front; string p = Native.PathOf(Native.PidOf(Native.GetForegroundWindow())); return p != "" && g.Dirs.Any(d => Runner.Under(p, d)); }
         // On the desktop Windows shows its own cards, so there they are only added to the list.
         bool Watching { get { return test || front || over.Open || GameInFront(); } }
 

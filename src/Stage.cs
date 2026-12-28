@@ -14,27 +14,34 @@ using System.Windows.Media;
 
 namespace Lounge
 {
-    // What stands around a game that is shown inside Lounge: the console's own look, the title and the clock. It never takes the focus.
-    class Surround : Window
+    // What stands around a game that is shown inside Lounge: the console's own look, the title and the clock.
+    class Frame : Grid
     {
-        readonly Grid root = new Grid(); readonly Clock clock = new Clock(); public IntPtr Handle; double scale = 1;
-        public Surround() { Title = "Lounge"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true; Background = Brushes.Black; WindowStartupLocation = WindowStartupLocation.Manual; UseLayoutRounding = true; Content = root; SourceInitialized += (s, e) => { Handle = new WindowInteropHelper(this).Handle; Native.NeverActivate(Handle); }; tick.Tick += (s, e) => clock.Refresh(); Closing += (s, e) => { if (!Done) e.Cancel = true; }; }
-        public bool Done; const double Top0 = 146, High = 790, Rim = 12;
-        // Where the game goes, in the 1080-high layout.
-        public static Rect Hole(double wide, double aspect) { double w = Math.Min(High * aspect, wide - 160); return new Rect((wide - w) / 2, Top0 + (High - w / aspect) / 2, w, w / aspect); }
-        public void Dress(Game g, double scale, Rect hole, UIElement[] hint)
+        readonly Clock clock = new Clock(); public Frame() { tick.Tick += (s, e) => clock.Refresh(); }
+        public void Dress(Game g, Rect hole, UIElement[] hint)
         {
-            this.scale = scale; root.LayoutTransform = new ScaleTransform(scale, scale); root.Children.Clear(); var l = Look.For(g.Platform); Func<Color, Brush> b = c => { var x = new SolidColorBrush(c); x.Freeze(); return x; }; var art = l.Layers();
-            root.Children.Add(new Image { Source = art[0], Stretch = Stretch.UniformToFill }); root.Children.Add(new Image { Source = l == Look.Xbox ? Backdrop.Cells : art[1], Stretch = Stretch.UniformToFill }); root.Children.Add(new Border { Background = b(l.Light ? Color.FromArgb(40, 255, 255, 255) : Color.FromArgb(70, 0, 0, 0)) });
+            Children.Clear(); var l = Look.For(g.Platform); Func<Color, Brush> b = c => { var x = new SolidColorBrush(c); x.Freeze(); return x; }; var art = l.Layers();
+            Children.Add(new Image { Source = art[0], Stretch = Stretch.UniformToFill }); Children.Add(new Image { Source = l == Look.Xbox ? Backdrop.Cells : art[1], Stretch = Stretch.UniformToFill }); Children.Add(new Border { Background = b(l.Light ? Color.FromArgb(40, 255, 255, 255) : Color.FromArgb(70, 0, 0, 0)) });
             var font = new FontFamily(l.Font); var slant = l.Slant ? FontStyles.Oblique : FontStyles.Normal; var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(22, 0, 0, 0) }; var title = Ui.T(g.Title, 32, b(l.Bright), true); title.FontFamily = font; title.FontStyle = slant; title.MaxWidth = 1000; title.TextTrimming = TextTrimming.CharacterEllipsis; title.TextWrapping = TextWrapping.NoWrap; words.Children.Add(title); var sub = Ui.T(g.Platform, 22, b(l.Body)); sub.FontFamily = font; sub.FontStyle = slant; sub.Margin = new Thickness(0, 4, 0, 0); words.Children.Add(sub);
-            var head = new StackPanel { Orientation = Orientation.Horizontal, Height = 96 }; head.Children.Add(new Image { Source = l.Face(), Width = 92, Height = 92 }); head.Children.Add(words); root.Children.Add(Ui.Place(head, 80, 26, 0, 0, HorizontalAlignment.Left));
-            clock.Own = l; if (clock.Parent != null) ((Panel)clock.Parent).Children.Remove(clock); var right = new StackPanel { Orientation = Orientation.Horizontal, Height = 144 }; right.Children.Add(clock); root.Children.Add(Ui.Place(right, 0, 0, 90, 0, HorizontalAlignment.Right));
-            var bezel = new Border { Width = hole.Width + 2 * Rim, Height = hole.Height + 2 * Rim, CornerRadius = new CornerRadius(10 * l.Round + 4), Background = Brushes.Black, BorderThickness = new Thickness(Rim - 3), BorderBrush = new LinearGradientBrush(l.Edge1, l.Edge2, 90), Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 46, ShadowDepth = 0, Color = l.Light ? Colors.Black : l.Glow, Opacity = l.Light ? .4 : .55 } };
-            root.Children.Add(Ui.Place(bezel, hole.X - Rim, hole.Y - Rim, 0, 0, HorizontalAlignment.Left, VerticalAlignment.Top));
-            var hints = new StackPanel { Orientation = Orientation.Horizontal }; foreach (var h in hint) hints.Children.Add(h); root.Children.Add(Ui.Place(hints, 0, 0, 90, Ui.HintsUp, HorizontalAlignment.Right, VerticalAlignment.Bottom));
+            var head = new StackPanel { Orientation = Orientation.Horizontal, Height = 96 }; head.Children.Add(new Image { Source = l.Face(), Width = 92, Height = 92 }); head.Children.Add(words); Children.Add(Ui.Place(head, 80, 26, 0, 0, HorizontalAlignment.Left));
+            clock.Own = l; if (clock.Parent != null) ((Panel)clock.Parent).Children.Remove(clock); var right = new StackPanel { Orientation = Orientation.Horizontal, Height = 144 }; right.Children.Add(clock); Children.Add(Ui.Place(right, 0, 0, 90, 0, HorizontalAlignment.Right));
+            var bezel = new Border { Width = hole.Width + 2 * Surround.Rim, Height = hole.Height + 2 * Surround.Rim, CornerRadius = new CornerRadius(10 * l.Round + 4), Background = Brushes.Black, BorderThickness = new Thickness(Surround.Rim - 3), BorderBrush = new LinearGradientBrush(l.Edge1, l.Edge2, 90), Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 46, ShadowDepth = 0, Color = l.Light ? Colors.Black : l.Glow, Opacity = l.Light ? .4 : .55 } };
+            Children.Add(Ui.Place(bezel, hole.X - Surround.Rim, hole.Y - Surround.Rim, 0, 0, HorizontalAlignment.Left, VerticalAlignment.Top));
+            var hints = new StackPanel { Orientation = Orientation.Horizontal }; foreach (var h in hint) hints.Children.Add(h); Children.Add(Ui.Place(hints, 0, 0, 90, Ui.HintsUp, HorizontalAlignment.Right, VerticalAlignment.Bottom));
         }
         readonly System.Windows.Threading.DispatcherTimer tick = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         public void Run(bool on) { clock.Refresh(); clock.Run(on); if (on) tick.Start(); else tick.Stop(); }
+    }
+    // The same as a window, for an emulator beside Lounge. It never takes the focus.
+    class Surround : Window
+    {
+        readonly Frame root = new Frame(); public IntPtr Handle;
+        public Surround() { Title = "Lounge"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true; Background = Brushes.Black; WindowStartupLocation = WindowStartupLocation.Manual; UseLayoutRounding = true; Content = root; SourceInitialized += (s, e) => { Handle = new WindowInteropHelper(this).Handle; Native.NeverActivate(Handle); }; Closing += (s, e) => { if (!Done) e.Cancel = true; }; }
+        public bool Done; public const double Top0 = 146, High = 790, Rim = 12;
+        // Where the game goes, in the 1080-high layout.
+        public static Rect Hole(double wide, double aspect) { double w = Math.Min(High * aspect, wide - 160); return new Rect((wide - w) / 2, Top0 + (High - w / aspect) / 2, w, w / aspect); }
+        public void Dress(Game g, double scale, Rect hole, UIElement[] hint) { root.LayoutTransform = new ScaleTransform(scale, scale); root.Dress(g, hole, hint); }
+        public void Run(bool on) { root.Run(on); }
         public FrameworkElement View { get { return root; } }
     }
 
