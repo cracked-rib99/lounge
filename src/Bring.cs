@@ -17,6 +17,8 @@ namespace Lounge
         static IEnumerable<string> Files(string dir, string what) { return dir != null && Directory.Exists(dir) ? Directory.GetFiles(dir, what) : new string[0]; }
         static string Line(string file, string key) { if (file == null || !File.Exists(file)) return null; foreach (string l in File.ReadLines(file)) { var m = Regex.Match(l, "^" + key + @"\s*=\s*(.+?)\s*$"); if (m.Success) return m.Groups[1].Value; } return null; }
 
+        static readonly Dictionary<string, string> Xbox = new Dictionary<string, string> { { "bootrom_path", "mcpx_1.0.bin" }, { "flashrom_path", "Complex_4627v1.03.bin" }, { "eeprom_path", "xbox_eeprom.bin" } };
+        public static bool NoXbox(string system) { return !File.Exists(Path.Combine(system, "xemu", "mcpx_1.0.bin")) || !File.Exists(Path.Combine(system, "xemu", "Complex_4627v1.03.bin")); }
         // What is missing, in words, or null.
         public static string Ready(string platform, string system, string saves)
         {
@@ -41,6 +43,16 @@ namespace Lounge
                     if (root != null) for (int i = 1; i < 3; i++) { string card = Line(ini, "Slot" + i + "_Filename"); if (card == null) continue; card = Path.Combine(root, Line(ini, "MemoryCards") ?? "memcards", card); if (File.Exists(card)) { Copy(card, Path.Combine(system, @"pcsx2\memcards\Mcd00" + i + ".ps2")); Store.Log("Memory card taken along: " + card); } }
                     foreach (string f in Files(dir, Path.GetFileNameWithoutExtension(f0) + ".*").Where(f => Regex.IsMatch(f, @"\.(bin|nvm|mec|rom1|rom2|erom)$", RegexOptions.IgnoreCase))) Copy(f, Path.Combine(to, Path.GetFileName(f)));
                 }
+            }
+            if (platform == "Xbox")
+            {
+                string to = Path.Combine(system, "xemu"), exe = Emulator.Exe(Store.Console(platform)), toml = exe == "" ? null : Emulator.XboxToml(exe); Func<string, string> set = key => { string f = toml == null ? null : (Emulator.Ini(toml, "sys.files", key) ?? "").Trim('\'', '"'); return !string.IsNullOrEmpty(f) && File.Exists(f) ? f : null; };
+                foreach (var p in Xbox) { string f = Path.Combine(to, p.Value); if (!File.Exists(f) && set(p.Key) != null) { Copy(set(p.Key), f); Store.Log("Taken along: " + set(p.Key)); } }
+                if (NoXbox(system)) return "Xbox games need two files from your own Xbox. Put mcpx_1.0.bin and Complex_4627v1.03.bin in " + to;
+                // Without a hard disk xemu makes an empty one. If the old one, with the saves on it, turns up later, it takes that one's place, and the other is kept beside it.
+                string disk = Path.Combine(to, "xbox_hdd.qcow2"), made = disk + ".made", own = set("hdd_path");
+                if (own != null && File.Exists(disk) && File.Exists(made)) { string aside = Path.Combine(to, "xbox_hdd.made-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".qcow2"); File.Move(disk, aside); Store.Log("The hard disk made before is kept as " + aside); }
+                if (own != null && !File.Exists(disk)) { Copy(own, disk); File.Delete(made); Store.Log("Taken along: " + own); } else if (!File.Exists(disk)) File.WriteAllText(made, "");
             }
             if (platform == "PSP")
             {

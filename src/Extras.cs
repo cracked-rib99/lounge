@@ -69,7 +69,7 @@ namespace Lounge
         static string Root(Game g) { return Path.Combine(Store.DataDir, "saves", Shots.Folder(g.Id)); }
         public static bool Shared(Game g) { return Kind(g) == "pcsx2" || Kind(g) == "lounge" && g.Platform == "PlayStation 2"; }                // one memory card for every game
         static string Kind(Game g) { return Player.Can(g) ? "lounge" : Consoles.Of(g.Platform) == null ? null : Emulator.Name(Emulator.Exe(Store.Console(g.Platform))); }
-        public static bool Known(Game g) { return !string.IsNullOrEmpty(g.State.SaveDir) || new[] { "pcsx2", "mednafen", "dolphin", "duckstation", "ppsspp", "rmg", "lounge" }.Contains(Kind(g)); }
+        public static bool Known(Game g) { return g.Platform == "Xbox" && string.IsNullOrEmpty(g.State.SaveDir) ? false : !string.IsNullOrEmpty(g.State.SaveDir) || new[] { "pcsx2", "mednafen", "dolphin", "duckstation", "ppsspp", "rmg", "lounge" }.Contains(Kind(g)); }
 
         // The files to keep. since: for emulators whose files do not say which game they are for, only what changed while playing.
         static IEnumerable<string> Files(Game g, DateTime since)
