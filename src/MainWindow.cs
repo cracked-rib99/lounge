@@ -506,7 +506,7 @@ namespace Lounge
         // Thirty seconds of how evenly the menus run, for finding the cause of stutter.
         async void RecordFrames()
         {
-            Toast("Recording for 30 seconds. Use the menus as usual."); await Task.Delay(300);
+            Toast("Recording for 30 seconds. Use the menus until it says saved."); await Task.Delay(300);
             try { var r = await Frames.Record(this, 30, Place, true, Path.Combine(Store.DataDir, "frames.txt"), () => pacer == null ? 0 : pacer.Shown); if (r != null) Toast(r); } catch (Exception e) { Store.Log("Recording: " + e); Toast("The recording failed. See data\\log.txt."); }
         }
         string Place() { return InGame ? "a game" : saver.On ? "screensaver" : over.Open ? "overlay" : (new[] { "main menu", "games", "search", "systems", "pictures", "history", "achievements" }[tab]) + (scanning ? " scanning" : "") + (menu.Open ? " + menu" : "") + (panel.Open ? " + Discord" : "") + (front ? "" : " behind"); }

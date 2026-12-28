@@ -124,17 +124,18 @@ namespace Lounge
         public string Pace = "";                                      // how it went, for the log
         void Loop()
         {
-            var run = F<Plain>("retro_run"); var clock = Stopwatch.StartNew(); double next = 0, tick = Stopwatch.Frequency, last = 0, apart = -1; long saved = 0, step = 0, late = 0, free = 0; bool ran = false; var gaps = new List<double>(); double hz = 0;
+            var run = F<Plain>("retro_run"); var clock = Stopwatch.StartNew(); double next = 0, tick = Stopwatch.Frequency, last = 0, apart = -1; long saved = 0, step = 0, late = 0, free = 0; bool ran = false; var gaps = new List<double>(); double hz = 0; bool never = false;
             while (!stop)
             {
                 Action a; while (todo.TryDequeue(out a)) { a(); next = last = 0; }
                 if (Go != null && !Go()) { if (ran) { ran = false; speaker.Rest(); Flush(); } if (Screen != null && Screen.Stale()) Screen.Show(this, 0); Thread.Sleep(8); next = last = 0; gaps.Clear(); continue; }
                 double now = clock.ElapsedTicks / tick; hz = Screen == null || Screen.Failed ? 0 : Screen.Hertz(); int every = (int)Math.Round(hz / Fps);
                 // A screen that shows 60, 120, 180 or 240 pictures a second sets the pace, so each frame stays equally long. Any other gets each frame when it is due.
-                bool along = every >= 1 && every <= 4 && Math.Abs(hz / every / Fps - 1) < .012 && !Fast && now > apart; double due = along ? last + .6 / Fps : next;
+                bool along = every >= 1 && every <= 4 && Math.Abs(hz / every / Fps - 1) < .012 && !Fast && !never && now > apart; double due = along ? last + .6 / Fps : next;
                 if (!along) { if (next == 0 || now - next > .1) due = next = now; }
                 while ((now = clock.ElapsedTicks / tick) < due) if (due - now > .002) Thread.Sleep(1); else Thread.SpinWait(40);
-                if (along && last > 0) { gaps.Add(now - last); if (now - last > (every + .5) / hz) late++; if (gaps.Count == 45) { gaps.Sort(); double mid = gaps[22] * hz / every; gaps.Clear(); if (Math.Abs(mid - 1) > .08) { apart = now + 20; next = 0; if (free == 0) Store.Log("Display: the screen does not set the pace (" + mid.ToString("0.00") + ")"); } } }
+                if (along && last > 0) { gaps.Add(now - last); if (now - last > (every + .5) / hz) late++; if (gaps.Count == 45) { gaps.Sort(); double mid = gaps[22] * hz / every; gaps.Clear(); if (Math.Abs(mid - 1) > .08) { never = mid < 1; apart = now + 20; next = 0; if (free == 0) Store.Log("Display: the screen does not set the pace (" + mid.ToString("0.00") + ")"); } } }
+                // Too quick means nothing holds the pictures back, as on a screen with a variable refresh rate: every new try would make the game race for a moment, so there is none.
                 last = now; if (along) step++; else free++;
                 ran = true; if (Poll != null) Poll(); int times = Fast ? 4 : 1; for (int i = 0; i < times; i++) { sounds = 0; run(); Frames++; }
                 // The sound card has a clock of its own. Along with the screen, the sound is stretched by a hair to fit; else the game follows it.
