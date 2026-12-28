@@ -76,7 +76,22 @@ namespace Lounge
         public static string Args(Game g, string args)
         {
             if (!Can(g) || Emulator.Name(g.Target) != "mednafen" || !args.Contains("-video.fs 1")) return args; string sys = g.Platform == "NES" ? "nes" : g.Platform == "Super Nintendo" ? "snes" : g.Platform == "Sega Genesis" ? "md" : null; if (sys == null) return args;
-            string s = (Math.Floor(Area(4 / 3.0).Height / 240 * 10) / 10).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture); return args.Replace("-video.fs 1", "-video.fs " + (Framed(g.Platform) ? "0" : "1") + " -" + sys + ".xscale " + s + " -" + sys + ".yscale " + s);
+            string s = (Math.Floor(Area(4 / 3.0).Height / 240 * 10) / 10).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture); string fs = Framed(g.Platform) ? "0" : "1"; Keep(g.Target, new Dictionary<string, string> { { "video.fs", fs }, { sys + ".xscale", s }, { sys + ".yscale", s } }); return args.Replace("-video.fs 1", "-video.fs " + fs + " -" + sys + ".xscale " + s + " -" + sys + ".yscale " + s);
+        }
+        // Mednafen writes what it was started with into its settings when it closes. The player's own values are noted before, and put back after.
+        static void Keep(string exe, Dictionary<string, string> given)
+        {
+            try
+            {
+                if (EmuSettings.Running(exe)) return; GiveBack(); var kept = Store.Settings.Kept; var c = EmuSettings.Open(exe, EmuSettings.Files(exe)[0]); foreach (var x in given) { string own = c.Get("", x.Key); if (own != null && own != x.Value) kept[x.Key] = own; } if (kept.Count > 0) { kept[""] = exe; Store.SaveSettings(); }
+            }
+            catch (Exception e) { Store.Log("Stage: " + e.Message); }
+        }
+        // False while Mednafen still runs.
+        public static bool GiveBack()
+        {
+            var kept = Store.Settings.Kept; string exe; if (!kept.TryGetValue("", out exe)) return true; if (EmuSettings.Running(exe)) return false;
+            try { string f = EmuSettings.Files(exe)[0]; if (File.Exists(f)) { var c = EmuSettings.Open(exe, f); foreach (var x in kept) if (x.Key != "" && c.Get("", x.Key) != x.Value) c.Set("", x.Key, x.Value); c.Write(); } kept.Clear(); Store.SaveSettings(); } catch (IOException e) { Store.Log("Stage: " + e.Message); return false; } return true;
         }
         public static double ScreenW = 1920, ScreenH = 1080;        // in pixels, set by the main window
         static double Scale { get { return Math.Min(ScreenH / 1080, ScreenW / 1720); } }
@@ -135,13 +150,13 @@ namespace Lounge
                     if (!framed && !ours) continue; if (!Right(framed)) { if (wrong == 0) wrong = now; if (now - wrong < 4000 || (now / 150) % 14 == 0) Arrange(framed); } else { wrong = 0; if (!framed) ours = false; }
                     placed = framed;
                 }
-                else if (placed && front != IntPtr.Zero) { placed = false; Back(front, mineFront); }
+                else if ((placed || Native.IsFloating(win)) && front != IntPtr.Zero) { placed = false; Back(front, mineFront); }
             }
         }
         // The game cannot move its own window now, so Lounge goes above it instead.
         void Asleep()
         {
-            if (Busy() || !shown && !floated) return; if (Front() == Lounge) { Raise(); Cover(false); }
+            if (Busy() || !shown && !floated && !Native.IsFloating(win)) return; if (Front() == Lounge) { Raise(); Cover(false); }
         }
         void Back(IntPtr front, bool mine) { if (mine && front == Lounge) Raise(); Cover(false); SetWindowPos(win, new IntPtr(-2), 0, 0, 0, 0, 0x0003 | Quiet); for (int i = 0; i < 20 && Native.IsFloating(win); i++) Thread.Sleep(15); Lower(); if (!Native.IsFloating(front)) SetWindowPos(win, front, 0, 0, 0, 0, 0x0003 | Quiet); if (mine && front == Lounge) Native.Focus(Lounge); }
 

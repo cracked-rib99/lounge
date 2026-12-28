@@ -73,6 +73,7 @@ namespace Lounge
         public static int ScreenHeight { get { return GetSystemMetrics(1); } }
         public static int PidOf(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return (int)p; }
         public static bool IsMainWindow(IntPtr h) { return (GetWindowLong(h, -16) & 0x40000) != 0; }
+        public static bool IsAway(IntPtr h) { return h != IntPtr.Zero && IsIconic(h); }
         public static bool IsShown(IntPtr h) { return IsWindowVisible(h) && !IsIconic(h); }
         public static void Put(IntPtr h, int x, int y, int cx, int cy) { if (IsIconic(h)) ShowWindow(h, 9); if (IsZoomed(h)) ShowWindow(h, 9); SetWindowPos(h, IntPtr.Zero, x, y, cx, cy, 0x0010 | 0x0040); }   // on top, shown, without the focus
         // ---- staying above the taskbar, which Windows brings back whenever a window that is not full screen has the focus
@@ -246,11 +247,15 @@ namespace Lounge
         public void Launch(Game g)
         {
             Current = g; Seen = false; Pause.NewGame();
-            int mine = ++session;
+            const string Stay = "SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS"; int mine = ++session;
             if (DryRun) return;
             try
             {
-                PadMap.Ready(g); Process.Start(new ProcessStartInfo(g.Target, Stage.Args(g, GameSettings.Args(g))) { UseShellExecute = true, WorkingDirectory = Directory.Exists(g.WorkDir) ? g.WorkDir : "" });
+                PadMap.Ready(g); bool stay = Stage.Can(g);
+                // Emulators that draw with SDL, like Mednafen, would put their full screen away whenever the overlay takes the focus.
+                if (stay) Environment.SetEnvironmentVariable(Stay, "0");
+                try { Process.Start(new ProcessStartInfo(g.Target, Stage.Args(g, GameSettings.Args(g))) { UseShellExecute = true, WorkingDirectory = Directory.Exists(g.WorkDir) ? g.WorkDir : "" }); }
+                finally { if (stay) Environment.SetEnvironmentVariable(Stay, null); }
             }
             catch { Current = null; throw; }
             g.State.Last = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
