@@ -12,13 +12,14 @@
 #undef OUT
 #define OUT __declspec(dllexport)
 #define ROOM 160
+static struct { int unread, format, target, mips, size, draws, flat; } why;
 static struct { ID3D11DeviceContextVtbl *table; ID3D11DeviceContext *to; } proxy; static void *table[ROOM];
 #define real (who->lpVtbl)
 static ID3D11DeviceContext *who; static ID3D11Device *dev; int hud_quiet;
-static int watch, flat2d; static ID3D11Resource *open_res, *open_num; static D3D11_MAPPED_SUBRESOURCE open_map;
+static int watch, flat2d, ready2d; static ID3D11Resource *open_res, *open_num; static D3D11_MAPPED_SUBRESOURCE open_map;
 
 /* ---- larger textures for what is flat. A texture is known by what is in it: the core uploads it, and a sum over that stays with it. */
-struct art { unsigned long long sum; int seen, last, state, w, h, array; ID3D11ShaderResourceView *from, *made; unsigned char *pixels; GLuint name; int ready, look[8]; };      /* state 0: only seen, 1: to be made, 2: being made, 3: there */
+struct art { unsigned long long sum; int seen, last, state, w, h, array; ID3D11ShaderResourceView *from, *made; unsigned char *pixels; GLuint name; int ready, look[8], grey; };      /* state 0: only seen, 1: to be made, 2: being made, 3: there */
 #define ARTS 4096
 #define MOST (768ll << 20)                             /* bytes of larger textures at a time */
 #define PATIENCE 6                                      /* pictures in which it must be seen, so that films are left alone */
@@ -34,6 +35,7 @@ static unsigned long long sum_of(ID3D11Resource *r) { unsigned long long v = 0; 
 static void note_sum(ID3D11Resource *r, unsigned long long v) { ID3D11Resource_SetPrivateData(r, &tag, v ? sizeof v : 0, v ? &v : NULL); }
 static unsigned long long add_up(unsigned long long v, const unsigned char *p, UINT row, UINT wide, UINT high) { UINT x, y; for (y = 0; y < high; y++, p += row) for (x = 0; x + 8 <= wide; x += 8) { v = (v ^ *(const unsigned long long *)(p + x)) * 0x9E3779B97F4A7C15ull; v ^= v >> 29; } return v ? v : 1; }
 static void note_copy(ID3D11Resource *r) { if (!hud_quiet && sum_of(r)) note_sum(r, 0); }          /* something else is in it now */
+static int other8(DXGI_FORMAT f) { return f == DXGI_FORMAT_B8G8R8A8_UNORM || f == DXGI_FORMAT_B8G8R8X8_UNORM ? 4 : f == DXGI_FORMAT_B5G6R5_UNORM || f == DXGI_FORMAT_B5G5R5A1_UNORM || f == DXGI_FORMAT_B4G4R4A4_UNORM ? 2 : 0; }      /* what the PSP core uses besides: bytes for each point */
 static int plain8(DXGI_FORMAT f) { return f == DXGI_FORMAT_R8G8B8A8_UNORM || f == DXGI_FORMAT_R8G8B8A8_TYPELESS; }
 /* Some games draw a part of what is flat with depth after all, such as the map in a radar. So whatever comes after the world counts too: from the first flat draw on that has only a few others behind it. */
 #define DRAWS 4096
@@ -52,22 +54,40 @@ static void projection(const unsigned char *p) { float v[4]; memcpy(v, p + LINE,
 /* A larger texture must be seen the way the game's own is: Dolphin's are arrays of one. The network wants it plain. */
 static ID3D11ShaderResourceView *seen_as(ID3D11Resource *r, int array)
 {
-  ID3D11ShaderResourceView *made = NULL; D3D11_SHADER_RESOURCE_VIEW_DESC w; memset(&w, 0, sizeof w); w.Format = DXGI_FORMAT_R8G8B8A8_UNORM; w.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D; w.Texture2D.MipLevels = 1;
+  ID3D11ShaderResourceView *made = NULL; D3D11_SHADER_RESOURCE_VIEW_DESC w; memset(&w, 0, sizeof w); { D3D11_TEXTURE2D_DESC d; ID3D11Texture2D_GetDesc((ID3D11Texture2D *)r, &d); w.Format = other8(d.Format) ? d.Format : DXGI_FORMAT_R8G8B8A8_UNORM; } w.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D; w.Texture2D.MipLevels = 1;
   if (array) { w.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY; w.Texture2DArray.MostDetailedMip = 0; w.Texture2DArray.MipLevels = 1; w.Texture2DArray.FirstArraySlice = 0; w.Texture2DArray.ArraySize = 1; }
   return FAILED(ID3D11Device_CreateShaderResourceView(dev, r, &w, &made)) ? NULL : made;
+}
+/* Many PlayStation 2 games, and all of the Dreamcast, leave the depths on for what is flat. But then all its corners are equally far away, which the world hardly ever is. The corners are where the core has just put them;
+   reading there is slow, so only a few are looked at, and an eighth of a picture's draws at a time. */
+static struct { UINT n, start; INT base; int indexed; } now_draw; static int turn;
+static int level(void)
+{
+  ID3D11Buffer *vb = NULL, *ib = NULL; UINT stride = 0, off = 0, ioff = 0, i, n = now_draw.n, k = n < 12 ? n : 12, at[12], deep = watch == 5 ? 8 : 20, got = 0; DXGI_FORMAT f; D3D11_MAPPED_SUBRESOURCE m; int ok = 0; if (n < 2 || turn++ / 64 % 8 != now % 8) return 0;
+  real->IAGetVertexBuffers(who, 0, 1, &vb, &stride, &off); if (vb && (watch == 5 ? stride >= 28 && stride <= 96 : stride == 32))
+  {
+    D3D11_BUFFER_DESC d; ID3D11Buffer_GetDesc(vb, &d); ok = d.Usage == D3D11_USAGE_DYNAMIC; for (i = 0; i < k; i++) at[i] = now_draw.start + (UINT)((unsigned long long)i * (n - 1) / (k - 1));
+    if (ok && now_draw.indexed)
+    {
+      D3D11_BUFFER_DESC x; real->IAGetIndexBuffer(who, &ib, &f, &ioff); ok = 0; if (ib) { ID3D11Buffer_GetDesc(ib, &x); if (x.Usage == D3D11_USAGE_DYNAMIC && SUCCEEDED(real->Map(who, (ID3D11Resource *)ib, 0, D3D11_MAP_WRITE_NO_OVERWRITE, 0, &m))) { UINT each = f == DXGI_FORMAT_R16_UINT ? 2 : 4; ok = 1; for (i = 0; i < k; i++) { UINT p = ioff + at[i] * each; UINT v; if (p + each > x.ByteWidth) { ok = 0; break; } v = each == 2 ? *(const unsigned short *)((char *)m.pData + p) : *(const UINT *)((char *)m.pData + p); if (v != (each == 2 ? 0xFFFF : 0xFFFFFFFF)) at[got++] = v + now_draw.base; } k = got; if (k < 2) ok = 0; real->Unmap(who, (ID3D11Resource *)ib, 0); } ID3D11Buffer_Release(ib); }
+    }
+    if (ok && SUCCEEDED(real->Map(who, (ID3D11Resource *)vb, 0, D3D11_MAP_WRITE_NO_OVERWRITE, 0, &m))) { UINT z = 0; for (i = 0; i < k && ok; i++) { UINT p = off + at[i] * stride + deep, v; if (p + 4 > d.ByteWidth) { ok = 0; break; } v = *(const UINT *)((char *)m.pData + p); if (!i) z = v; else if (v != z) ok = 0; } real->Unmap(who, (ID3D11Resource *)vb, 0); } else ok = 0;
+  }
+  if (vb) ID3D11Buffer_Release(vb); return ok;
 }
 /* Is this draw flat, and is there a larger picture for it? Then that takes the place of the game's own. */
 static ID3D11ShaderResourceView *swap(void)
 {
   ID3D11RenderTargetView *rt = NULL; ID3D11DepthStencilView *ds = NULL; ID3D11DepthStencilState *dss = NULL; ID3D11ShaderResourceView *sv = NULL; ID3D11Resource *res = NULL; D3D11_RESOURCE_DIMENSION t; UINT ref; int flat = 1; struct art *a; unsigned long long sum;
-  if (!bigger || hud_quiet) return NULL; real->OMGetDepthStencilState(who, &dss, &ref); real->OMGetRenderTargets(who, 1, &rt, &ds); if (ds && dss) { D3D11_DEPTH_STENCIL_DESC d; ID3D11DepthStencilState_GetDesc(dss, &d); flat = !d.DepthEnable; } if (watch == 2) flat = flat2d; if (!rt) flat = 0; if (rt) ID3D11RenderTargetView_Release(rt); if (ds) ID3D11DepthStencilView_Release(ds); if (dss) ID3D11DepthStencilState_Release(dss);
+  if (!bigger || hud_quiet) return NULL; real->OMGetDepthStencilState(who, &dss, &ref); real->OMGetRenderTargets(who, 1, &rt, &ds); if (ds && dss) { D3D11_DEPTH_STENCIL_DESC d; ID3D11DepthStencilState_GetDesc(dss, &d); flat = !d.DepthEnable; } if (watch == 2) flat = flat2d; if (watch == 4) flat = ready2d || flat2d; if (!rt) flat = 0; if (rt) ID3D11RenderTargetView_Release(rt); if (ds) ID3D11DepthStencilView_Release(ds); if (dss) ID3D11DepthStencilState_Release(dss);
   if (!rt) return NULL; real->PSGetShaderResources(who, 0, 1, &sv); if (!sv) return NULL; ID3D11ShaderResourceView_GetResource(sv, &res); ID3D11Resource_GetType(res, &t); sum = t == D3D11_RESOURCE_DIMENSION_TEXTURE2D ? sum_of(res) : 0;
-  if (sum && drawn < DRAWS) { draws[drawn].sum = sum; draws[drawn++].flat = flat; }
+  if ((watch == 1 || watch == 5) && !flat && sum) { struct art *b = known(sum); if (!b || !b->state) flat = level(); }
+  why.draws++; if (flat) { why.flat++; if (!sum) why.unread++; } if (sum && drawn < DRAWS) { draws[drawn].sum = sum; draws[drawn++].flat = flat; }
   if (sum && (a = flat ? find(sum) : known(sum)))
   {
     if (flat && a->last != now) { a->last = now; a->seen++; }
     if (a->state == 3 && a->made) { ID3D11Resource_Release(res); real->PSSetShaderResources(who, 0, 1, &a->made); return sv; }
-    if (!a->state && a->seen >= PATIENCE) { D3D11_TEXTURE2D_DESC d; ID3D11Texture2D_GetDesc((ID3D11Texture2D *)res, &d); if (plain8(d.Format) && !(d.BindFlags & (D3D11_BIND_RENDER_TARGET | D3D11_BIND_DEPTH_STENCIL)) && d.MipLevels == 1 && d.ArraySize == 1 && d.Width >= 8 && d.Height >= 8 && d.Width * d.Height <= 1024 * 512) { a->state = 1; a->w = d.Width; a->h = d.Height; { D3D11_SHADER_RESOURCE_VIEW_DESC v; ID3D11ShaderResourceView_GetDesc(sv, &v); a->array = v.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2DARRAY; } a->from = seen_as(res, 0); if (!a->from) a->state = 2; } else a->state = 2; }
+    if (!a->state && a->seen >= PATIENCE) { D3D11_TEXTURE2D_DESC d; ID3D11Texture2D_GetDesc((ID3D11Texture2D *)res, &d); if (!plain8(d.Format) && !other8(d.Format)) why.format++; else if (d.BindFlags & (D3D11_BIND_RENDER_TARGET | D3D11_BIND_DEPTH_STENCIL)) why.target++; else if (d.MipLevels != 1 || d.ArraySize != 1) why.mips++; else if (d.Width < 8 || d.Height < 8 || d.Width * d.Height > 1024 * 1024) why.size++; if ((plain8(d.Format) || other8(d.Format)) && !(d.BindFlags & (D3D11_BIND_RENDER_TARGET | D3D11_BIND_DEPTH_STENCIL)) && d.MipLevels == 1 && d.ArraySize == 1 && d.Width >= 8 && d.Height >= 8 && d.Width * d.Height <= 1024 * 1024) { a->state = 1; a->w = d.Width; a->h = d.Height; { D3D11_SHADER_RESOURCE_VIEW_DESC v; ID3D11ShaderResourceView_GetDesc(sv, &v); a->array = v.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2DARRAY; } a->from = seen_as(res, 0); if (!a->from) a->state = 2; } else a->state = 2; }
   }
   ID3D11Resource_Release(res); ID3D11ShaderResourceView_Release(sv); return NULL;
 }
@@ -94,13 +114,15 @@ static void art_done(unsigned long long sum, ID3D11ShaderResourceView *made)
 }
 OUT void co_hud_done(unsigned long long sum, ID3D11ShaderResourceView *made) { AcquireSRWLockExclusive(&door); art_done(sum, made); ReleaseSRWLockExclusive(&door); }
 OUT int co_hud_count(void) { return count; }
+/* For the log: how many flat textures there were in all, and why the others stayed as they are. */
+OUT void co_hud_why(int *to) { int i, n = 0; for (i = 0; i < ARTS; i++) if (arts[i].seen) n++; to[0] = n; memcpy(to + 1, &why, sizeof why); }
 
-static void STDMETHODCALLTYPE draw_indexed(ID3D11DeviceContext *c, UINT n, UINT s, INT b) { ID3D11ShaderResourceView *old = swap(); real->DrawIndexed(who, n, s, b); back(old); }
-static void STDMETHODCALLTYPE draw_plain(ID3D11DeviceContext *c, UINT n, UINT s) { ID3D11ShaderResourceView *old = swap(); real->Draw(who, n, s); back(old); }
-static void STDMETHODCALLTYPE draw_many(ID3D11DeviceContext *c, UINT n, UINT k, UINT s, INT b, UINT i) { ID3D11ShaderResourceView *old = swap(); real->DrawIndexedInstanced(who, n, k, s, b, i); back(old); }
+static void STDMETHODCALLTYPE draw_indexed(ID3D11DeviceContext *c, UINT n, UINT s, INT b) { now_draw.n = n; now_draw.start = s; now_draw.base = b; now_draw.indexed = 1; ID3D11ShaderResourceView *old = swap(); real->DrawIndexed(who, n, s, b); back(old); }
+static void STDMETHODCALLTYPE draw_plain(ID3D11DeviceContext *c, UINT n, UINT s) { now_draw.n = n; now_draw.start = s; now_draw.base = 0; now_draw.indexed = 0; ID3D11ShaderResourceView *old = swap(); real->Draw(who, n, s); back(old); }
+static void STDMETHODCALLTYPE draw_many(ID3D11DeviceContext *c, UINT n, UINT k, UINT s, INT b, UINT i) { now_draw.n = 0; ID3D11ShaderResourceView *old = swap(); real->DrawIndexedInstanced(who, n, k, s, b, i); back(old); }
 static void STDMETHODCALLTYPE update(ID3D11DeviceContext *c, ID3D11Resource *r, UINT sub, const D3D11_BOX *box, const void *p, UINT row, UINT depth)
 {
-  if (!hud_quiet && p) { D3D11_RESOURCE_DIMENSION t; ID3D11Resource_GetType(r, &t); if (t == D3D11_RESOURCE_DIMENSION_TEXTURE2D) { D3D11_TEXTURE2D_DESC d; ID3D11Texture2D_GetDesc((ID3D11Texture2D *)r, &d); if (sub == 0 && plain8(d.Format)) { UINT wide = box ? box->right - box->left : d.Width, h = box ? box->bottom - box->top : d.Height; int all = wide == d.Width && h == d.Height; unsigned long long v = all ? (unsigned long long)wide << 32 | h : sum_of(r) ^ ((unsigned long long)box->left << 32 | box->top) * 31; note_sum(r, add_up(v, p, row, wide * 4, h)); } } }
+  if (!hud_quiet && p) { D3D11_RESOURCE_DIMENSION t; ID3D11Resource_GetType(r, &t); if (t == D3D11_RESOURCE_DIMENSION_TEXTURE2D) { D3D11_TEXTURE2D_DESC d; ID3D11Texture2D_GetDesc((ID3D11Texture2D *)r, &d); int each = plain8(d.Format) ? 4 : other8(d.Format); if (sub == 0 && each) { UINT wide = box ? box->right - box->left : d.Width, h = box ? box->bottom - box->top : d.Height; int all = wide == d.Width && h == d.Height; unsigned long long v = all ? (unsigned long long)wide << 32 | h : sum_of(r) ^ ((unsigned long long)box->left << 32 | box->top) * 31; if (each != 4 || !plain8(d.Format)) v ^= (unsigned long long)d.Format << 20; note_sum(r, add_up(v, p, row, wide * each, h)); } } }
   real->UpdateSubresource(who, r, sub, box, p, row, depth);
 }
 static HRESULT STDMETHODCALLTYPE map(ID3D11DeviceContext *c, ID3D11Resource *r, UINT sub, D3D11_MAP kind, UINT flags, D3D11_MAPPED_SUBRESOURCE *m)
@@ -120,16 +142,38 @@ static HRESULT STDMETHODCALLTYPE query(ID3D11DeviceContext *c, REFIID id, void *
 {
   HRESULT r = real->QueryInterface(who, id, to); if (SUCCEEDED(r) && *to == (void *)who) *to = c; return r;      /* a newer face of the context is the same object */
 }
+/* The PSP core (PPSSPP). It makes its textures with their contents in them, so its device is a stand-in as well. What a PSP game draws in finished places on the screen comes to the card through
+   a layout of its own, with four numbers for a corner instead of three; that is how nearly all games draw what is flat. */
+#define KINDS 32
+static ID3D11InputLayout *kinds[KINDS]; static int kinds_n; static struct { ID3D11DeviceVtbl *table; ID3D11Device *to; } proxy_dev; static void *table_dev[ROOM]; static ID3D11Device *maker;
+static HRESULT STDMETHODCALLTYPE make_texture(ID3D11Device *c, const D3D11_TEXTURE2D_DESC *d, const D3D11_SUBRESOURCE_DATA *s, ID3D11Texture2D **to)
+{
+  HRESULT r = maker->lpVtbl->CreateTexture2D(maker, d, s, to); int each;
+  if (SUCCEEDED(r) && to && *to && !hud_quiet && s && s->pSysMem && d->ArraySize == 1 && (each = plain8(d->Format) ? 4 : other8(d->Format))) note_sum((ID3D11Resource *)*to, add_up(((unsigned long long)d->Width << 32 | d->Height) ^ (unsigned long long)d->Format << 20, s->pSysMem, s->SysMemPitch, d->Width * each, d->Height));
+  return r;
+}
+static HRESULT STDMETHODCALLTYPE make_layout(ID3D11Device *c, const D3D11_INPUT_ELEMENT_DESC *l, UINT n, const void *code, SIZE_T size, ID3D11InputLayout **to)
+{
+  HRESULT r = maker->lpVtbl->CreateInputLayout(maker, l, n, code, size, to); if (SUCCEEDED(r) && to && *to && n && !strcmp(l[0].SemanticName, "POSITION") && l[0].Format == DXGI_FORMAT_R32G32B32A32_FLOAT && kinds_n < KINDS) kinds[kinds_n++] = *to; return r;
+}
+static HRESULT STDMETHODCALLTYPE query_dev(ID3D11Device *c, REFIID id, void **to) { HRESULT r = maker->lpVtbl->QueryInterface(maker, id, to); if (SUCCEEDED(r) && *to == (void *)maker) *to = c; return r; }
+static void STDMETHODCALLTYPE set_layout(ID3D11DeviceContext *c, ID3D11InputLayout *l) { int i; ready2d = 0; if (watch == 4) for (i = 0; i < kinds_n; i++) if (kinds[i] == l) ready2d = 1; real->IASetInputLayout(who, l); }
+static int stubs(void **table) { unsigned char *code; int i; DWORD old; if (!(code = VirtualAlloc(NULL, ROOM * 16, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE))) return 0; memset(code, 0xCC, ROOM * 16);
+  for (i = 0; i < ROOM; i++) { static const unsigned char go[] = { 0x48, 0x8B, 0x49, 0x08, 0x48, 0x8B, 0x01, 0xFF, 0xA0 }; int at = i * 8; memcpy(code + i * 16, go, sizeof go); memcpy(code + i * 16 + sizeof go, &at, 4); table[i] = code + i * 16; }      /* rcx = the real one, rax = its table, jump to the same place there */
+  if (!VirtualProtect(code, ROOM * 16, PAGE_EXECUTE_READ, &old)) return 0; FlushInstructionCache(GetCurrentProcess(), code, ROOM * 16); return 1; }
+ID3D11Device *hud_device(ID3D11Device *d)
+{
+  ID3D11DeviceVtbl *t = (ID3D11DeviceVtbl *)table_dev; if (watch != 4 || !who) return d; maker = d; kinds_n = ready2d = 0;
+  if (!proxy_dev.table) { if (!stubs(table_dev)) return d; t->QueryInterface = query_dev; t->CreateTexture2D = make_texture; t->CreateInputLayout = make_layout; proxy_dev.table = t; } proxy_dev.to = d; return (ID3D11Device *)&proxy_dev;
+}
 /* What the core gets instead of the context. */
 ID3D11DeviceContext *hud_on(ID3D11Device *d, ID3D11DeviceContext *c)
 {
-  unsigned char *code; int i; DWORD old; ID3D11DeviceContextVtbl *t = (ID3D11DeviceContextVtbl *)table; who = NULL; if (!watch) return c; dev = d; who = c;
+  ID3D11DeviceContextVtbl *t = (ID3D11DeviceContextVtbl *)table; who = NULL; if (!watch) return c; dev = d; who = c;
   if (!proxy.table)
   {
-    if (!(code = VirtualAlloc(NULL, ROOM * 16, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE))) { who = NULL; return c; } memset(code, 0xCC, ROOM * 16);
-    for (i = 0; i < ROOM; i++) { static const unsigned char go[] = { 0x48, 0x8B, 0x49, 0x08, 0x48, 0x8B, 0x01, 0xFF, 0xA0 }; int at = i * 8; memcpy(code + i * 16, go, sizeof go); memcpy(code + i * 16 + sizeof go, &at, 4); table[i] = code + i * 16; }      /* rcx = the real one, rax = its table, jump to the same place there */
-    if (!VirtualProtect(code, ROOM * 16, PAGE_EXECUTE_READ, &old)) { who = NULL; return c; } FlushInstructionCache(GetCurrentProcess(), code, ROOM * 16);
-    t->QueryInterface = query; t->DrawIndexed = draw_indexed; t->Draw = draw_plain; t->DrawIndexedInstanced = draw_many; t->UpdateSubresource = update; t->Map = map; t->Unmap = unmap; t->CopySubresourceRegion = copy_part; t->CopyResource = copy_all; proxy.table = t;
+    if (!stubs(table)) { who = NULL; return c; }
+    t->IASetInputLayout = set_layout; t->QueryInterface = query; t->DrawIndexed = draw_indexed; t->Draw = draw_plain; t->DrawIndexedInstanced = draw_many; t->UpdateSubresource = update; t->Map = map; t->Unmap = unmap; t->CopySubresourceRegion = copy_part; t->CopyResource = copy_all; proxy.table = t;
   }
   proxy.to = c; return (ID3D11DeviceContext *)&proxy;
 }
@@ -141,7 +185,7 @@ typedef GLint (APIENTRY *where_t)(GLuint, const char *); typedef void (APIENTRY 
 OURS(void, glTexImage2D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *)) OURS(void, glTexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void *))
 OURS(void, glDrawArrays, (GLenum, GLint, GLsizei)) OURS(void, glMultiDrawArrays, (GLenum, const GLint *, const GLsizei *, GLsizei)) OURS(void, glDrawElementsBaseVertex, (GLenum, GLsizei, GLenum, const void *, GLint))
 OURS(void, glActiveTexture, (GLenum)) OURS(void, glBindTexture, (GLenum, GLuint)) OURS(void, glUseProgram, (GLuint)) OURS(void, glEnable, (GLenum)) OURS(void, glDisable, (GLenum)) OURS(void, glDepthFunc, (GLenum)) OURS(void, glBindVertexArray, (GLuint)) OURS(void, glVertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void *)) OURS(void, glClear, (GLbitfield)) OURS(void, glDeleteTextures, (GLsizei, const GLuint *)) OURS(void, glDeleteProgram, (GLuint))
-static struct { unsigned long long sum; int w, h; } texs[NAMES]; static struct { int known, art, scale; } progs[NAMES]; static __declspec(thread) struct { int unit, deep, mixed, set; GLenum how; GLuint tex[8], prog; } cur; static char four[64]; static where_t where_is; static one_t set_one; static ask_t ask_one; static int fetched;
+static struct { unsigned long long sum; int w, h;  int grey; } texs[NAMES]; static struct { int known, art, scale; } progs[NAMES]; static __declspec(thread) struct { int unit, deep, mixed, set; GLenum how; GLuint tex[8], prog; } cur; static char four[64]; static where_t where_is; static one_t set_one; static ask_t ask_one; static int fetched;
 static int same_param(struct art *a, int i, GLint v) { if (a->look[i] == v) return 1; a->look[i] = v; return 0; }
 /* The game's own texture, as the network wants it. */
 static unsigned char *fetch(int w, int h)
@@ -153,7 +197,7 @@ static unsigned char *fetch(int w, int h)
    mixed with what is behind. Sparks and the like may look the same, so what comes after them is not looked at. */
 static int gl_swap(GLuint *was, int *scale, float *old)
 {
-  struct art *a; int flat = !cur.deep || cur.how == GL_ALWAYS, ready = !flat && cur.mixed && four[cur.set & 63]; unsigned long long sum; GLuint t = cur.tex[0], p = cur.prog, made = 0; int unit = cur.unit; if (!bigger || !t || t >= NAMES || !p || p >= NAMES || !texs[t].sum) return 0;
+  struct art *a; int flat = !cur.deep || cur.how == GL_ALWAYS, ready = !flat && cur.mixed && four[cur.set & 63]; unsigned long long sum; GLuint t = cur.tex[0], p = cur.prog, made = 0; int unit = cur.unit; if (!bigger || !t || t >= NAMES || !p || p >= NAMES) return 0; why.draws++; if (flat || ready) { why.flat++; if (!texs[t].sum) why.unread++; } if (!texs[t].sum) return 0;
   if (!progs[p].known) { if (!where_is) { where_is = (where_t)wglGetProcAddress("glGetUniformLocation"); set_one = (one_t)wglGetProcAddress("glUniform1f"); ask_one = (ask_t)wglGetProcAddress("glGetUniformfv"); } if (!where_is || !set_one || !ask_one) return 0; progs[p].art = where_is(p, "texSamp0"); progs[p].scale = where_is(p, "texScale[0]"); progs[p].known = 1; }
   if (progs[p].art < 0) return 0; sum = texs[t].sum; AcquireSRWLockExclusive(&door); if (drawn < DRAWS && !ready) { draws[drawn].sum = sum; draws[drawn++].flat = flat; } flat |= ready;
   if ((a = flat ? find(sum) : known(sum)))
@@ -162,12 +206,12 @@ static int gl_swap(GLuint *was, int *scale, float *old)
     if (a->state == 3 && a->name && now > a->ready)
     {
       static const GLenum k[9] = { GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER, GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, 0x8E42, 0x8E43, 0x8E44, 0x8E45, GL_TEXTURE_BORDER_COLOR }; GLint v[8]; float edge[4]; int i;
-      if (unit) real_glActiveTexture(0x84C0); for (i = 0; i < 8; i++) glGetTexParameteriv(GL_TEXTURE_2D, k[i], &v[i]); if (v[2] == 0x812D || v[3] == 0x812D) glGetTexParameterfv(GL_TEXTURE_2D, k[8], edge); if (v[0] >= 0x2700) v[0] = v[0] & 1 ? GL_LINEAR : GL_NEAREST;
+      if (unit) real_glActiveTexture(0x84C0); for (i = 0; i < 8; i++) glGetTexParameteriv(GL_TEXTURE_2D, k[i], &v[i]); if (v[2] == 0x812D || v[3] == 0x812D) glGetTexParameterfv(GL_TEXTURE_2D, k[8], edge); if (v[0] >= 0x2700) v[0] = v[0] & 1 ? GL_LINEAR : GL_NEAREST; if (a->grey == 2) for (i = 4; i < 8; i++) if (v[i] == 0x1904) v[i] = GL_ALPHA;      /* there it stands in the fourth place */
       made = a->name; real_glBindTexture(GL_TEXTURE_2D, made); for (i = 0; i < 8; i++) if (!same_param(a, i, v[i])) glTexParameteri(GL_TEXTURE_2D, k[i], v[i]); if (v[2] == 0x812D || v[3] == 0x812D) glTexParameterfv(GL_TEXTURE_2D, k[8], edge); if (unit) real_glActiveTexture(0x84C0 + unit);
     }
     else if (!a->state && a->seen >= PATIENCE && fetched != now)
     {
-      int w = texs[t].w, h = texs[t].h; a->state = 2; if (w >= 8 && h >= 8 && w * h <= 1024 * 512) { fetched = now; if (unit) real_glActiveTexture(0x84C0); a->pixels = fetch(w, h); if (unit) real_glActiveTexture(0x84C0 + unit); if (a->pixels) { a->w = w; a->h = h; a->state = 1; } }
+      int w = texs[t].w, h = texs[t].h; a->state = 2; if (w >= 8 && h >= 8 && w * h <= 1024 * 512) { fetched = now; if (unit) real_glActiveTexture(0x84C0); a->pixels = fetch(w, h); if (unit) real_glActiveTexture(0x84C0 + unit); if (a->pixels) { a->w = w; a->h = h; a->state = 1; a->grey = texs[t].grey; if (a->grey) { int i; unsigned char *q = a->pixels; for (i = 0; i < w * h; i++, q += 4) { if (a->grey == 2) q[3] = q[1]; q[1] = q[2] = q[0]; } } } }
     }
   }
   ReleaseSRWLockExclusive(&door); if (!made) return 0; *was = t; *scale = progs[p].scale; if (*scale >= 0) { ask_one(p, *scale, old); set_one(*scale, *old * 4); } return 1;      /* textures counted in pixels are divided by their size, which is four times as much now */
@@ -189,15 +233,16 @@ static void APIENTRY our_glDisable(GLenum w) { if (w == GL_DEPTH_TEST) cur.deep 
 static void APIENTRY our_glClear(GLbitfield b) { if (b & GL_DEPTH_BUFFER_BIT) { AcquireSRWLockExclusive(&door); if (bigger) look_back(); drawn = 0; ReleaseSRWLockExclusive(&door); } real_glClear(b); }
 static void APIENTRY our_glDeleteTextures(GLsizei n, const GLuint *t) { int i, k; for (i = 0; i < n; i++) if (t[i] && t[i] < NAMES) { texs[t[i]].sum = 0; for (k = 0; k < 8; k++) if (cur.tex[k] == t[i]) cur.tex[k] = 0; } real_glDeleteTextures(n, t); }
 static void APIENTRY our_glDeleteProgram(GLuint p) { if (p < NAMES) progs[p].known = 0; real_glDeleteProgram(p); }
-/* Bytes for each point of what is uploaded: colours of 8 bits, or of 4 to 6 in two bytes. 0: something else. */
+/* Bytes for each point of what is uploaded: colours of 8 bits, or of 4 to 6 in two bytes, or only grey, or grey and how solid it is. 0: something else. */
 static int point(GLint in, GLenum f, GLenum k)
 {
+  if (k == GL_UNSIGNED_BYTE && (f == GL_RED || f == 0x8227)) return in == 0x8229 && f == GL_RED ? 1 : in == 0x822B && f == 0x8227 ? 2 : 0;
   if (f != GL_RGBA && f != 0x80E1 && f != GL_RGB) return 0; if (k == 0x8367) return in == GL_RGBA || in == GL_RGBA8 || in == GL_RGB8 ? 4 : 0; return k == 0x8365 || k == 0x8366 || k == 0x8363 ? 2 : 0;
 }
 static void APIENTRY our_glTexImage2D(GLenum t, GLint l, GLint in, GLsizei w, GLsizei h, GLint b, GLenum f, GLenum k, const void *p)
 {
   GLuint n = cur.unit < 8 ? cur.tex[cur.unit] : 0; if (t == GL_TEXTURE_2D && l == 0 && n && n < NAMES)
-  { texs[n].sum = 0; int each = p ? point(in, f, k) : 0; if (each) { GLint row = 0; glGetIntegerv(GL_UNPACK_ROW_LENGTH, &row); texs[n].sum = add_up(((unsigned long long)w << 32 | h) ^ (unsigned long long)(f ^ k << 4) << 16, p, (row ? row : w) * each, w * each, h); texs[n].w = w; texs[n].h = h; } }
+  { texs[n].sum = 0; int each = p ? point(in, f, k) : 0; if (each) { GLint row = 0; glGetIntegerv(GL_UNPACK_ROW_LENGTH, &row); texs[n].sum = add_up(((unsigned long long)w << 32 | h) ^ (unsigned long long)(f ^ k << 4) << 16, p, (row ? row : w) * each, w * each, h); texs[n].w = w; texs[n].h = h; texs[n].grey = f == GL_RED ? 1 : f == 0x8227 ? 2 : 0; } }
   real_glTexImage2D(t, l, in, w, h, b, f, k, p);
 }
 static void APIENTRY our_glTexSubImage2D(GLenum t, GLint l, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum k, const void *p) { GLuint n = cur.unit < 8 ? cur.tex[cur.unit] : 0; if (t == GL_TEXTURE_2D && l == 0 && n < NAMES) texs[n].sum = 0; real_glTexSubImage2D(t, l, x, y, w, h, f, k, p); }
@@ -220,6 +265,6 @@ static ID3D11ShaderResourceView *from_pixels(struct art *a)
   D3D11_TEXTURE2D_DESC d; D3D11_SUBRESOURCE_DATA s; ID3D11Texture2D *t = NULL; ID3D11ShaderResourceView *v; memset(&d, 0, sizeof d); d.Width = a->w; d.Height = a->h; d.MipLevels = d.ArraySize = d.SampleDesc.Count = 1; d.Format = DXGI_FORMAT_R8G8B8A8_UNORM; d.Usage = D3D11_USAGE_IMMUTABLE; d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
   s.pSysMem = a->pixels; s.SysMemPitch = a->w * 4; s.SysMemSlicePitch = 0; if (!dev || FAILED(ID3D11Device_CreateTexture2D(dev, &d, &s, &t))) return NULL; v = seen_as((ID3D11Resource *)t, 0); ID3D11Texture2D_Release(t); return v;
 }
-void hud_off(void) { int i; for (i = 0; i < ARTS; i++) clear(&arts[i]); if (watch == 3) { memset(texs, 0, sizeof texs); memset(progs, 0, sizeof progs); dev = NULL; } who = NULL; total = 0; count = bigger = drawn = flat2d = 0; open_res = open_num = NULL; }
+void hud_off(void) { int i; for (i = 0; i < ARTS; i++) clear(&arts[i]); if (watch == 3) { memset(texs, 0, sizeof texs); memset(progs, 0, sizeof progs); dev = NULL; } who = NULL; memset(&why, 0, sizeof why); total = 0; count = bigger = drawn = flat2d = 0; open_res = open_num = NULL; }
 void hud_start(void) { hud_quiet = 0; }
-void hud_frame(void) { if (watch == 3) { now++; return; } if (watch == 2) drawn = 0; else if (bigger) look_back(); now++; }
+void hud_frame(void) { turn = 0; if (watch == 3) { now++; return; } if (watch == 2) drawn = 0; else if (bigger) look_back(); now++; }

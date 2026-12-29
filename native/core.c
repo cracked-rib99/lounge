@@ -46,7 +46,7 @@ static int card(void)
 {
   static const D3D_FEATURE_LEVEL want[] = { D3D_FEATURE_LEVEL_11_0 }; D3D_FEATURE_LEVEL got; HRESULT r; if (dev) return 1;
   r = D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, D3D11_CREATE_DEVICE_BGRA_SUPPORT, want, 1, D3D11_SDK_VERSION, &dev, &got, &ctx); if (FAILED(r)) { note("Direct3D 11: 0x%08X", (unsigned)r); dev = NULL; ctx = NULL; return 0; }
-  face.type = 3; face.version = 1; face.device = dev; face.context = hud_on(dev, ctx); face.level = got; face.compile = D3DCompile;
+  face.type = 3; face.version = 1; face.device = dev; face.context = hud_on(dev, ctx); face.device = hud_device(dev); face.level = got; face.compile = D3DCompile;
   { ID3D11Device1 *d1 = NULL; if (SUCCEEDED(ID3D11Device_QueryInterface(dev, &IID_ID3D11Device1, (void **)&d1)) && SUCCEEDED(ID3D11DeviceContext_QueryInterface(ctx, &IID_ID3D11DeviceContext1, (void **)&ctx1))) ID3D11Device1_CreateDeviceContextState(d1, 0, want, 1, D3D11_SDK_VERSION, &IID_ID3D11Device1, NULL, &ours); DROP(d1); } return 1;
 }
 static DXGI_FORMAT plain(DXGI_FORMAT f) { return f == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB || f == DXGI_FORMAT_R8G8B8A8_TYPELESS ? DXGI_FORMAT_R8G8B8A8_UNORM : f == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB || f == DXGI_FORMAT_B8G8R8A8_TYPELESS ? DXGI_FORMAT_B8G8R8A8_UNORM : f; }

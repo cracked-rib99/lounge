@@ -327,14 +327,14 @@ namespace Lounge
         void SnapGame() { var g = runner.Current; if (g == null || !runner.Seen) return; if (over.Open) { over.Do(Act.Shot); return; } if (GameInFront()) over.Snap(g, s => Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE722", Title = s, Text = g.Title, Open = () => Go(4) }, true)); }
         void Claim(bool on)
         {
-            if (test && !OnScreen) return; Native.UnregisterHotKey(handle, OverKey); Native.UnregisterHotKey(handle, SnapKey);
+            Steam.Quiet(on && runner.Current != null && runner.Current.SteamId == null); if (test && !OnScreen) return; Native.UnregisterHotKey(handle, OverKey); Native.UnregisterHotKey(handle, SnapKey);
             if (on && !Native.RegisterHotKey(handle, OverKey, 0x4000 | 2 | 4, 0x4C)) Store.Log("Overlay: another program already uses Ctrl + Shift + L");
             if (on && !Native.RegisterHotKey(handle, SnapKey, 0x4000 | 2 | 4, 0x50)) Store.Log("Picture: another program already uses Ctrl + Shift + P");
         }
         // The Home button opens and closes the overlay. Steam wants that button too and jumps in front, so for a moment it is put away again. In Steam's own games the button stays Steam's.
         void HomeButton()
         {
-            var g = runner.Current; if (!Store.Settings.Home || g == null || !runner.Seen || g.SteamId != null) return; Native.SetThreadExecutionState(3); Steam.Guard(() => { if (over.Open) over.Regain(); else runner.Resume(); });
+            var g = runner.Current; if (!Store.Settings.Home || g == null || !runner.Seen || g.SteamId != null) return; Native.SetThreadExecutionState(3); if (InGame && (front || over.Open) && (!test || OnScreen)) { Native.Float(handle); if (over.Open) over.Regain(); Steam.Guard(() => { if (over.Open) over.Regain(); else runner.Resume(); }, other => { if (other != IntPtr.Zero) Native.Under(handle, other); if (Native.IsFloating(handle)) Native.Sink(handle); }); } else Steam.Guard(() => { if (over.Open) over.Regain(); else runner.Resume(); });
             SetMode(true); if (over.Open) over.Resume(); else if (front && !InGame) runner.Resume(); else OpenOver();
         }
         Display.Pacer pacer; void Pace(bool on) { if (pacer != null) pacer.Run(on); }
