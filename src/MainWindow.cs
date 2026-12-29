@@ -251,7 +251,7 @@ namespace Lounge
         {
             this.test = test; Title = "Lounge"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; Background = Brushes.Black;
             WindowStartupLocation = WindowStartupLocation.Manual; UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
-            if (test) { if (OnScreen) { Left = Top = 0; Width = SystemParameters.PrimaryScreenWidth; Height = SystemParameters.PrimaryScreenHeight; } else { Left = -9000; Top = 0; Width = Big ? SystemParameters.PrimaryScreenWidth : 1920; Height = Big ? SystemParameters.PrimaryScreenHeight : 1080; ShowActivated = false; } ShowInTaskbar = false; runner.DryRun = true; Sound.Mute = true; Ui.NoAnim = true; }
+            if (test) { if (OnScreen) { Left = Top = 0; Width = SystemParameters.PrimaryScreenWidth; Height = SystemParameters.PrimaryScreenHeight; } else { Left = -9000; Top = 0; Width = Big ? SystemParameters.PrimaryScreenWidth : 1920; Height = Big ? SystemParameters.PrimaryScreenHeight : 1080; ShowActivated = false; if (Scanlines.As != null) SourceInitialized += (s, e) => { var m = PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice; Width = Scanlines.As[0] * m.M11; Height = Scanlines.As[1] * m.M22; }; } ShowInTaskbar = false; runner.DryRun = true; Sound.Mute = true; Ui.NoAnim = true; }
             else { Left = 0; Top = 0; Width = SystemParameters.PrimaryScreenWidth; Height = SystemParameters.PrimaryScreenHeight; }
             root.Children.Add(new Backdrop { IsHitTestVisible = false }); root.Children.Add(scenery);
             var orbs = new Canvas { IsHitTestVisible = false }; orbs.Children.Add(Orb); orbs.Children.Add(badge); root.Children.Add(intro.Veil); root.Children.Add(orbs); root.Children.Add(burst); root.Children.Add(intro.Sparks);
@@ -274,7 +274,7 @@ namespace Lounge
 
             if (Fell != null) Loaded += (x, y) => { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; t.Tick += (s, e) => { t.Stop(); Toast(Fell + " stopped because of a fault in its core. Lounge was started again"); }; t.Start(); };
             SizeChanged += (s, e) => Fit(); Loaded += (s, e) => { Fit(); Orb.MoveTo(Mid, 440, test ? 460 : 8, 1); if (!test && Store.Settings.Intro && Fell == null) { intro.Play(Orb, splash, Mid); Ui.From((UIElement)clock.Parent, OpacityProperty, 0, 1, 900, 1700); Fade(1, 0, 300); } else if (!test) { Orb.MoveTo(Mid, 440, 460, 1000); Orb.Kick(true); Ui.From(splash, OpacityProperty, 0, 1, 600, 450); Fade(1, 0, 500); } Rescan(false); };
-            SourceInitialized += (s, e) => { handle = new WindowInteropHelper(this).Handle; if (!test || OnScreen || Big) pacer = new Display.Pacer(handle); };
+            SourceInitialized += (s, e) => { handle = new WindowInteropHelper(this).Handle; Scanlines.Window = handle; if (!test || OnScreen || Big) pacer = new Display.Pacer(handle); };
             Activated += async (s, e) => { front = true; Hear(); if (InGame) Player.Now.Calm(); else { Orb.Run(Look.Now == Look.Xbox); scenery.Run(true); clock.Run(true); Pace(true); } if (panel.Open) { await Task.Delay(250); if (front) panel.Raise(); } }; Deactivated += (s, e) => { front = false; Hear(); Orb.Run(false); scenery.Run(false); clock.Run(false); Pace(false); };   // no drawing behind a game
             menu.Chose = () => Orb.Kick();
             PreviewKeyDown += OnKey; PreviewTextInput += (s, e) => { if (!Blocked && page[tab].Typed(e.Text)) e.Handled = true; };
@@ -794,6 +794,7 @@ namespace Lounge
             if (arg("--pictures") != null) MyArt.Folders = new List<string> { arg("--pictures") };   // tests only
             if (arg("--config") != null) Store.ConfigFile = Path.GetFullPath(arg("--config"));       // tests only
             MainWindow.Big = Array.IndexOf(a, "--big") >= 0;
+            if (arg("--screen") != null) Scanlines.As = arg("--screen").Split('x').Select(int.Parse).ToArray();     // tests only
             MainWindow.OnScreen = Array.IndexOf(a, "--onscreen") >= 0;
             if (arg("--test") != null) DiscordPanel.App = arg("--discordapp");
             if (arg("--test") != null) Discord.Pipe = arg("--discord");             // a test never touches the real Discord

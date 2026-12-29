@@ -42,12 +42,14 @@ namespace Lounge
         static void Ok(int r, string what) { if (r < 0) throw new COMException(what, r); }
 
         // Every pixel of the game gets the same width, whatever the size: only the edge between two is blended. Smooth blends all of it.
-        const string Shader = @"Texture2D t : register(t0); SamplerState s : register(s0); cbuffer c : register(b0) { float2 src; float2 scale; float smooth; float level; float2 part; };
+        const string Shader = @"Texture2D t : register(t0); SamplerState s : register(s0); cbuffer c : register(b0) { float2 src; float2 scale; float smooth; float level; float2 part; float lines; };
 struct P { float4 at : SV_Position; float2 uv : TEXCOORD0; };
 P vs(uint i : SV_VertexID) { P p; p.uv = float2((i << 1) & 2, i & 2); p.at = float4(p.uv * float2(2, -2) + float2(-1, 1), 0, 1); return p; }
-float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; float2 flat = .5 - .5 / scale; float2 e = (f - clamp(f, -flat, flat)) * scale + .5; float2 at = min(smooth > 0 ? p.uv : (floor(x) + e) / src, 1 - .5 / src); if (part.y < 0) at.y = 1 - at.y; at *= abs(part); return float4(t.Sample(s, at).rgb * level, 1); }";
+float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; float2 flat = .5 - .5 / scale; float2 e = (f - clamp(f, -flat, flat)) * scale + .5; float2 at = min(smooth > 0 ? p.uv : (floor(x) + e) / src, 1 - .5 / src); if (part.y < 0) at.y = 1 - at.y; at *= abs(part); float3 c = t.Sample(s, at).rgb;
+if (lines > 0) { float gap = pow(.5 + .5 * cos(6.2831853 * p.at.y / lines), 1.5); c = saturate(c * 1.15 * (1 - .7 * gap * (1 - .45 * dot(c, float3(.299, .587, .114))))); }     // what is bright glows into the gap, as on a tube
+return float4(c * level, 1); }";
 
-        IntPtr window, chain, device, context, target, texture, view, sampler, constants, vs, ps; int wide, high, texWide, texHigh, tries; byte[] pixels = new byte[0]; readonly float[] numbers = new float[8]; double hertz; long asked; readonly Stopwatch clock = Stopwatch.StartNew(); long shown = -1; bool smoothed, hard; volatile bool failed;
+        IntPtr window, chain, device, context, target, texture, view, sampler, constants, vs, ps; int wide, high, texWide, texHigh, tries; byte[] pixels = new byte[0]; readonly float[] numbers = new float[12]; double hertz; long asked; readonly Stopwatch clock = Stopwatch.StartNew(); long shown = -1; bool smoothed, hard; volatile bool failed;
         public bool Failed { get { return failed; } }                 // then WPF draws
         public const int Rise = 3000;                                 // a game comes out of the dark, in ms from its first picture; it runs as usual meanwhile
         public bool Used { get { return shown >= 0; } }
@@ -84,7 +86,7 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
             else Ok(D3D11CreateDeviceAndSwapChain(IntPtr.Zero, 1, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, ref d, out chain, out device, out level, out context), "Direct3D");
             id = new Guid("77db970f-6276-48ba-ba28-070143b4392c"); if (V<Query>(device, 0)(device, ref id, out p) >= 0) { V<Int1>(p, 12)(p, 1); Free(ref p); }                  // one picture waiting at most, so a press shows soon
             id = new Guid("7b7166ec-21c7-44ae-b21a-c9ae321ae369"); if (V<Query>(chain, 6)(chain, ref id, out p) >= 0) { V<Assoc>(p, 8)(p, window, 3); Free(ref p); }                       // Alt + Enter is not for DXGI
-            vs = Compile("vs", "vs_4_0", 12); ps = Compile("ps", "ps_4_0", 15); var s = new SampDesc { Filter = 0x14, U = 3, V = 3, W = 3, Compare = 1, Aniso = 1, Max = float.MaxValue }; Ok(V<MakeS>(device, 23)(device, ref s, out sampler), "sampler"); var c = new BufDesc { Size = 32, Bind = 4 }; Ok(V<MakeB>(device, 3)(device, ref c, IntPtr.Zero, out constants), "constants"); Target();
+            vs = Compile("vs", "vs_4_0", 12); ps = Compile("ps", "ps_4_0", 15); var s = new SampDesc { Filter = 0x14, U = 3, V = 3, W = 3, Compare = 1, Aniso = 1, Max = float.MaxValue }; Ok(V<MakeS>(device, 23)(device, ref s, out sampler), "sampler"); var c = new BufDesc { Size = 48, Bind = 4 }; Ok(V<MakeB>(device, 3)(device, ref c, IntPtr.Zero, out constants), "constants"); Target();
         }
         // Keeps a screen with a variable refresh rate (FreeSync) at full speed while the menus are open. Such a screen waits for Lounge and WPF waits for the screen, and together
         // they sink to some 20 pictures a second. A single black pixel, shown anew again and again, sets the pace. It has to be inside Lounge's window: in one of its own it makes things worse.
@@ -148,7 +150,7 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
         void Drop() { if (sharp != null) sharp.Dispose(); sharp = null; if (art != null) { int n = Inside.co_hud_count(); if (n > 0) Store.Log("AI HUD: " + n + " textures enlarged"); Inside.co_hud(0); art.Dispose(); art = null; } if (context != IntPtr.Zero) { V<Plain>(context, 110)(context); } Free(ref view); Free(ref texture); Free(ref target); Free(ref sampler); Free(ref constants); Free(ref vs); Free(ref ps); Free(ref chain); if (context != IntPtr.Zero) V<Plain>(context, 111)(context); Free(ref context); Free(ref device); texWide = 0; }
 
         // Whether the picture must be drawn again although the game rests.
-        public bool Stale(Core c) { if (failed || window == IntPtr.Zero || chain == IntPtr.Zero) return false; Box r; GetClientRect(window, out r); return Math.Max(8, r.R) != wide || Math.Max(8, r.B) != high || smoothed != Store.Settings.SmoothCore || sharpened != c.Sharper || Wanted != null || clock.ElapsedMilliseconds - shown < Rise + 200; }
+        public bool Stale(Core c) { if (failed || window == IntPtr.Zero || chain == IntPtr.Zero) return false; Box r; GetClientRect(window, out r); return Math.Max(8, r.R) != wide || Math.Max(8, r.B) != high || smoothed != Store.Settings.SmoothCore || numbers[8] != Scanlines.For(c.High, high) || sharpened != c.Sharper || Wanted != null || clock.ElapsedMilliseconds - shown < Rise + 200; }
         // Shows the latest picture. every: for how many pictures of the screen it stays, which this waits for; 0 shows it at once. False when nothing was shown.
         public bool Show(Core c, int every)
         {
@@ -162,7 +164,7 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
                 if (chain != IntPtr.Zero && c.Hard && !hard) Close(); hard = c.Hard; if (chain == IntPtr.Zero) { Open(c); if (shown < 0) shown = clock.ElapsedMilliseconds; } Box r; GetClientRect(window, out r); int w = Math.Max(8, r.R), h = Math.Max(8, r.B);
                 if (w != wide || h != high) { IntPtr none = IntPtr.Zero; V<SetT>(context, 33)(context, 0, ref none, IntPtr.Zero); Free(ref target); Ok(V<Resize>(chain, 13)(chain, 0, w, h, 0, 0), "size"); wide = w; high = h; Target(); }
                 IntPtr show = c.View; if (!hard) { Fill(c); show = view; } var better = Sharper(c, show); bool plain = better != IntPtr.Zero; if (plain) show = better;      // plain: only the part that is used, and the right way up
-                smoothed = Store.Settings.SmoothCore; numbers[0] = c.Wide; numbers[1] = c.High; numbers[2] = Math.Max(1, wide / (float)c.Wide); numbers[3] = Math.Max(1, high / (float)c.High); numbers[6] = hard && !plain ? c.Wide / (float)c.TexWide : 1; numbers[7] = hard && !plain ? (c.Flip ? -1 : 1) * c.High / (float)c.TexHigh : 1; numbers[4] = smoothed ? 1 : 0; float t = Math.Min(1, (clock.ElapsedMilliseconds - shown) / (float)Rise); numbers[5] = t * t * (3 - 2 * t);
+                smoothed = Store.Settings.SmoothCore; numbers[0] = c.Wide; numbers[1] = c.High; numbers[2] = Math.Max(1, wide / (float)c.Wide); numbers[3] = Math.Max(1, high / (float)c.High); numbers[6] = hard && !plain ? c.Wide / (float)c.TexWide : 1; numbers[7] = hard && !plain ? (c.Flip ? -1 : 1) * c.High / (float)c.TexHigh : 1; numbers[4] = smoothed ? 1 : 0; numbers[8] = Scanlines.For(c.High, high); float t = Math.Min(1, (clock.ElapsedMilliseconds - shown) / (float)Rise); numbers[5] = t * t * (3 - 2 * t);
                 var pin = GCHandle.Alloc(numbers, GCHandleType.Pinned); try { V<Update>(context, 48)(context, constants, 0, IntPtr.Zero, pin.AddrOfPinnedObject(), 0, 0); } finally { pin.Free(); }
                 var v = new View { W = wide, H = high, Far = 1 }; V<SetT>(context, 33)(context, 1, ref target, IntPtr.Zero); V<SetV>(context, 44)(context, 1, ref v); V<Void1>(context, 24)(context, 4); V<VoidP>(context, 17)(context, IntPtr.Zero); V<SetP>(context, 11)(context, vs, IntPtr.Zero, 0); V<SetP>(context, 9)(context, ps, IntPtr.Zero, 0);
                 V<SetN>(context, 8)(context, 0, 1, ref show); V<SetN>(context, 10)(context, 0, 1, ref sampler); V<SetN>(context, 16)(context, 0, 1, ref constants); V<Void2>(context, 13)(context, 3, 0); var want = Wanted; if (want != null) { Wanted = null; want(Grab()); }

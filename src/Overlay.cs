@@ -46,6 +46,8 @@ namespace Lounge
             var head = new DockPanel { Margin = new Thickness(14, 0, 14, 0) }; DockPanel.SetDock(cover, Dock.Left); head.Children.Add(cover); head.Children.Add(words);
             note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(24, 20, 24, 0); var all = new StackPanel { Margin = new Thickness(36, 40, 36, 36) }; all.Children.Add(head); all.Children.Add(note); all.Children.Add(list);
             box = Ui.Panel(all, 38); ((Border)box.Children[1]).Background = Ui.Sheet; box.Width = 660; box.RenderTransform = slide; box.Children.Add(badge); root.Children.Add(Ui.Place(box, 80, 0, 0, 0, HorizontalAlignment.Left, VerticalAlignment.Center));
+            // A list too long for the screen becomes smaller as a whole; 66 is what the badge needs over the box.
+            var fit = new ScaleTransform(); box.LayoutTransform = fit; SizeChangedEventHandler sized = (s, e) => { double f = box.ActualHeight > 0 && root.ActualHeight > 0 ? Math.Min(1, (root.ActualHeight - 132) / box.ActualHeight) : 1; if (Math.Abs(f - fit.ScaleX) > .001) fit.ScaleX = fit.ScaleY = f; }; box.SizeChanged += sized; root.SizeChanged += sized;
 
             var right = new StackPanel { Orientation = Orientation.Horizontal, Height = 144 }; right.Children.Add(battery); right.Children.Add(clock); root.Children.Add(Ui.Place(right, 0, 0, 90, 0, HorizontalAlignment.Right));
             root.Children.Add(Ui.Place(hints, 0, 0, 90, Ui.HintsUp, HorizontalAlignment.Right, VerticalAlignment.Bottom)); root.Children.Add(panel); Content = root;
