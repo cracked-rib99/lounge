@@ -46,7 +46,7 @@ namespace Lounge
 struct P { float4 at : SV_Position; float2 uv : TEXCOORD0; };
 P vs(uint i : SV_VertexID) { P p; p.uv = float2((i << 1) & 2, i & 2); p.at = float4(p.uv * float2(2, -2) + float2(-1, 1), 0, 1); return p; }
 float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; float2 flat = .5 - .5 / scale; float2 e = (f - clamp(f, -flat, flat)) * scale + .5; float2 at = min(smooth > 0 ? p.uv : (floor(x) + e) / src, 1 - .5 / src); if (part.y < 0) at.y = 1 - at.y; at *= abs(part); float3 c = t.Sample(s, at).rgb;
-if (lines > 0) { float gap = pow(.5 + .5 * cos(6.2831853 * p.at.y / lines), 1.5); c = saturate(c * 1.13 * (1 - .42 * gap * (1 - .45 * dot(c, float3(.299, .587, .114))))); }     // what is bright glows into the gap, as on a tube
+if (lines > 0) { float gap = pow(.5 + .5 * cos(6.2831853 * p.at.y / lines), 1.5); c = saturate(c * 1.09 * (1 - .26 * gap * (1 - .45 * dot(c, float3(.299, .587, .114))))); }     // what is bright glows into the gap, as on a tube
 return float4(c * level, 1); }";
 
         IntPtr window, chain, device, context, target, texture, view, sampler, constants, vs, ps; int wide, high, texWide, texHigh, tries; byte[] pixels = new byte[0]; readonly float[] numbers = new float[12]; double hertz; long asked; readonly Stopwatch clock = Stopwatch.StartNew(); long shown = -1; bool smoothed, hard; volatile bool failed;
