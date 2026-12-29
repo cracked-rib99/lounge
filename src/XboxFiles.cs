@@ -37,6 +37,49 @@ namespace Lounge
         }
     }
 
+    // A few European discs only hold their films for a European console, and an American one is told that the disc is damaged: The Warriors.
+    // Such a game gets a copy of the console's settings that says Europe, made anew at every start. The player's own file is only read.
+    static class XboxRegion
+    {
+        static readonly uint[] Titles = { 0x5454009B };
+        static uint U(byte[] b, long at) { return at >= 0 && at + 4 <= b.Length ? BitConverter.ToUInt32(b, (int)at) : 0; }
+        static byte[] At(FileStream s, long at, int n) { s.Position = at; var b = new byte[n]; int o = 0, k; while (o < n && (k = s.Read(b, o, n - o)) > 0) o += k; return b; }
+        // The title and the regions (1 America, 2 Japan, 4 the rest) from the game's program; false when it cannot be read.
+        static bool Disc(string rom, out uint title, out uint regions)
+        {
+            title = regions = 0;
+            using (var s = File.OpenRead(rom)) foreach (long start in new[] { 0L, 0x18300000L })
+            {
+                var h = At(s, start + 0x10000, 28); if (System.Text.Encoding.ASCII.GetString(h, 0, 20) != "MICROSOFT*XBOX*MEDIA") continue;
+                uint size = U(h, 24); if (size == 0 || size > 1 << 20) return false; var dir = At(s, start + U(h, 20) * 2048L, (int)size);
+                // The folder is a tree sorted by name; every entry is 14 bytes and the name, on a multiple of four.
+                long at = 0; for (int steps = 0; steps < 64 && at + 14 <= dir.Length; steps++)
+                {
+                    int n = dir[at + 13]; if (at + 14 + n > dir.Length) return false; int way = string.CompareOrdinal("DEFAULT.XBE", System.Text.Encoding.ASCII.GetString(dir, (int)at + 14, n).ToUpperInvariant());
+                    if (way == 0) { long x = start + U(dir, at + 4) * 2048L; var head = At(s, x, 0x120); if (U(head, 0) != 0x48454258) return false; long cert = (long)U(head, 0x118) - U(head, 0x104); if (cert < 0 || cert > 1 << 20) return false; var c = At(s, x + cert, 0xA8); title = U(c, 8); regions = U(c, 0xA0); return true; }
+                    int next = BitConverter.ToUInt16(dir, (int)at + (way < 0 ? 0 : 2)); if (next == 0 || next == 0xFFFF) return false; at = next * 4L;
+                }
+                return false;
+            }
+            return false;
+        }
+        static uint Sum(byte[] b, int from, int to) { ulong all = 0; uint low = 0; for (int i = from; i < to; i += 4) { uint v = U(b, i); all += v; low += v; } return ~((uint)(all >> 32) + low); }
+        // Which file the core shall take, or null for the usual one.
+        public static string For(string rom)
+        {
+            try
+            {
+                uint title, regions; if (!Disc(rom, out title, out regions) || regions != 4 || Array.IndexOf(Titles, title) < 0) return null;
+                string dir = Path.Combine(Player.SystemDir, "xemu"), own = Path.Combine(dir, "xbox_eeprom.bin"); if (!File.Exists(own)) return null;
+                var b = File.ReadAllBytes(own); if (b.Length != 256 || Sum(b, 0x34, 0x60) != U(b, 0x30) || Sum(b, 0x64, 0xC0) != U(b, 0x60)) return null; if (U(b, 0x58) == 0x00800300) return null;
+                Array.Copy(BitConverter.GetBytes(0x00800300u), 0, b, 0x58, 4); Array.Copy(BitConverter.GetBytes(Sum(b, 0x34, 0x60)), 0, b, 0x30, 4);
+                Array.Copy(BitConverter.GetBytes(U(b, 0x94) | 0x00400000u), 0, b, 0x94, 4); Array.Copy(BitConverter.GetBytes(Sum(b, 0x64, 0xC0)), 0, b, 0x60, 4);      // 60 pictures a second allowed
+                string f = Path.Combine(dir, "xbox_eeprom_europe.bin"); File.WriteAllBytes(f, b); Store.Log("Xbox: this disc wants a European console"); return f;
+            }
+            catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; Store.Log("Xbox: " + e.Message); return null; }
+        }
+    }
+
     partial class MainWindow
     {
         bool xboxBusy;
