@@ -48,7 +48,7 @@ namespace Lounge
         public Func<string, string> Want;                             // the chosen value of an option, or null
         public Action Poll; public Func<bool> Go; public Action<string> Ended;      // Ended: null, or what went wrong. On the core's thread
         public Action Loaded, Each, Rested, Leaving, Restarted; public Func<byte[]> Aside; public Action<byte[]> Astate; public int Port = 1; public bool Stays;       // for the achievements: a game is there, after each frame, while it rests, before it goes; and what is kept beside a state. Port: the kind of controller. Stays: the core cannot be unloaded, it would wait for itself forever
-        public volatile bool Fast, Changed; public double Aspect = 4 / 3.0; public double Fps; public long Frames; public double Rate, Fill;
+        public volatile bool Fast, Changed, Watched, BetterHud, Sharper; public double Aspect = 4 / 3.0; public double Fps; public long Frames; public double Rate, Fill;
         // The latest picture: in Picture, or on the graphics card when Hard. Then it is TexWide by TexHigh there, and Wide by High of it are used.
         public readonly object Gate = new object(); public byte[] Picture = new byte[0]; public int Wide, High, Pitch, Fresh; public PixelFormat Format = PixelFormats.Bgr555; public volatile bool Hard; public IntPtr View; public int TexWide, TexHigh; public bool Flip;
 
@@ -64,7 +64,7 @@ namespace Lounge
         public Core(string file) { this.file = file; }
         void Open(string system, string saves)
         {
-            this.saves = saves; Directory.CreateDirectory(system); Directory.CreateDirectory(saves); Inside.Load(); say = Said; ask = Asked; Inside.co_open(Inside.Text(system), Inside.Text(saves), Inside.Text(file), say, ask);
+            this.saves = saves; Directory.CreateDirectory(system); Directory.CreateDirectory(saves); Inside.Load(); say = Said; ask = Asked; Inside.co_watch(Watched ? 1 : 0); Inside.co_open(Inside.Text(system), Inside.Text(saves), Inside.Text(file), say, ask);
             string f = OwnFile(); dll = LoadLibraryExW(f, IntPtr.Zero, 0x1100); if (dll == IntPtr.Zero) throw new InvalidDataException(Path.GetFileName(file) + " could not be loaded (" + Marshal.GetLastWin32Error() + ")");      // looks for what it needs beside itself and in Windows only
             int parts; if (!int.TryParse(Environment.GetEnvironmentVariable("LOUNGE_CHECKS"), out parts)) parts = 7; bool xbox = Path.GetFileName(file).StartsWith("xemu"); int n = Inside.co_guard(dll, fell, xbox ? parts : 0); if (xbox && parts == 7 && ((n & 255) == 0 || n >> 8 == 0)) Store.Log("Core: the checks to skip are not where they were (" + n + ")");
             F<SetCall>("retro_set_environment")(Inside.co_call(0));
@@ -166,7 +166,7 @@ namespace Lounge
             while (!stop)
             {
                 Action a; while (todo.TryDequeue(out a)) { a(); next = last = 0; }
-                if (Go != null && !Go()) { if (ran) { ran = false; speaker.Rest(); Flush(); } if (Rested != null) Rested(); if (Screen != null && Screen.Stale()) Screen.Show(this, 0); Thread.Sleep(8); next = last = 0; gaps.Clear(); continue; }
+                if (Go != null && !Go()) { if (ran) { ran = false; speaker.Rest(); Flush(); } if (Rested != null) Rested(); if (Screen != null && Screen.Stale(this)) Screen.Show(this, 0); Thread.Sleep(8); next = last = 0; gaps.Clear(); continue; }
                 double now = clock.ElapsedTicks / tick; hz = Screen == null || Screen.Failed ? 0 : Screen.Hertz(); int every = (int)Math.Round(hz / Fps);
                 // A screen that shows 60, 120, 180 or 240 pictures a second sets the pace, so each frame stays equally long. Any other gets each frame when it is due.
                 bool along = every >= 1 && every <= 4 && Math.Abs(hz / every / Fps - 1) < .012 && !Fast && !never && now > apart; double due = along ? last + .6 / Fps : next;

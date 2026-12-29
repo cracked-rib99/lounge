@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Interop;
@@ -14,15 +15,15 @@ namespace Lounge
     class Display : HwndHost
     {
         [StructLayout(LayoutKind.Sequential)] struct SwapDesc { public int Wide, High, Num, Den, Format, Order, Scaling, Count, Quality, Usage, Buffers; public IntPtr Window; public int Windowed, Effect, Flags; }
-        [StructLayout(LayoutKind.Sequential)] struct TexDesc { public int Wide, High, Mips, Array, Format, Count, Quality, Usage, Bind, Cpu, Misc; }
-        [StructLayout(LayoutKind.Sequential)] struct BufDesc { public int Size, Usage, Bind, Cpu, Misc, Stride; }
+        [StructLayout(LayoutKind.Sequential)] internal struct TexDesc { public int Wide, High, Mips, Array, Format, Count, Quality, Usage, Bind, Cpu, Misc; }
+        [StructLayout(LayoutKind.Sequential)] internal struct BufDesc { public int Size, Usage, Bind, Cpu, Misc, Stride; }
         [StructLayout(LayoutKind.Sequential)] struct SampDesc { public int Filter, U, V, W; public float Bias; public int Aniso, Compare; public float B0, B1, B2, B3, Min, Max; }
         [StructLayout(LayoutKind.Sequential)] struct View { public float X, Y, W, H, Near, Far; }
         [StructLayout(LayoutKind.Sequential)] struct Mapped { public IntPtr Data; public int Row, Depth; }
         [StructLayout(LayoutKind.Sequential)] struct Box { public int L, T, R, B; }
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Monitor { public int Size; public Box A, W; public int Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name; }
         [DllImport("d3d11.dll")] static extern int D3D11CreateDeviceAndSwapChain(IntPtr adapter, int type, IntPtr sw, int flags, IntPtr levels, int n, int sdk, ref SwapDesc d, out IntPtr chain, out IntPtr device, out int level, out IntPtr context);
-        [DllImport("d3dcompiler_47.dll", CharSet = CharSet.Ansi)] static extern int D3DCompile(byte[] text, UIntPtr size, string name, IntPtr defines, IntPtr include, string entry, string target, int f1, int f2, out IntPtr code, out IntPtr errors);
+        [DllImport("d3dcompiler_47.dll", CharSet = CharSet.Ansi)] internal static extern int D3DCompile(byte[] text, UIntPtr size, string name, IntPtr defines, IntPtr include, string entry, string target, int f1, int f2, out IntPtr code, out IntPtr errors);
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateWindowExW(int ex, string cls, string name, int style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr inst, IntPtr p);
         [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr h);
         [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out Box r);
@@ -126,15 +127,33 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
         }
         void Target() { var id = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c"); IntPtr b; Ok(V<GetB>(chain, 9)(chain, 0, ref id, out b), "buffer"); try { Ok(V<MakeV>(device, 9)(device, b, IntPtr.Zero, out target), "target"); } finally { Free(ref b); } }
         public void Close() { if (hard) Inside.co_ours(1); try { Drop(); } finally { if (hard) Inside.co_ours(0); } }
-        void Drop() { if (context != IntPtr.Zero) { V<Plain>(context, 110)(context); } Free(ref view); Free(ref texture); Free(ref target); Free(ref sampler); Free(ref constants); Free(ref vs); Free(ref ps); Free(ref chain); if (context != IntPtr.Zero) V<Plain>(context, 111)(context); Free(ref context); Free(ref device); texWide = 0; }
+        // For the cores that are watched (native\hud.c): the flat things in front of a game, larger, and the finished picture, sharper. A fault here must not cost the picture, so then it goes without.
+        Sharpen sharp; Neural art; ulong doing; bool sharpened, noSharp, noArt;
+        void Enlarge(Core c)
+        {
+            if (!c.Hard || device == IntPtr.Zero) return; bool on = c.BetterHud && !noArt; Inside.co_hud(on ? 1 : 0); if (!on) { if (art != null) art.Stop(); return; }
+            try
+            {
+                if (!Neural.Ready) return; if (art == null) art = new Neural(); if (!art.Working) { int w, h; var from = Inside.co_hud_next(out w, out h, out doing); if (from == IntPtr.Zero) return; art.Take(device, context, from, w, h); }
+                var r = art.Go1(4); if (r != IntPtr.Zero) { Inside.co_hud_done(doing, r); Free(ref r); }      // 4 ms of the card for each picture
+            }
+            catch (Exception e) { if (!(e is COMException || e is InvalidDataException)) throw; Store.Log("AI HUD: " + e.Message + " 0x" + e.HResult.ToString("X8")); noArt = true; Inside.co_hud(0); if (art != null) art.Dispose(); art = null; }
+        }
+        IntPtr Sharper(Core c, IntPtr show)
+        {
+            sharpened = c.Sharper; if (!sharpened || noSharp) return IntPtr.Zero;
+            try { if (sharp == null) sharp = new Sharpen(); return sharp.Run(device, context, show, c.Wide, c.High, hard ? c.TexWide : c.Wide, hard ? c.TexHigh : c.High, hard && c.Flip); }
+            catch (COMException e) { Store.Log("Sharpening: " + e.Message + " 0x" + e.HResult.ToString("X8")); noSharp = true; if (sharp != null) sharp.Dispose(); sharp = null; return IntPtr.Zero; }
+        }
+        void Drop() { if (sharp != null) sharp.Dispose(); sharp = null; if (art != null) { int n = Inside.co_hud_count(); if (n > 0) Store.Log("AI HUD: " + n + " textures enlarged"); Inside.co_hud(0); art.Dispose(); art = null; } if (context != IntPtr.Zero) { V<Plain>(context, 110)(context); } Free(ref view); Free(ref texture); Free(ref target); Free(ref sampler); Free(ref constants); Free(ref vs); Free(ref ps); Free(ref chain); if (context != IntPtr.Zero) V<Plain>(context, 111)(context); Free(ref context); Free(ref device); texWide = 0; }
 
         // Whether the picture must be drawn again although the game rests.
-        public bool Stale() { if (failed || window == IntPtr.Zero || chain == IntPtr.Zero) return false; Box r; GetClientRect(window, out r); return Math.Max(8, r.R) != wide || Math.Max(8, r.B) != high || smoothed != Store.Settings.SmoothCore || Wanted != null || clock.ElapsedMilliseconds - shown < Rise + 200; }
+        public bool Stale(Core c) { if (failed || window == IntPtr.Zero || chain == IntPtr.Zero) return false; Box r; GetClientRect(window, out r); return Math.Max(8, r.R) != wide || Math.Max(8, r.B) != high || smoothed != Store.Settings.SmoothCore || sharpened != c.Sharper || Wanted != null || clock.ElapsedMilliseconds - shown < Rise + 200; }
         // Shows the latest picture. every: for how many pictures of the screen it stays, which this waits for; 0 shows it at once. False when nothing was shown.
         public bool Show(Core c, int every)
         {
             if (failed || window == IntPtr.Zero || c.Wide == 0) return false;
-            if (c.Hard) Inside.co_ours(1); try { return Draw(c, every); } finally { if (c.Hard) Inside.co_ours(0); }
+            if (c.Hard) Inside.co_ours(1); try { Enlarge(c); return Draw(c, every); } finally { if (c.Hard) Inside.co_ours(0); }
         }
         bool Draw(Core c, int every)
         {
@@ -142,7 +161,8 @@ float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; flo
             {
                 if (chain != IntPtr.Zero && c.Hard && !hard) Close(); hard = c.Hard; if (chain == IntPtr.Zero) { Open(c); if (shown < 0) shown = clock.ElapsedMilliseconds; } Box r; GetClientRect(window, out r); int w = Math.Max(8, r.R), h = Math.Max(8, r.B);
                 if (w != wide || h != high) { IntPtr none = IntPtr.Zero; V<SetT>(context, 33)(context, 0, ref none, IntPtr.Zero); Free(ref target); Ok(V<Resize>(chain, 13)(chain, 0, w, h, 0, 0), "size"); wide = w; high = h; Target(); }
-                IntPtr show = c.View; if (!hard) { Fill(c); show = view; } smoothed = Store.Settings.SmoothCore; numbers[0] = c.Wide; numbers[1] = c.High; numbers[2] = Math.Max(1, wide / (float)c.Wide); numbers[3] = Math.Max(1, high / (float)c.High); numbers[6] = hard ? c.Wide / (float)c.TexWide : 1; numbers[7] = hard ? (c.Flip ? -1 : 1) * c.High / (float)c.TexHigh : 1; numbers[4] = smoothed ? 1 : 0; float t = Math.Min(1, (clock.ElapsedMilliseconds - shown) / (float)Rise); numbers[5] = t * t * (3 - 2 * t);
+                IntPtr show = c.View; if (!hard) { Fill(c); show = view; } var better = Sharper(c, show); bool plain = better != IntPtr.Zero; if (plain) show = better;      // plain: only the part that is used, and the right way up
+                smoothed = Store.Settings.SmoothCore; numbers[0] = c.Wide; numbers[1] = c.High; numbers[2] = Math.Max(1, wide / (float)c.Wide); numbers[3] = Math.Max(1, high / (float)c.High); numbers[6] = hard && !plain ? c.Wide / (float)c.TexWide : 1; numbers[7] = hard && !plain ? (c.Flip ? -1 : 1) * c.High / (float)c.TexHigh : 1; numbers[4] = smoothed ? 1 : 0; float t = Math.Min(1, (clock.ElapsedMilliseconds - shown) / (float)Rise); numbers[5] = t * t * (3 - 2 * t);
                 var pin = GCHandle.Alloc(numbers, GCHandleType.Pinned); try { V<Update>(context, 48)(context, constants, 0, IntPtr.Zero, pin.AddrOfPinnedObject(), 0, 0); } finally { pin.Free(); }
                 var v = new View { W = wide, H = high, Far = 1 }; V<SetT>(context, 33)(context, 1, ref target, IntPtr.Zero); V<SetV>(context, 44)(context, 1, ref v); V<Void1>(context, 24)(context, 4); V<VoidP>(context, 17)(context, IntPtr.Zero); V<SetP>(context, 11)(context, vs, IntPtr.Zero, 0); V<SetP>(context, 9)(context, ps, IntPtr.Zero, 0);
                 V<SetN>(context, 8)(context, 0, 1, ref show); V<SetN>(context, 10)(context, 0, 1, ref sampler); V<SetN>(context, 16)(context, 0, 1, ref constants); V<Void2>(context, 13)(context, 3, 0); var want = Wanted; if (want != null) { Wanted = null; want(Grab()); }

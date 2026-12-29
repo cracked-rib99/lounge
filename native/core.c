@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "libretro.h"
+#include "hud.h"
 #undef OUT
 #define OUT __declspec(dllexport)
 #define DROP(p) do { if (p) { IUnknown_Release((IUnknown *)(p)); (p) = NULL; } } while (0)
@@ -45,7 +46,7 @@ static int card(void)
 {
   static const D3D_FEATURE_LEVEL want[] = { D3D_FEATURE_LEVEL_11_0 }; D3D_FEATURE_LEVEL got; HRESULT r; if (dev) return 1;
   r = D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, D3D11_CREATE_DEVICE_BGRA_SUPPORT, want, 1, D3D11_SDK_VERSION, &dev, &got, &ctx); if (FAILED(r)) { note("Direct3D 11: 0x%08X", (unsigned)r); dev = NULL; ctx = NULL; return 0; }
-  face.type = 3; face.version = 1; face.device = dev; face.context = ctx; face.level = got; face.compile = D3DCompile;
+  face.type = 3; face.version = 1; face.device = dev; face.context = hud_on(dev, ctx); face.level = got; face.compile = D3DCompile;
   { ID3D11Device1 *d1 = NULL; if (SUCCEEDED(ID3D11Device_QueryInterface(dev, &IID_ID3D11Device1, (void **)&d1)) && SUCCEEDED(ID3D11DeviceContext_QueryInterface(ctx, &IID_ID3D11DeviceContext1, (void **)&ctx1))) ID3D11Device1_CreateDeviceContextState(d1, 0, want, 1, D3D11_SDK_VERSION, &IID_ID3D11Device1, NULL, &ours); DROP(d1); } return 1;
 }
 static DXGI_FORMAT plain(DXGI_FORMAT f) { return f == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB || f == DXGI_FORMAT_R8G8B8A8_TYPELESS ? DXGI_FORMAT_R8G8B8A8_UNORM : f == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB || f == DXGI_FORMAT_B8G8R8A8_TYPELESS ? DXGI_FORMAT_B8G8R8A8_UNORM : f; }
@@ -256,7 +257,7 @@ OUT void co_set(const char *key, const char *val)
 }
 /* After retro_load_game: the largest picture, as retro_get_system_av_info gives it. */
 OUT int co_begin(const struct av *a) { av = *a; if (hw_on == 2 && !gl_size(max(a->shape.most_wide, a->shape.wide), max(a->shape.most_high, a->shape.high))) return 0; if (hw_on && hw.reset) hw.reset(); return hw_on; }
-OUT void co_run(void (*run)(void), int quick) { fast = quick; if (hw_on == 2) { gl_mine(); gl_lock(1); } run(); if (hw_on == 2) { gl_mine(); glFlush(); gl_lock(0); } }
+OUT void co_run(void (*run)(void), int quick) { fast = quick; hud_start(); if (hw_on == 2) { gl_mine(); gl_lock(1); } run(); hud_frame(); if (hw_on == 2) { gl_mine(); glFlush(); gl_lock(0); } }
 /* 0 nothing new, 1 rate and shape, 2 the shape alone */
 OUT int co_av(struct av *a) { int n = av_new; if (!n) return 0; av_new = 0; *a = av; if (hw_on == 2 && (n & 1)) gl_size(max(av.shape.most_wide, av.shape.wide), max(av.shape.most_high, av.shape.high)); return n & 1 ? 1 : 2; }
 OUT void co_picture(struct picture *p) { *p = pic; }
@@ -266,7 +267,7 @@ OUT void co_input(int port, int k, int lx, int ly, int rx, int ry, int l2, int r
 OUT int co_buzz(int port) { return buzz[port][0] | buzz[port][1] << 16; }
 OUT void co_card(void **d, void **c) { *d = hw_on ? dev : NULL; *c = hw_on ? ctx : NULL; }
 /* Lounge draws with settings of its own, so that the core finds everything as it left it. */
-OUT void co_ours(int on) { if (!ours || !ctx1) return; if (on && !theirs) ID3D11DeviceContext1_SwapDeviceContextState(ctx1, ours, &theirs); else if (!on && theirs) { ID3D11DeviceContext1_SwapDeviceContextState(ctx1, theirs, NULL); DROP(theirs); } }
+OUT void co_ours(int on) { hud_quiet = on; if (!ours || !ctx1) return; if (on && !theirs) ID3D11DeviceContext1_SwapDeviceContextState(ctx1, ours, &theirs); else if (!on && theirs) { ID3D11DeviceContext1_SwapDeviceContextState(ctx1, theirs, NULL); DROP(theirs); } }
 OUT int co_lost(void) { return dev && ID3D11Device_GetDeviceRemovedReason(dev) != S_OK; }
 OUT const struct retro_memory_map *co_map(void) { return map.num_descriptors ? &map : NULL; }
 OUT int co_discs(int *now) { *now = disc.index ? (int)disc.index() : 0; return disc.count ? (int)disc.count() : 0; }
@@ -285,6 +286,6 @@ OUT void co_end(void)
   if (hw_on && hw.destroy) hw.destroy(); hw.destroy = NULL; }
 OUT void co_close(void)
 {
-  struct option *o; if (hw_on == 2) gl_close(); forget(); if (ctx) { ID3D11DeviceContext_ClearState(ctx); ID3D11DeviceContext_Flush(ctx); } DROP(ours); DROP(theirs); DROP(ctx1); DROP(ctx); DROP(dev); hw_on = 0; memset(&pic, 0, sizeof pic); memory_map(NULL);
+  struct option *o; hud_off(); if (hw_on == 2) gl_close(); forget(); if (ctx) { ID3D11DeviceContext_ClearState(ctx); ID3D11DeviceContext_Flush(ctx); } DROP(ours); DROP(theirs); DROP(ctx1); DROP(ctx); DROP(dev); hw_on = 0; memset(&pic, 0, sizeof pic); memory_map(NULL);
   while ((o = options) != NULL) { options = o->next; free(o->key); free(o->value); free(o); } while ((o = old) != NULL) { old = o->next; free(o->value); free(o); } free(soft); soft = NULL; soft_size = 0;
 }
