@@ -49,7 +49,27 @@ namespace Lounge
         class Item { public string Text, Value; public Action Run; public Game Game; }
         const double CX = 480, CY = 540, Pitch = 108, H = 78; List<Item> items = new List<Item>(); int index;
         readonly Canvas body = new Canvas(); readonly List<Capsule> rows = new List<Capsule>(); readonly List<Pod> pods = new List<Pod>();
-        public HubPage(MainWindow h) : base(h) { Look.Changed += l => { foreach (var r in rows) r.Corners(); }; Children.Add(body); }
+        readonly TextBlock now = Ui.T("", 33, null, true), total = Ui.T("", 33, null, true), nowName = Ui.T("", 21, Ui.Dim), totalName = Ui.T("Total play time", 21, Ui.Dim); readonly Grid times, two = new Grid { Margin = new Thickness(20, 0, 20, 2) }; readonly Border line = new Border { Width = 1, Background = Ui.Hair, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 24, 0, 24) };
+        public HubPage(MainWindow h) : base(h)
+        {
+            Look.Changed += l => { foreach (var r in rows) r.Corners(); }; Children.Add(body);
+            for (int i = 0; i < 2; i++)
+            {
+                two.ColumnDefinitions.Add(new ColumnDefinition()); var name = i == 0 ? nowName : totalName; var time = i == 0 ? now : total; name.HorizontalAlignment = time.HorizontalAlignment = HorizontalAlignment.Center;
+                var s = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; s.Children.Add(name); s.Children.Add(time); Grid.SetColumn(s, i); two.Children.Add(s);
+            }
+            two.Children.Add(line);
+            times = Ui.Panel(two, 30); times.Width = 560; times.Height = 112; times.IsHitTestVisible = false; times.Visibility = Visibility.Collapsed; Children.Add(Ui.Place(times, CX - 280, 892, 0, 0, HorizontalAlignment.Left));
+        }
+        // Under the orb: how long the game on Continue was played in all, and while it runs also this session. Without a game running it belongs to Continue alone.
+        public void Times()
+        {
+            var g = items.Count > 0 ? Host.Playing ?? items[0].Game : null; var s = Host.Playing == null ? null : Host.Now(); if (g == null || s == null && index != 0) { times.Visibility = Visibility.Collapsed; return; }
+            if (s != null) { nowName.Text = Pause.On ? "This session, paused" : "This session"; now.Text = Ui.Time(s.Seconds); } total.Text = Ui.Time(g.Minutes * 60 + (s == null ? 0 : s.Seconds));
+            double w = s == null ? 280 : 560; bool shown = times.Visibility == Visibility.Visible; if (shown && times.Width == w) return;
+            two.ColumnDefinitions[0].Width = new GridLength(s == null ? 0 : 1, GridUnitType.Star); line.Visibility = s == null ? Visibility.Collapsed : Visibility.Visible;
+            times.Width = w; times.Margin = new Thickness(CX - w / 2, 892, 0, 0); times.Visibility = Visibility.Visible; Ui.Unfold(times, 320);
+        }
         public override string[] Hints { get { return new[] { "Accept|Select", "Discord|Discord" }; } }
         public override void Reload()
         {
@@ -75,7 +95,7 @@ namespace Lounge
             for (int i = 0; i < rows.Count; i++) { double dy = (i - (items.Count - 1) / 2.0) * Pitch; body.Children.Add(Ui.At(rows[i], CX + Math.Sqrt(490 * 490 - dy * dy), CY + dy - H / 2)); }
             Paint();
         }
-        void Paint() { for (int i = 0; i < rows.Count; i++) { rows[i].Light(i == index); pods[i].Light(i == index); } Host.HoldSign(); Host.Hear(); }
+        void Paint() { for (int i = 0; i < rows.Count; i++) { rows[i].Light(i == index); pods[i].Light(i == index); } Times(); Host.HoldSign(); Host.Hear(); }
         public Game LitGame { get { return index < items.Count ? items[index].Game : null; } }
         public string Lit { get { return index < items.Count ? items[index].Text : null; } }
         public string LitCover { get { return index < items.Count && items[index].Game != null ? items[index].Game.Cover : null; } }
@@ -368,7 +388,7 @@ namespace Lounge
         public Game Playing { get { return runner != null && runner.Seen ? runner.Current : null; } }      // the game that runs, also while Lounge is in front
         void Status()
         {
-            if (InGame && front) Native.SetThreadExecutionState(3); clock.Refresh(); if (!test && front && !Blocked && !saver.On && Store.Settings.Saver > 0 && DateTime.UtcNow - stirred > TimeSpan.FromMinutes(Store.Settings.Saver)) saver.Start();
+            if (InGame && front) Native.SetThreadExecutionState(3); clock.Refresh(); if (page != null && !InGame) ((HubPage)page[0]).Times(); if (!test && front && !Blocked && !saver.On && Store.Settings.Saver > 0 && DateTime.UtcNow - stirred > TimeSpan.FromMinutes(Store.Settings.Saver)) saver.Start();
             battery.Text = !pads.Connected ? "" : pads.BatteryLevel < 0 ? "\uE7FC" : new[] { "\uE850", "\uE853", "\uE856", "\uE83F" }[Math.Min(3, pads.BatteryLevel)];
             if (!test) PadNews(pads.Connected, pads.BatteryLevel); running.Text = runner.Current != null && runner.Seen ? (Pause.On ? "Paused: " : "Running: ") + runner.Current.Title : "";
         }
@@ -744,7 +764,7 @@ namespace Lounge
                     using (var d = v.RenderOpen()) { d.DrawRectangle(new VisualBrush(root) { Stretch = Stretch.Fill, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, ActualWidth, ActualHeight) }, null, new Rect(0, 0, 1920, ActualHeight * k)); if (ok) d.DrawImage(got.Task.Result, new Rect(place.X * z, place.Y * z, place.Width * z, place.Height * z)); }
                     var r = new RenderTargetBitmap(1920, 1080, 96, 96, PixelFormats.Pbgra32); r.Render(v); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) e.Save(f); Store.Log("shape " + place.Width.ToString("0") + " x " + place.Height.ToString("0") + ", core " + Player.Now.core.Aspect.ToString("0.000"));
                 }
-                else if (s == "resume") over.Resume(); else if (s == "back") runner.Resume(); else if (s == "quit") { runner.Quit(false); await Task.Delay(700); }
+                else if (s == "resume") over.Resume(); else if (s == "back") runner.Resume(); else if (s == "hub") { Pause.Freeze(runner.Current); ShowGame(false); } else if (s == "quit") { runner.Quit(false); await Task.Delay(700); }
                 else if (s.StartsWith("go:")) Go(int.Parse(s.Substring(3)));
                 else if (s == "saver") saver.Start();
                 else if (s == "intro") { Loaded_ = false; pages.Visibility = Visibility.Hidden; splash.Visibility = Visibility.Visible; intro.Play(Orb, splash, Mid); }

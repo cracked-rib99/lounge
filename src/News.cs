@@ -25,7 +25,7 @@ namespace Lounge
         bool Watching { get { return test || front || over.Open || GameInFront(); } }
 
         // ---- achievements
-        Sitting Now() { var g = runner.Current; return g == null || !runner.Seen ? null : new Sitting { Id = g.Id, Title = g.Title, Platform = g.Platform, Start = playingSince, Seconds = Math.Max(0, DateTimeOffset.UtcNow.ToUnixTimeSeconds() - playingSince - Pause.Seconds) }; }
+        internal Sitting Now() { var g = runner.Current; return g == null || !runner.Seen ? null : new Sitting { Id = g.Id, Title = g.Title, Platform = g.Platform, Start = playingSince, Seconds = Math.Max(0, DateTimeOffset.UtcNow.ToUnixTimeSeconds() - playingSince - Pause.Seconds) }; }
         public void CheckMedals()
         {
             if (counting || !Loaded_ || All.Count == 0 || intro.Playing) return; counting = true; var games = All; var now = Now(); bool fresh = Medals.Fresh; var shelves = Shelves.All;

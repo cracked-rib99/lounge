@@ -83,6 +83,7 @@ namespace Lounge
             var d = DateTimeOffset.FromUnixTimeSeconds(unix).LocalDateTime; int days = (DateTime.Today - d.Date).Days;
             return days <= 0 ? "Today" : days == 1 ? "Yesterday" : days < 7 ? days + " days ago" : d.ToString(d.Year == DateTime.Today.Year ? "d MMMM" : "MMMM yyyy");
         }
+        public static string Time(long seconds) { long m = seconds / 60; return m < 1 ? "Under 1 min" : m < 60 ? m + " min" : m / 60 + " h " + m % 60 + " min"; }
         public static string Hours(Game g)
         {
             long m = g.Minutes; return m >= 60 ? m / 60 + (m / 60 == 1 ? " hour" : " hours") : m > 0 ? m + " min" : "None yet";
