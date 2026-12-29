@@ -5,10 +5,13 @@ using System.Runtime.InteropServices;
 
 namespace Lounge
 {
+    // Windows' list of sound devices. Windows hands out the same object every time, so it must neither be given a class of its own in each place that asks
+    // (.NET then refuses it to the second one) nor be released while another thread uses it.
+    static class Devices { public static object Finder() { return Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"))); } }
+
     // The volume of one program in Windows' own mixer, such as Discord's beside a game. Windows remembers it; the program itself is not touched.
     static class Mixer
     {
-        [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Finder { }
         [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IFinder { [PreserveSig] int All(int flow, int state, out IDevices d); }
         [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IDevices { [PreserveSig] int Count(out uint n); [PreserveSig] int Item(uint i, out IDevice d); }
         [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IDevice { [PreserveSig] int Activate(ref Guid id, int context, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
@@ -24,7 +27,7 @@ namespace Lounge
             var mine = Process.GetProcessesByName(app).Select(p => { using (p) return (uint)p.Id; }).ToArray(); if (mine.Length == 0) return; object finder = null; IDevices all = null;
             try
             {
-                uint n; finder = new Finder(); if (((IFinder)finder).All(0, 1, out all) != 0 || all.Count(out n) != 0) return; var id = typeof(IManager).GUID;
+                uint n; finder = Devices.Finder(); if (((IFinder)finder).All(0, 1, out all) != 0 || all.Count(out n) != 0) return; var id = typeof(IManager).GUID;
                 for (uint i = 0; i < n; i++)
                 {
                     IDevice d = null; object m = null; ISessions s = null; int k;
@@ -37,7 +40,7 @@ namespace Lounge
                 }
             }
             catch (Exception e) { Store.Log("Mixer: " + e.Message); }
-            finally { Free(all); Free(finder); }
+            finally { Free(all); }
         }
         static void Free(object o) { if (o != null) Marshal.ReleaseComObject(o); }
 

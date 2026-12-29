@@ -21,7 +21,7 @@ namespace Lounge
         public Func<double> Scale; public Func<Act, UIElement> Glyph; public Func<bool> PadMode; public Func<string> Battery; public Action<bool> Mode; public Action Lounge, Gone; public bool Quiet;   // Quiet: never touch the real focus
 
         readonly Grid root = new Grid(); readonly Border shade = new Border(); readonly Grid box; readonly TranslateTransform slide = new TranslateTransform();
-        readonly Image cover = new Image { MaxWidth = 150, MaxHeight = 196, Margin = new Thickness(0, 0, 28, 0), VerticalAlignment = VerticalAlignment.Center }; readonly StackPanel list = new StackPanel { Margin = new Thickness(0, 28, 0, 0) }, hints = new StackPanel { Orientation = Orientation.Horizontal };
+        readonly Image cover = new Image { MaxWidth = 150, MaxHeight = 196, Margin = new Thickness(0, 0, 28, 0), VerticalAlignment = VerticalAlignment.Center }; const double Tall = 880, Line = 56; readonly ScrollViewer view = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Margin = new Thickness(-28, 24, -28, 0) }; readonly StackPanel list = new StackPanel { Margin = new Thickness(28, 4, 28, 4) }, hints = new StackPanel { Orientation = Orientation.Horizontal };
         readonly TextBlock title = Ui.T("", 34, null, true), platform = Ui.T("", 23, Ui.Dim), played = Ui.T("", 23, Ui.Body), note = Ui.T("", 22, Ui.Body), battery = new TextBlock { FontFamily = Ui.Icons, FontSize = 25, Foreground = Ui.Body, Margin = new Thickness(0, 0, 24, 0), VerticalAlignment = VerticalAlignment.Center };
         readonly Clock clock = new Clock(); readonly DiscordPanel panel = new DiscordPanel(); readonly Runner runner; readonly DispatcherTimer watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         readonly List<Capsule> caps = new List<Capsule>(); List<Row> rows = new List<Row>(); int at; bool asking; string told; DateTime opened; Point mouse = new Point(-1, -1);
@@ -45,10 +45,10 @@ namespace Lounge
 
             title.TextWrapping = TextWrapping.Wrap; title.MaxHeight = 126; var words = new StackPanel { Margin = new Thickness(0, 0, 66, 0), VerticalAlignment = VerticalAlignment.Center }; platform.Margin = new Thickness(0, 6, 0, 0); played.Margin = new Thickness(0, 14, 0, 0); foreach (var t in new[] { title, platform, played }) words.Children.Add(t); played.TextWrapping = TextWrapping.Wrap;
             var head = new DockPanel { Margin = new Thickness(14, 0, 14, 0) }; DockPanel.SetDock(cover, Dock.Left); head.Children.Add(cover); head.Children.Add(words);
-            note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(24, 20, 24, 0); var all = new StackPanel { Margin = new Thickness(36, 40, 36, 36) }; all.Children.Add(head); all.Children.Add(note); all.Children.Add(list);
+            note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(24, 20, 24, 0); var all = new DockPanel { Margin = new Thickness(36, 40, 36, 36) }; DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(note, Dock.Top); all.Children.Add(head); all.Children.Add(note); all.Children.Add(view); view.Content = list; view.ScrollChanged += (s, e) => Edges(); view.PreviewMouseWheel += (s, e) => { e.Handled = true; Mode(false); if (!panel.Open) Do(e.Delta > 0 ? Act.Up : Act.Down); };
             box = Ui.Panel(all, 38); ((Border)box.Children[1]).Background = Ui.Sheet; box.Width = 660; box.RenderTransform = slide; box.Children.Add(badge); root.Children.Add(Ui.Place(box, 80, 0, 0, 0, HorizontalAlignment.Left, VerticalAlignment.Center));
-            // A list too long for the screen becomes smaller as a whole; 66 is what the badge needs over the box.
-            var fit = new ScaleTransform(); box.LayoutTransform = fit; SizeChangedEventHandler sized = (s, e) => { double f = box.ActualHeight > 0 && root.ActualHeight > 0 ? Math.Min(1, (root.ActualHeight - 132) / box.ActualHeight) : 1; if (Math.Abs(f - fit.ScaleX) > .001) fit.ScaleX = fit.ScaleY = f; }; box.SizeChanged += sized; root.SizeChanged += sized;
+            // The same size on every page and for every console; a longer list scrolls. 66 is what the badge needs over the box.
+            box.Height = Tall; root.SizeChanged += (s, e) => box.Height = Math.Min(Tall, Math.Max(400, root.ActualHeight - 132));
 
             root.Children.Add(Ui.Place(pad, 830, 0, 90, 0, HorizontalAlignment.Stretch, VerticalAlignment.Center));
 
@@ -101,7 +101,7 @@ namespace Lounge
 
         void Watch()
         {
-            if (page == 8 && DateTime.UtcNow > until) Return();
+            if (page == 8 && DateTime.UtcNow > until) Return(); if (page == 0 && ++beat % 6 == 0 && DateTime.UtcNow > spoke) Hear();          // a call may start while the menu is open
             if (told == null && (DateTime.UtcNow - opened).TotalMilliseconds > 200) { told = ""; if (!game.State.NoPause && !Pause.On) Pause.Freeze(game); }      // the game first gets a moment to notice it lost the focus
             if (told != null && told != Pause.On + Pause.Why) { told = Pause.On + Pause.Why; Fill(); }
             if (Native.IsAway(behind) && root.Background == null) root.Background = Brushes.Black;       // a game that put itself away leaves whatever was behind it
@@ -183,10 +183,10 @@ namespace Lounge
                 }
                 else if (kit != null && Emulator.CanSetUp(game.Platform)) rows.Insert(1, new Row { Text = "Save states", Value = () => "Off", Run = () => Say("Turn them on in Lounge, with the game closed: open Systems, pick " + game.Platform + " and press " + (PadMode() ? "Y" : "O") + ".") });
             }
-            list.Children.Clear(); caps.Clear();
+            list.Children.Clear(); caps.Clear(); view.ScrollToVerticalOffset(0);
             for (int i = 0; i < rows.Count; i++)
             {
-                int n = i; var c = new Capsule(rows.Count > 11 ? 52 : rows.Count > 10 ? 57 : 62, 28, true); caps.Add(c); list.Children.Add(c); Ui.SlideIn(c, -50, 220, (page != 0 ? 0 : 120) + i * 25);
+                int n = i; var c = new Capsule(Line, 28, true); caps.Add(c); list.Children.Add(c); Ui.SlideIn(c, -50, 220, (page != 0 ? 0 : 120) + i * 25);
                 c.MouseMove += (s, e) => { if (Moved(e) && at != n) { at = n; Light(); } }; c.MouseLeftButtonUp += (s, e) => { e.Handled = true; at = n; Choose(); };
             }
             Fill(); Light(); Hint();
@@ -206,9 +206,9 @@ namespace Lounge
         }
 
         // ---- Discord's own volume, in Windows' mixer
-        bool talks, hush; int voice = -1;
-        void Hear() { if (!talks) return; string app = DiscordPanel.App; System.Threading.Tasks.Task.Run(() => { bool m; int v = Mixer.Get(app, out m); Dispatcher.BeginInvoke((Action)(() => { voice = v; hush = m; if (open && caps.Count > 0) Fill(); })); }); }
-        void Speak(int to, bool quiet) { if (voice < 0) { Say("Discord has made no sound yet. Its volume can be set once it does."); return; } voice = to; hush = quiet; Mixer.Set(DiscordPanel.App, to, quiet); Fill(); }
+        bool talks, hush; int voice = -1, beat; DateTime spoke;
+        void Hear() { if (!talks) return; string app = DiscordPanel.App; System.Threading.Tasks.Task.Run(() => { bool m; int v = Mixer.Get(app, out m); Dispatcher.BeginInvoke((Action)(() => { if (DateTime.UtcNow < spoke || v == voice && m == hush) return; voice = v; hush = m; if (open && caps.Count > 0) Fill(); })); }); }
+        void Speak(int to, bool quiet) { if (voice < 0) { Say("Discord has made no sound yet. Its volume can be set once it does."); return; } voice = to; hush = quiet; spoke = DateTime.UtcNow.AddSeconds(1.5); Mixer.Set(DiscordPanel.App, to, quiet); Fill(); }
 
         // ---- the controller: only for games Lounge plays itself, where a change counts at once
         public Action<Action<string>> Listen = f => { }; int player = 1, padAt; Player.Press press; DateTime until;
@@ -232,7 +232,17 @@ namespace Lounge
         }
         void OpenDiscord() { if (page == 8) return; Say(""); if (Quiet && DiscordPanel.App == null) return; panel.Show(me); }
         void Fill() { for (int i = 0; i < rows.Count; i++) caps[i].Set((pixel ? i == at ? "► " : "    " : "") + rows[i].Text, rows[i].Value == null ? null : rows[i].Value()); }
-        void Light() { if (pixel) Fill(); for (int i = 0; i < caps.Count; i++) caps[i].Light(i == at); Draw(); }
+        void Light() { if (pixel) Fill(); for (int i = 0; i < caps.Count; i++) caps[i].Light(i == at); See(); Draw(); }
+        // The lit line stays in sight with one more beside it, and the list fades out where it goes on.
+        void See()
+        {
+            view.UpdateLayout(); double h = view.ViewportHeight, y = view.VerticalOffset, top = at * Line; if (h <= 0) return; view.ScrollToVerticalOffset(Math.Max(0, top - Line < y ? top - Line : top + 2 * Line + 8 > y + h ? top + 2 * Line + 8 - h : y)); Edges();
+        }
+        void Edges()
+        {
+            double h = view.ActualHeight; bool up = view.VerticalOffset > 1, down = view.VerticalOffset < view.ScrollableHeight - 1; if (h <= 0 || !up && !down) { view.OpacityMask = null; return; } double f = Math.Min(.4, Line / h);
+            view.OpacityMask = new LinearGradientBrush(new GradientStopCollection { new GradientStop(up ? Colors.Transparent : Colors.Black, 0), new GradientStop(Colors.Black, f), new GradientStop(Colors.Black, 1 - f), new GradientStop(down ? Colors.Transparent : Colors.Black, 1) }, new Point(0, 0), new Point(0, 1));
+        }
         void Choose() { Light(); Sound.Ok(); rows[at].Run(); }
 
         public void Do(Act a)
@@ -271,7 +281,6 @@ namespace Lounge
     // The volume of the sound device Windows is using now.
     static class Volume
     {
-        [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Finder { }
         [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IFinder { void Skip(); [PreserveSig] int Default(int flow, int role, out IDevice d); }
         [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IDevice { [PreserveSig] int Activate(ref Guid id, int context, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
         [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -285,9 +294,9 @@ namespace Lounge
         static T With<T>(Func<IVolume, T> f, T none)
         {
             object finder = null, o = null; IDevice d = null;
-            try { finder = new Finder(); if (((IFinder)finder).Default(0, 1, out d) != 0) return none; var id = typeof(IVolume).GUID; return d.Activate(ref id, 23, IntPtr.Zero, out o) != 0 ? none : f((IVolume)o); }
+            try { finder = Devices.Finder(); if (((IFinder)finder).Default(0, 1, out d) != 0) return none; var id = typeof(IVolume).GUID; return d.Activate(ref id, 23, IntPtr.Zero, out o) != 0 ? none : f((IVolume)o); }
             catch (Exception e) { Store.Log("Volume: " + e.Message); return none; }
-            finally { foreach (var x in new[] { o, d, finder }) if (x != null) Marshal.ReleaseComObject(x); }
+            finally { foreach (var x in new[] { o, d }) if (x != null) Marshal.ReleaseComObject(x); }
         }
         public static int Level    // 0 to 100, or -1 without a device
         {

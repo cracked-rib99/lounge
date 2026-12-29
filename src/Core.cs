@@ -243,7 +243,6 @@ namespace Lounge
     // Sound for a game, with little delay. Follows Windows when another device is chosen, and does without one.
     class Speaker
     {
-        [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Finder { }
         [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IFinder { void Skip(); [PreserveSig] int Default(int flow, int role, out IDevice d); }
         [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IDevice { [PreserveSig] int Activate(ref Guid id, int context, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); void Skip(); [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id); }
         [ComImport, Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -258,7 +257,7 @@ namespace Lounge
         readonly int rate; readonly bool silent; IClient client; IRender render; string device; int room; bool going; readonly Stopwatch clock = Stopwatch.StartNew(); long looked = -5000; public string Bad; public bool Fresh;
         const double Aim = .045;                                      // seconds of sound waiting
         public Speaker(int rate, bool silent) { this.rate = rate; this.silent = silent; }
-        static string Default(out IDevice d) { d = null; string id = null; var f = new Finder(); try { if (((IFinder)f).Default(0, 0, out d) != 0 || d == null) return null; d.GetId(out id); return id; } finally { Marshal.ReleaseComObject(f); } }
+        static string Default(out IDevice d) { d = null; string id = null; var f = Devices.Finder(); if (((IFinder)f).Default(0, 0, out d) != 0 || d == null) return null; d.GetId(out id); return id; }
         void Look()
         {
             if (clock.ElapsedMilliseconds - looked < 2000) return; looked = clock.ElapsedMilliseconds; IDevice d = null;
