@@ -30,8 +30,13 @@ namespace Lounge
             }
         }
         public static bool Fits { get { return Step > 0; } }
-        public static string Say { get { return Store.Settings.Scanlines ? "On" : "Off"; } }
-        public static void Turn() { Store.Settings.Scanlines = !Store.Settings.Scanlines; Store.SaveSettings(); }
+        public static string Say { get { return Store.Settings.Scanlines ? names[Strength] : "Off"; } }
+        static readonly string[] names = { "Light", "Medium", "Strong" }; static readonly float[] dark = { .26f, .37f, .6f }, bright = { 1.09f, 1.12f, 1.16f };
+        static int Strength { get { return Math.Max(0, Math.Min(2, Store.Settings.ScanStrength)); } }
+        public static float Dark { get { return dark[Strength]; } }           // how much of the light a line takes
+        public static float Bright { get { return bright[Strength]; } }       // what the rest gets for it
+        // Off, light, medium, strong and off again.
+        public static void Turn() { var s = Store.Settings; if (!s.Scanlines) { s.Scanlines = true; s.ScanStrength = 0; } else if (Strength < 2) s.ScanStrength = Strength + 1; else s.Scanlines = false; Store.SaveSettings(); }
         // The distance for a picture of so many rows of the game, shown so high; 0 for none. An old console has one or two lines for each of its rows, or the two would not go together.
         public static float For(int rows, int high)
         {
