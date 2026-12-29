@@ -297,7 +297,7 @@ namespace Lounge
                 pads.IsForeground = () => front && !(Player.Now != null && Player.Now.Shown) || panel.Live || over.Live; pads.Pointing = () => panel.Pointing || over.Pointing;
                 pads.OnAct = a => Post(() => { if (a == Act.Home) { HomeButton(); return; } if (a == Act.Summon) { if (OpenOver()) return; panel.Close(); Native.Focus(handle); SystemMenu(); return; } Native.SetThreadExecutionState(3); if (Stir()) return; SetMode(true); Handle(a); });
                 pads.OnStick = () => Post(() => { Native.SetThreadExecutionState(3); if (Stir()) return; SetMode(true); Stick(); });
-                pads.Start(); GiveBack(); AntiCheat.Update();
+                pads.Start(); GiveBack(); AntiCheat.Update(); if (Store.Settings.AutoGames) UpdateGames(false);
             }
         }
 
@@ -460,6 +460,7 @@ namespace Lounge
                     I(g.State.Hidden ? "Unhide" : "Hide", () => { g.State.Hidden = !g.State.Hidden; Store.SaveStates(); Changed(); Toast(g.State.Hidden ? "Hidden. The menu can show hidden games." : "Visible again"); }) };
                 if (GamesDb.Ready && !GamesDb.Busy) m.Add(I("Look up on TheGamesDB", () => DbPick(g)));
                 m.Add(I("Set cover", () => CoverMenu(g), MyArt.Has(g, false) || MyArt.Has(g, true) ? "Yours" : null, true));
+                if (Player.Can(g)) m.Add(I("Settings for this game", () => OneGame(g), Player.Of(g.Platform).Name, true));
                 if (GameSettings.Can(g)) m.Add(I("Settings for this game", () => GameSettingsMenu(g), EmuSettings.Title(Emulator.Name(g.Target)), true));
                 m.Add(I("Collections", () => GameShelves(g), string.Join(", ", Shelves.All.Where(s => s.Games.Contains(g.Id)).Select(s => s.Name)), true)); m.Add(I("Game music", () => MusicMenu(g), Tunes.Of(g) == null ? null : "On", true)); m.Add(I("Saved games", () => SavesMenu(g), null, true));
                 var medals = SteamMedals.Of(g); if (medals != null) m.Add(I("Achievements", () => ShowMedals(g.SteamId), medals.Got + " of " + medals.Medals.Count)); else if (Retro.Ready && Retro.Covers(g)) { var r = Retro.Of(g); m.Add(I("Achievements", () => OpenRetro(g), r == null ? null : r.Got + " of " + r.Medals.Count)); }
@@ -535,6 +536,7 @@ namespace Lounge
                 m.Add(I("TheGamesDB", GamesDbMenu, GamesDb.Busy ? "Working" : !GamesDb.Ready ? "Not set up" : "On", true));
                 m.Add(I("RetroAchievements", RetroMenu, Retro.Ready ? "On" : "Not set up", true));
                 m.Add(I("Cores", CoresMenu, Cores.Busy ? "Working" : Player.Units.Count(Cores.Here) + " of " + Player.Units.Length, true));
+                m.Add(I("Automatic game settings", () => { Store.Settings.AutoGames = !Store.Settings.AutoGames; Store.SaveSettings(); if (Store.Settings.AutoGames) UpdateGames(false); }, Store.Settings.AutoGames ? "On" : "Off", true)); m.Add(I("Update game settings", () => UpdateGames(true), AutoGames.Busy ? "Updating" : AutoGames.When == 0 ? "Never" : Ui.Ago(AutoGames.When), true));
                 m.Add(I("Update anti-cheat list", UpdateAntiCheat, AntiCheat.Busy ? "Updating" : AntiCheat.When == 0 ? "Built-in copy" : Ui.Ago(AntiCheat.When)));
                 m.Add(I("Discord", DiscordMenu, !Discord.Ready ? "Not set up" : Store.Settings.Discord ? "On" : "Off", true));
                 m.Add(I("Notifications", NewsMenu, Store.Settings.Notices ? "On" : "Off", true));
@@ -721,6 +723,8 @@ namespace Lounge
                 else if (s == "direct" || s == "beat") { direct = true; Display.Beat = s == "beat"; }
                 else if (s.StartsWith("gshot:")) { var got = new TaskCompletionSource<BitmapSource>(); display.Wanted = b => got.TrySetResult(b); if (await Task.WhenAny(got.Task, Task.Delay(3000)) == got.Task) { var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(got.Task.Result)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) e.Save(f); } else Store.Log("no picture"); }
                 else if (s.StartsWith("opt:")) { var v = s.Substring(4).Split('='); Store.Settings.CoreOptions[v[0]] = v[1]; Player.Now.core.Changed = true; }
+                else if (s == "games") Store.Log("games: " + await AutoGames.Update(true) + ", " + AutoGames.Count(All));
+                else if (s.StartsWith("own:")) { var g = All.First(x => Player.Can(x) && x.Rom.IndexOf(s.Substring(4), StringComparison.OrdinalIgnoreCase) >= 0); OneGame(g); }
                 else if (s == "again") { for (int i = 0; i < 300 && InGame; i++) await Task.Delay(20); for (int i = 0; i < 400 && !InGame; i++) await Task.Delay(50); Store.Log("again in game " + InGame + ", toast: " + toastText.Text); }
                 else if (s.StartsWith("down:")) { int b = int.Parse(s.Substring(5)); Player.Now.Press2(b); }
                 else if (s.StartsWith("widen:")) Store.Log("widen " + (Player.Widen(s.Substring(6)) ?? "now"));

@@ -52,7 +52,17 @@ namespace Lounge
         const string Exact = "pcsx2_vu_accurate_addsub"; static bool Fussy(Game g) { return g != null && global::System.Text.RegularExpressions.Regex.IsMatch(g.Title + " " + Path.GetFileName(g.Rom), @"Grand Theft Auto|(?<![A-Za-z])GTA(?![A-Za-z])", global::System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
         static string First(string key, Game g) { string v; if (key == "pcsx2_bios") return Bring.Ps2Bios; if (key == Exact && !Fussy(g)) return null; foreach (var u in Units) if (u.Start.TryGetValue(key, out v)) return v; return null; }
         public static string Value(string key) { var n = Now; return Value(key, n == null ? null : n.Game); }
-        static string Value(string key, Game g) { string v; string[] fit; return Store.Settings.CoreOptions.TryGetValue(key, out v) && !(Fit.TryGetValue(key, out fit) && Array.IndexOf(fit, v) < 0) ? v : First(key, g); }
+        public static string Value(string key, Game g) { string v; return OwnOf(key, g, out v) || AutoOf(key, g, out v) ? v : Usual(key, g); }
+        static bool Fits(string key, string v) { string[] fit; return !Fit.TryGetValue(key, out fit) || Array.IndexOf(fit, v) >= 0; }
+        static bool OwnOf(string key, Game g, out string v) { v = null; var own = g == null ? null : g.State.Core; return own != null && own.TryGetValue(key, out v) && Fits(key, v); }
+        // What the list says about a game, where that differs from what it would have anyway. More exact blending than advised is fine, too.
+        static bool AutoOf(string key, Game g, out string v)
+        {
+            if (!AutoGames.Of(g).TryGetValue(key, out v) || !Fits(key, v)) { v = null; return false; } string was = Usual(key, g); if (v == was) return false;
+            return key != AutoGames.Blend || Array.IndexOf(AutoGames.Blends, v) > (was == null ? 1 : Array.IndexOf(AutoGames.Blends, was));
+        }
+        // What the player set for the console, or what Lounge starts with.
+        static string Usual(string key, Game g) { string v; string[] fit; return Store.Settings.CoreOptions.TryGetValue(key, out v) && !(Fit.TryGetValue(key, out fit) && Array.IndexOf(fit, v) < 0) ? v : First(key, g); }
         // Lounge shows what a core draws with Direct3D 11, OpenGL or by itself. With the other choices a game does not start, or the core quietly draws without the graphics card.
         static readonly Dictionary<string, string[]> Fit = new Dictionary<string, string[]> { { "pcsx2_renderer", new[] { "D3D11", "Software (HW)", "Software (SW)" } }, { "swanstation_GPU_Renderer", new[] { "D3D11", "OpenGL", "Software" } }, { "mupen64plus-rdp-plugin", new[] { "gliden64", "angrylion" } }, { "ppsspp_backend", new[] { "d3d11", "opengl" } }, { "xemu_renderer", new[] { "opengl" } } };
         static List<Core.Choice> Fitting(List<Core.Choice> l) { if (l != null) foreach (var c in l) { string[] fit; if (Fit.TryGetValue(c.Key, out fit)) { var v = fit.Where(x => c.Values.Contains(x)).ToArray(); if (v.Length > 0) c.Values = v; } } return l; }
@@ -67,29 +77,54 @@ namespace Lounge
         public static string Refused = ""; public static bool AskAgain { get { string w = Waiting; if (w == "") Refused = ""; return w != "" && w != Refused; } }
         // A state brings the console's memory along, so what a game or the console only looks at while starting would stay as it was.
         public static bool CanGoOn { get { var n = Now; return n != null && n.unit.Platform != "Xbox" && !new[] { "pcsx2_bios", "pcsx2_system_memory", "pcsx2_fastboot" }.Any(k => ("|" + Waiting).Contains("|" + k + "=")); } }
-        static bool Late(Player n) { return n.unit.Late && !Narrow(n.Game) && n.wide != Wide(n.unit.Platform); }
+        static bool Late(Player n) { return n.unit.Late && n.wide != WideFor(n.Game); }
         // What a single game needs. GTA III lays its picture out 720 wide when the Xbox says the television is wide, but shows 640 of it: the right edge is missing.
         static bool Narrow(Game g) { return g.Platform == "Xbox" && global::System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(g.Rom), @"(Grand Theft Auto|GTA)[ _.-]*(III|3)(?![A-Za-z0-9])", global::System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
         // The shape of the picture: 4:3 like the televisions of the time, or 16:9. The PSP is wide by itself. Late: the console asks only when it starts.
         public static bool Shapes(string platform) { return On(platform) && Of(platform).Shape.Length > 0; }
         public static bool Wide(string platform) { return Store.Settings.Wide.Contains(platform); }
-        public static string Shape2(string platform) { var n = Now; return (Wide(platform) ? "16:9" : "4:3") + (n != null && n.unit.Platform == platform && Late(n) ? "  (next restart)" : ""); }
+        public static string Shape2(string platform) { var n = Now; return n != null && n.unit.Platform == platform ? TurnSay(n.Game) : Wide(platform) ? "16:9" : "4:3"; }
         // Gives what there is to say about it, or null.
         public static string Widen(string platform)
         {
-            bool on = !Wide(platform); Store.Settings.Wide.Remove(platform); if (on) Store.Settings.Wide.Add(platform); Store.SaveSettings(); var n = Now; if (n == null || n.unit.Platform != platform) return null; if (Narrow(n.Game)) return n.Game.Title + " always stays 4:3"; if (n.unit.Late) return Later; n.wide = on; n.core.Changed = true; return null;
+            var here = Now; if (here != null && here.unit.Platform == platform && Formed(here.Game) != null) { string s = Formed(here.Game); Fresh(here.Game, () => Set(here.Game, Form, s == "4:3" ? "16:9" : "4:3")); return Late(here) ? Later : null; }
+            if (here != null && here.unit.Platform == platform && Wide(platform) && Flat(here.Game)) return "16:9 breaks the picture of " + here.Game.Title + ". It can still be chosen in the game's own settings";
+            bool on = !Wide(platform); Store.Settings.Wide.Remove(platform); if (on) Store.Settings.Wide.Add(platform); Store.SaveSettings(); var n = Now; if (n == null || n.unit.Platform != platform) return null; if (Narrow(n.Game)) return n.Game.Title + " always stays 4:3"; if (n.unit.Late) return Later; n.wide = WideFor(n.Game); n.core.Changed = true; return null;
         }
         volatile bool wide; string Shaped(string key) { for (int i = 0; i < unit.Shape.Length; i += 3) if (unit.Shape[i] == key) return unit.Shape[i + (wide ? 2 : 1)]; return null; }
         // The Xbox core knows which games really draw a wide picture.
         public double Aspect { get { return unit.Shape.Length == 0 || wide && unit.Platform == "Xbox" ? core.Aspect : wide ? 16 / 9.0 : 4 / 3.0; } }
         public static List<Core.Choice> Choices(Unit u) { var n = Now; if (n != null && n.unit == u) return Fitting(n.core.Choices); return Fitting(Core.Ask(Dll(u), Path.Combine(Cores, "system"), Folder(u.Platform), u.Stays)); }
-        public static string Say(Core.Choice c) { return Said(c) + Wait(c); }
-        static string Said(Core.Choice c) { string v = Value(c.Key); v = v != null && c.Values.Contains(v) ? v : c.Values[0]; v = v.Replace(" (Default)", "").Replace(" (Recommended)", ""); string l = v.ToLowerInvariant(); return l == "disabled" || l == "none" ? "Off" : l == "enabled" ? "On" : v == "" ? v : char.ToUpperInvariant(v[0]) + v.Substring(1); }
-        public static string Title(Core.Choice c) { string t = c.Text.Replace("Core-Provided ", "").Replace("Preferred ", ""); int at = t.IndexOf(" ("); return at > 3 ? t.Substring(0, at) : t; }
+        public static List<Core.Choice> Listed(Unit u) { var l = Choices(u); return l == null ? null : l.Where(c => Array.IndexOf(u.Shape, c.Key) < 0 && c.Key != "dolphin_aspect_ratio" && c.Key != "xemu_aspect_ratio").ToList(); }
+        public static string Say(Core.Choice c) { var n = Now; return Say(c, n != null && n.core.Choices.Any(x => x.Key == c.Key) ? n.Game : null); }
+        public static string Say(Core.Choice c, Game g) { int from = From(c, g); var n = Now; return Show(Valid(c, Value(c.Key, g))) + (from == 1 ? "  (this game)" : from == 2 ? "  (automatic)" : "") + (n != null && n.Game == g ? Wait(c) : ""); }
+        // 0: as for every game, 1: set for this one, 2: from the list.
+        public static int From(Core.Choice c, Game g) { string v; return OwnOf(c.Key, g, out v) ? 1 : Automatic(c, g) ? 2 : 0; }
+        public static bool Automatic(Core.Choice c, Game g) { string v; return AutoOf(c.Key, g, out v) && c.Values.Contains(v) && v != Valid(c, Usual(c.Key, g)); }
+        public static string Without(Core.Choice c, Game g) { string v; return Automatic(c, g) && AutoOf(c.Key, g, out v) ? v : Valid(c, Usual(c.Key, g)); }
+        static string Valid(Core.Choice c, string v) { return v != null && c.Values.Contains(v) ? v : c.Values[0]; }
+        // Sets an option for one game; null takes it back. The game's thread may be reading, so the list is replaced as a whole.
+        public static void Own(Game g, Core.Choice c, string v)
+        {
+            var n = Now; bool here = n != null && n.Game == g; if (here) Note(c); Set(g, c.Key, v); if (here) { n.core.Changed = true; if (Wait(c) != "" && Told != null) Told(Later); }
+        }
+        static void Set(Game g, string key, string v) { var d = g.State.Core == null ? new Dictionary<string, string>() : new Dictionary<string, string>(g.State.Core); if (v == null) d.Remove(key); else d[key] = v; g.State.Core = d.Count == 0 ? null : d; Store.SaveStates(); }
+        static void Fresh(Game g, Action change) { var n = Now; bool here = n != null && n.Game == g; if (here) foreach (var c in n.core.Choices) Note(c); change(); Store.SaveStates(); if (here) { if (!n.unit.Late) n.wide = WideFor(g); n.core.Changed = true; } }
+        public static void Auto(Game g) { Fresh(g, () => g.State.NoAuto = !g.State.NoAuto); }
+        public static void Drop(Game g, List<Core.Choice> l) { Fresh(g, () => g.State.Core = null); }
+        // The picture's shape for one game: as for the console, 4:3, 16:9.
+        const string Form = "shape"; static string Formed(Game g) { string v; return g != null && g.State.Core != null && g.State.Core.TryGetValue(Form, out v) ? v : null; }
+        static bool Flat(Game g) { return AutoGames.Of(g).ContainsKey(AutoGames.Flat); }
+        static bool WideFor(Game g) { string v = Formed(g); return !Narrow(g) && (v != null ? v == "16:9" : Wide(g.Platform) && !Flat(g)); }
+        public static void Turn(Game g) { string v = Formed(g); Fresh(g, () => Set(g, Form, v == null ? "4:3" : v == "4:3" && !Narrow(g) ? "16:9" : null)); }
+        public static string TurnSay(Game g) { var n = Now; string v = Formed(g); return (WideFor(g) ? "16:9" : "4:3") + (v != null ? "  (this game)" : Wide(g.Platform) && Flat(g) ? "  (automatic)" : "") + (n != null && n.Game == g && Late(n) ? "  (next restart)" : ""); }
+        public static string Show(string v) { v = v.Replace(" (Default)", "").Replace(" (Recommended)", ""); string l = v.ToLowerInvariant(); return l == "disabled" || l == "none" ? "Off" : l == "enabled" ? "On" : v == "" ? v : char.ToUpperInvariant(v[0]) + v.Substring(1); }
+        public static string Title(Core.Choice c) { string t = c.Text.Replace("Core-Provided ", "").Replace("Preferred ", ""); foreach (var group in new[] { "System > ", "Video > ", "Emulation > ", "HW Hacks > " }) if (t.StartsWith(group)) t = t.Substring(group.Length); int at = t.IndexOf(" ("); return at > 3 ? t.Substring(0, at) : t; }
         public static void Next(Core.Choice c)
         {
             var now = Now; bool mine = now != null && Waits(c) && now.core.Choices.Any(x => x.Key == c.Key); Note(c);
-            string v = Value(c.Key); int at = Math.Max(0, Array.IndexOf(c.Values, v)); at = (at + 1) % c.Values.Length; if (c.Values[at] == (First(c.Key, Now == null ? null : Now.Game) ?? c.Values[0])) Store.Settings.CoreOptions.Remove(c.Key); else Store.Settings.CoreOptions[c.Key] = c.Values[at]; Store.SaveSettings(); var n = Now; if (n != null) n.core.Changed = true; if (mine && Wait(c) != "" && Told != null) Told(Later);
+            string v = Value(c.Key); int at = Math.Max(0, Array.IndexOf(c.Values, v)); at = (at + 1) % c.Values.Length; if (now != null && now.core.Choices.Any(x => x.Key == c.Key) && From(c, now.Game) != 0) { Own(now.Game, c, c.Values[at]); return; }      // what the game has of its own is what counts
+            if (c.Values[at] == (First(c.Key, Now == null ? null : Now.Game) ?? c.Values[0])) Store.Settings.CoreOptions.Remove(c.Key); else Store.Settings.CoreOptions[c.Key] = c.Values[at]; Store.SaveSettings(); var n = Now; if (n != null) n.core.Changed = true; if (mine && Wait(c) != "" && Told != null) Told(Later);
         }
 
         // ---- buttons
@@ -113,7 +148,7 @@ namespace Lounge
         public static volatile Player Now;
         public readonly Game Game; readonly Unit unit; public readonly Core core; public volatile bool Shown; public Func<bool> Typing = () => false; bool failed;
         volatile Tuple<Press, string>[][] map; readonly int[] pad = { -1, -1 }; long looked = -9999; readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew(); readonly int[] buzz = new int[2]; volatile bool calm; int pretend = -1;
-        public Player(Game g) { Game = g; unit = Of(g.Platform); wide = Wide(g.Platform) && !Narrow(g); core = new Core(Dll(unit)) { Want = key => Shaped(key) ?? Value(key, g), Older = size => Bring.Older(Game, size), Port = unit.Port, Stays = unit.Stays }; core.Poll = Poll; core.Each = Shake; core.Rested = Still; Goals = new Goals(core, g.Platform, g.Rom); core.Loaded = Goals.Begin; core.Leaving = Goals.End; core.Aside = Goals.Aside; core.Astate = Goals.Astate; core.Restarted = Goals.Reset; Learn(); }
+        public Player(Game g) { Game = g; unit = Of(g.Platform); wide = WideFor(g); core = new Core(Dll(unit)) { Want = key => Shaped(key) ?? Value(key, g), Older = size => Bring.Older(Game, size), Port = unit.Port, Stays = unit.Stays }; core.Poll = Poll; core.Each = Shake; core.Rested = Still; Goals = new Goals(core, g.Platform, g.Rom); core.Loaded = Goals.Begin; core.Leaving = Goals.End; core.Aside = Goals.Aside; core.Astate = Goals.Astate; core.Restarted = Goals.Reset; Learn(); }
         void Learn() { map = new[] { 1, 2 }.Select(n => unit.Buttons.Select(p => Tuple.Create(p, Button(unit, n, p))).ToArray()).ToArray(); }
         // ready: null, or what went wrong. ended comes only after a start that went well.
         public void Start(Func<bool> go, Action<string> ready, Action<string> ended)
@@ -229,7 +264,7 @@ namespace Lounge
         // ---- menus
         void CoreMenu(Player.Unit u, bool all = false)
         {
-            var list = Player.Choices(u); if (list != null) list = list.Where(c => Array.IndexOf(u.Shape, c.Key) < 0 && c.Key != "dolphin_aspect_ratio" && c.Key != "xemu_aspect_ratio").ToList(); if (list == null) { Toast("Quit the game first"); return; }
+            var list = Player.Listed(u); if (list == null) { Toast("Quit the game first"); return; }
             menu.Show(all ? "All settings of " + u.Name : "Settings of " + u.Name, "For " + u.Platform + " games. Some take effect the next time a game starts.", () =>
             {
                 var m = (all ? list : u.Main.Select(k => list.FirstOrDefault(c => c.Key == k)).Where(c => c != null)).Select(c => I(Player.Title(c), () => Player.Next(c), Player.Say(c), true)).ToList();
