@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -57,6 +58,24 @@ namespace Lounge
                 if (s.Sign != null) { d.DrawRoundedRectangle(S(on ? glow : Color.FromRgb(20, 20, 26), on ? 1 : .82), on ? null : new Pen(S(Colors.White, .4), 2), r, round, round); var t = new FormattedText(s.Sign, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, 24, S(on ? Colors.Black : Colors.White, on ? .9 : .8), 1); d.DrawText(t, new Point(x - t.Width / 2, y - t.Height / 2)); }
                 if (on) d.DrawRoundedRectangle(null, new Pen(Brushes.White, 5), r, round, round); d.Pop();
             }
+        }
+    }
+
+    // The photo in a frame with the button's name under it, beside a list of buttons.
+    class PadCard : Grid
+    {
+        readonly PadArt art = new PadArt(); readonly TextBlock name = Ui.T("", 34, null, true), what = Ui.T("", 25, Ui.Body); readonly Grid frame;
+        public PadCard()
+        {
+            var all = new StackPanel { Margin = new Thickness(40, 30, 40, 34) }; all.Children.Add(new Viewbox { Child = art, Stretch = Stretch.Uniform }); foreach (var t in new[] { name, what }) { t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, 6, 0, 0); all.Children.Add(t); }
+            frame = Ui.Panel(all, 38); ((Border)frame.Children[1]).Background = Ui.Sheet; Children.Add(frame); IsHitTestVisible = false;
+        }
+        public void Corners() { Ui.Corners(frame, 38); }
+        // now: the name of the button that does it, "" for none, null while waiting for a press.
+        public void Show(Player.Unit u, Player.Press b, string now, string rest = null)
+        {
+            art.Show(u.Platform, b == null ? -1 : b.Id); name.Text = b == null ? u.Platform + " controller" : b.Text;
+            what.Text = b == null ? rest ?? (u.Stick ? "The D-pad and the sticks stay as they are" : "The D-pad and the left stick always steer") : now == null ? "Press a button on your controller" : now == "" || now == "None" ? "No button does this" : "On your controller: " + now;
         }
     }
 }

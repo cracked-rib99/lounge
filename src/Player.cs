@@ -296,19 +296,22 @@ namespace Lounge
         {
             var p = Player.Now; if (p == null) return false; if (here && !p.core.Keep(-1)) { Toast("The place in the game could not be kept, so it was not restarted"); return false; } Player.Refused = ""; afresh = p.Game; same = here; if (!runner.Quit(false)) { afresh = null; return false; } return true;
         }
-        static string PadName(string s) { return s == "" ? "None" : s == "Back" ? "View" : s == "Start" ? "Menu" : s == "LS" || s == "RS" ? s[0] + " stick, pressed" : s.Contains("-") ? s[0] + " stick " + s.Substring(2) : s.Length > 2 ? "D-pad " + s.ToLowerInvariant() : s; }
+        // For the photo beside a list of buttons: the button is the one named in the line that is lit.
+        static Action<PadCard, MenuItemDef> Beside(string platform) { var u = Player.Of(platform); if (u == null) return null; return (card, line) => { var b = u.Buttons.FirstOrDefault(x => x.Text == line.Text); card.Show(u, b, b == null ? "" : line.Value ?? "", Player.On(platform) ? null : "Choose a button to change it"); }; }
+        static Action<PadCard, MenuItemDef> Waiting(string platform, string button) { var u = Player.Of(platform); if (u == null) return null; return (card, line) => card.Show(u, u.Buttons.FirstOrDefault(x => x.Text == button), null, "Press the button for " + button); }
+        internal static string PadName(string s) { return s == "" ? "None" : s == "Back" ? "View" : s == "Start" ? "Menu" : s == "LS" || s == "RS" ? s[0] + " stick, pressed" : s.Contains("-") ? s[0] + " stick " + s.Substring(2) : s.Length > 2 ? "D-pad " + s.ToLowerInvariant() : s; }
         void CorePads(Player.Unit u, int player = 1)
         {
             menu.Show(u.Platform + (player == 2 ? " player 2" : " buttons"), "Choose one, then press the button that should do it. The D-pad" + (u.Stick ? " and the sticks stay as they are." : " and the left stick always steer."), () =>
             {
                 var m = u.Buttons.Select(b => I(b.Text, () => CoreAsk(u, player, b), PadName(Player.Button(u, player, b)), true)).ToList();
-                m.Insert(0, I("Usual layout", () => { Player.Usual(u, player); Toast("The usual layout is set"); }, null, true)); if (player == 1) m.Insert(1, I("Player 2", () => CorePads(u, 2), null, true)); return m;
-            });
+                m.Insert(0, I("Usual layout", () => { Player.Usual(u, player); Toast("The usual layout is set"); }, null, true)); if (player == 1 && u.Platform != "PSP") m.Insert(1, I("Player 2", () => CorePads(u, 2), null, true)); return m;
+            }, null, Beside(u.Platform), player == 1 && u.Platform != "PSP" ? 2 : 1);
         }
         void CoreAsk(Player.Unit u, int player, Player.Press b)
         {
             object level = null; var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; var end = DateTime.UtcNow.AddSeconds(8); Action stop = () => { t.Stop(); pads.Catch = null; }; Action done = () => { stop(); if (menu.Token == level) menu.Back(); }; Action<string> set = v => { string lost = Player.Button(u, player, b, v); if (lost != null) Toast(lost + " has no button now"); };
-            menu.Show("Press the button for " + b.Text, u.Platform + (player == 2 ? ", player 2" : "") + ". It is " + PadName(Player.Button(u, player, b)) + " now. Without a press, nothing changes after 8 seconds.", () => new List<MenuItemDef> { I("Leave it", done, null, true), I("No button", () => { set(""); done(); }, null, true) }); level = menu.Token;
+            menu.Show("Press the button for " + b.Text, u.Platform + (player == 2 ? ", player 2" : "") + ". It is " + PadName(Player.Button(u, player, b)) + " now. Without a press, nothing changes after 8 seconds.", () => new List<MenuItemDef> { I("Leave it", done, null, true), I("No button", () => { set(""); done(); }, null, true) }, null, Waiting(u.Platform, b.Text)); level = menu.Token;
             t.Tick += (s, e) => { if (menu.Token != level) stop(); else if (DateTime.UtcNow > end) done(); }; t.Start(); pads.Catch = got => Post(() => { if (menu.Token != level || !t.IsEnabled) return; Sound.Ok(); set(got); done(); });
         }
     }

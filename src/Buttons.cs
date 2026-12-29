@@ -238,14 +238,14 @@ namespace Lounge
                 m.Insert(0, I("Usual layout", () => Confirm("Set the usual layout?", "Every button of the " + platform + " goes where it is on most controllers. What is set now is replaced" + (p.Mapped() == 0 ? player == 2 ? ", and a second controller is plugged in." : "; the keyboard keeps working." : "."), "Set it", () => { string e = p.Standard(); if (player == 2) PadMenu(platform); PadMenu(platform, player); Toast(e ?? "The usual layout is set"); }), null, true));
                 if (player == 1 && PadMap.Can(platform, 2)) { var two = new PadMap(platform, 2); m.Insert(1, I("Player 2", () => PadMenu(platform, 2), two.Why() != null ? "Not yet" : two.Plugged() == false || two.Mapped() == 0 ? "Not set" : "Set", true)); }
                 bool? plugged = p.Plugged(); if (plugged != null) m.Insert(1, I("Second controller", () => { string e = p.Plugged(plugged != true); if (e != null) Toast(e); }, plugged == true ? "Plugged in" : "Not plugged in", true)); return m;
-            });
+            }, null, Beside(platform));
         }
         void PadSet(PadMap p, Ctl c, string value) { string taken, e = p.Set(c, value, out taken); if (e != null) Toast(e); else if (taken != null) Toast(taken); }
         // Waits for a button. The controller does nothing else meanwhile.
         void Ask(PadMap p, Ctl c)
         {
             object level = null; DispatcherTimer t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; var end = DateTime.UtcNow.AddSeconds(8); Action stop = () => { t.Stop(); pads.Catch = null; }; Action done = () => { stop(); if (menu.Token == level) menu.Back(); };
-            menu.Show("Press the button for " + c.Text, p.Platform + (p.Player == 2 ? ", player 2" : "") + ". It is " + p.Say(c) + " now. Without a press, nothing changes after 8 seconds.", () => new List<MenuItemDef> { I("Leave it", done, null, true), I("No button", () => { stop(); PadSet(p, c, ""); if (menu.Token == level) menu.Back(); }, null, true) }); level = menu.Token;
+            menu.Show("Press the button for " + c.Text, p.Platform + (p.Player == 2 ? ", player 2" : "") + ". It is " + p.Say(c) + " now. Without a press, nothing changes after 8 seconds.", () => new List<MenuItemDef> { I("Leave it", done, null, true), I("No button", () => { stop(); PadSet(p, c, ""); if (menu.Token == level) menu.Back(); }, null, true) }, null, Waiting(p.Platform, c.Text)); level = menu.Token;
             t.Tick += (s, e) => { if (menu.Token != level) stop(); else if (DateTime.UtcNow > end) done(); }; t.Start(); pads.Catch = got => Post(() => { if (menu.Token != level || !t.IsEnabled) return; stop(); Sound.Ok(); PadSet(p, c, got); menu.Back(); });
         }
     }

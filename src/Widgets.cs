@@ -264,24 +264,25 @@ namespace Lounge
     class Dialog : Grid
     {
         readonly StackPanel list = new StackPanel(); readonly TextBlock title = Ui.Head("", 34), sub = Ui.T("", 22, Ui.Dim); readonly ScaleTransform zoom = new ScaleTransform(1, 1);
-        class Level { public string Title, Sub; public Func<List<MenuItemDef>> Build; public Action Left; public int Index, Top; } const int Most = 12; Grid box; readonly TextBlock more = Ui.T("", 20, Ui.Dim);
+        class Level { public string Title, Sub; public Func<List<MenuItemDef>> Build; public Action Left; public Action<PadCard, MenuItemDef> Beside; public int Index, Top; } const int Most = 12; Grid box; readonly TextBlock more = Ui.T("", 20, Ui.Dim);
         readonly Stack<Level> stack = new Stack<Level>(); List<MenuItemDef> items = new List<MenuItemDef>(); readonly List<Capsule> rows = new List<Capsule>();
         public bool Open { get { return stack.Count > 0; } }
         public object Token { get { return stack.Count > 0 ? stack.Peek() : null; } }   // tells whether the same box is still up
-        public Action Chose;
+        public Action Chose; readonly PadCard card = new PadCard { Margin = new Thickness(36, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
 
         public Dialog()
         {
             var shade = new Border { Background = Ui.Shade }; shade.MouseLeftButtonUp += (s, e) => CloseAll();
             title.TextWrapping = sub.TextWrapping = TextWrapping.Wrap; title.TextAlignment = sub.TextAlignment = TextAlignment.Center; sub.Margin = new Thickness(0, 8, 0, 0); list.Margin = new Thickness(0, 26, 0, 0);
             var all = new StackPanel { Margin = new Thickness(44, 40, 44, 40) }; all.Children.Add(title); all.Children.Add(sub); all.Children.Add(list); more.TextAlignment = TextAlignment.Center; more.Margin = new Thickness(0, 12, 0, -14); all.Children.Add(more);
-            var p = Ui.Panel(all, 38); ((Border)p.Children[1]).Background = Ui.Sheet; box = p; p.Width = 800; p.HorizontalAlignment = HorizontalAlignment.Center; p.VerticalAlignment = VerticalAlignment.Center; p.RenderTransform = zoom; p.RenderTransformOrigin = new Point(.5, .5);
-            Children.Add(shade); Children.Add(p); Visibility = Visibility.Collapsed;
+            var p = Ui.Panel(all, 38); ((Border)p.Children[1]).Background = Ui.Sheet; box = p; p.Width = 800; p.VerticalAlignment = VerticalAlignment.Center;
+            var both = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, RenderTransform = zoom, RenderTransformOrigin = new Point(.5, .5) }; both.Children.Add(p); both.Children.Add(card);
+            Children.Add(shade); Children.Add(both); Visibility = Visibility.Collapsed;
         }
-        // left: runs when this box is left by going back or closing it, not when a line in it closed it.
-        public void Show(string t, string s, Func<List<MenuItemDef>> build, Action left = null)
+        // left: runs when this box is left by going back or closing it, not when a line in it closed it. beside: shows the controller next to the list, for the line that is lit.
+        public void Show(string t, string s, Func<List<MenuItemDef>> build, Action left = null, Action<PadCard, MenuItemDef> beside = null, int start = 0)
         {
-            bool first = !Open; stack.Push(new Level { Title = t, Sub = s, Build = build, Left = left }); Fill(); Visibility = Visibility.Visible;
+            bool first = !Open; stack.Push(new Level { Title = t, Sub = s, Build = build, Left = left, Beside = beside, Index = start }); Fill(); Visibility = Visibility.Visible;
             IsHitTestVisible = true; for (int i = 0; i < rows.Count; i++) Ui.SlideIn(rows[i], 50, 200, (first ? 110 : 0) + i * 20);
             if (first) { Ui.From(this, OpacityProperty, 0, 1, 140); Ui.From(zoom, ScaleTransform.ScaleXProperty, .8, 1, 240); Ui.From(zoom, ScaleTransform.ScaleYProperty, .02, 1, 240); }
         }
@@ -295,6 +296,7 @@ namespace Lounge
         void Fill()
         {
             var l = stack.Peek(); title.Text = l.Title.ToUpperInvariant(); sub.Text = l.Sub; sub.Visibility = l.Sub == "" ? Visibility.Collapsed : Visibility.Visible;
+            double room = Math.Min(860, ActualWidth - box.Width - 160); bool was = card.Visibility == Visibility.Visible, on = l.Beside != null && room >= 420; card.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (on) { card.Width = room; card.Corners(); if (!was) Ui.From(card, OpacityProperty, 0, 1, 260); }
             items = l.Build(); Ui.Corners(box, 38); Rows();
         }
         // Only the lines in view exist, so a folder with a thousand files opens as fast as a short menu.
@@ -310,7 +312,8 @@ namespace Lounge
             }
             Light();
         }
-        void Light() { var l = stack.Peek(); if (l.Index < l.Top || l.Index >= l.Top + Most) { Rows(); return; } for (int i = 0; i < rows.Count; i++) rows[i].Light(l.Top + i == l.Index); more.Text = l.Index + 1 + " of " + items.Count; }
+        void Light() { var l = stack.Peek(); if (l.Index < l.Top || l.Index >= l.Top + Most) { Rows(); return; } for (int i = 0; i < rows.Count; i++) rows[i].Light(l.Top + i == l.Index); more.Text = l.Index + 1 + " of " + items.Count; Beside(l); }
+        void Beside(Level l) { if (l.Beside != null && l.Index >= 0 && l.Index < items.Count) l.Beside(card, items[l.Index]); }
         public void Refresh() { if (Open) Fill(); }
         public void Pick(string text) { int i = items.FindIndex(x => x.Text == text); if (i < 0) throw new ArgumentException("no \"" + text + "\" in " + string.Join("; ", items.Take(12).Select(x => x.Text))); stack.Peek().Index = i; Light(); Choose(); }      // for tests
         void Choose()

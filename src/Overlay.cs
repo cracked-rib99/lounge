@@ -28,7 +28,7 @@ namespace Lounge
         // The console's own backdrop: whole behind the menu, thinning out towards the game.
         readonly Grid wash = new Grid { IsHitTestVisible = false, ClipToBounds = true, OpacityMask = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(250, 0, 0, 0), 0), new GradientStop(Color.FromArgb(240, 0, 0, 0), .4), new GradientStop(Color.FromArgb(120, 0, 0, 0), .58), new GradientStop(Color.FromArgb(0, 0, 0, 0), .84) }, new Point(0, 0), new Point(1, 0)) };
         readonly Image far = new Image { Stretch = Stretch.UniformToFill }, near = new Image { Stretch = Stretch.UniformToFill }, badge = new Image { Width = 158, Height = 158, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -58, -58, 0), IsHitTestVisible = false }; readonly TranslateTransform drift = new TranslateTransform(); readonly RotateTransform turn = new RotateTransform(); readonly ScaleTransform grow = new ScaleTransform();
-        readonly PadArt art = new PadArt(); readonly TextBlock artName = Ui.T("", 34, null, true), artWhat = Ui.T("", 25, Ui.Body); readonly Grid pad;      // the controller, beside its settings
+        readonly PadCard pad = new PadCard { MaxWidth = 960, Visibility = Visibility.Collapsed };      // the controller, beside its settings
         Game game; long since; IntPtr me, behind; volatile bool open, had;
 
         public bool Open { get { return open; } }
@@ -50,8 +50,7 @@ namespace Lounge
             // A list too long for the screen becomes smaller as a whole; 66 is what the badge needs over the box.
             var fit = new ScaleTransform(); box.LayoutTransform = fit; SizeChangedEventHandler sized = (s, e) => { double f = box.ActualHeight > 0 && root.ActualHeight > 0 ? Math.Min(1, (root.ActualHeight - 132) / box.ActualHeight) : 1; if (Math.Abs(f - fit.ScaleX) > .001) fit.ScaleX = fit.ScaleY = f; }; box.SizeChanged += sized; root.SizeChanged += sized;
 
-            var drawn = new StackPanel { Margin = new Thickness(40, 30, 40, 34) }; drawn.Children.Add(new Viewbox { Child = art, Stretch = Stretch.Uniform }); foreach (var t in new[] { artName, artWhat }) { t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, 6, 0, 0); drawn.Children.Add(t); }
-            pad = Ui.Panel(drawn, 38); ((Border)pad.Children[1]).Background = Ui.Sheet; pad.MaxWidth = 960; pad.IsHitTestVisible = false; pad.Visibility = Visibility.Collapsed; root.Children.Add(Ui.Place(pad, 830, 0, 90, 0, HorizontalAlignment.Stretch, VerticalAlignment.Center));
+            root.Children.Add(Ui.Place(pad, 830, 0, 90, 0, HorizontalAlignment.Stretch, VerticalAlignment.Center));
 
             var right = new StackPanel { Orientation = Orientation.Horizontal, Height = 144 }; right.Children.Add(battery); right.Children.Add(clock); root.Children.Add(Ui.Place(right, 0, 0, 90, 0, HorizontalAlignment.Right));
             root.Children.Add(Ui.Place(hints, 0, 0, 90, Ui.HintsUp, HorizontalAlignment.Right, VerticalAlignment.Bottom)); root.Children.Add(panel); Content = root;
@@ -69,7 +68,7 @@ namespace Lounge
             if (open) return; open = true; had = false; root.Background = null; game = g; since = started; behind = Steam.Before(Native.GetForegroundWindow()); at = 0; panel.Quiet = Quiet; opened = DateTime.UtcNow; told = null; kit = Emulator.KitOf(g.Platform); steam = MainWindow.InGoals(g) ?? SteamMedals.Of(g) ?? Retro.Of(g);
             cover.Source = null; talks = Mixer.Runs(DiscordPanel.App); Hear();
             if (g.Cover != null) Images.Load(g.Cover, () => open && game == g, p => { if (p == null) return; cover.Source = p; Head(); });
-            Dress(Look.For(g.Platform)); double s = Scale(); root.LayoutTransform = new ScaleTransform(s, s); Ui.Corners(box, 38); Ui.Corners(pad, 38); Say(""); Ask(0); Tick();
+            Dress(Look.For(g.Platform)); double s = Scale(); root.LayoutTransform = new ScaleTransform(s, s); Ui.Corners(box, 38); pad.Corners(); Say(""); Ask(0); Tick();
             root.BeginAnimation(OpacityProperty, null); root.Opacity = 1; Ui.From(shade, OpacityProperty, 0, 1, 200); Ui.From(slide, TranslateTransform.XProperty, -760, 0, 320); Ui.From(clock, OpacityProperty, 0, 1, 260, 120); Ui.From(hints, OpacityProperty, 0, 1, 260, 160);
             ShowActivated = !Quiet; base.Show(); clock.Run(true); Sound.Ok(); if (!Quiet) { Native.Float(me); had = Native.Focus(me); if (!had) Store.Log("Overlay: Windows kept the focus on the game"); } watch.Start();
         }
@@ -212,20 +211,19 @@ namespace Lounge
         void Speak(int to, bool quiet) { if (voice < 0) { Say("Discord has made no sound yet. Its volume can be set once it does."); return; } voice = to; hush = quiet; Mixer.Set(DiscordPanel.App, to, quiet); Fill(); }
 
         // ---- the controller: only for games Lounge plays itself, where a change counts at once
-        public Action<Action<string>> Listen = f => { }; public Func<string, string> PadName; int player = 1, padAt; Player.Press press; DateTime until;
+        public Action<Action<string>> Listen = f => { }; int player = 1, padAt; Player.Press press; DateTime until;
         Player.Unit Unit { get { return Player.Can(game) ? Player.Of(game.Platform) : null; } }
         List<Row> PadRows()
         {
             var u = Unit; Action<int> other = d => { player = 3 - player; Sound.Move(); Fill(); Light(); };
-            return (u.Platform == "PSP" ? new Row[0] : new[] { new Row { Text = "Player", Value = () => "◄  " + player + "  ►", Run = () => other(1), Turn = other } }).Concat(u.Buttons.Select(b => new Row { Text = b.Text, Mark = b.Id, Value = () => PadName(Player.Button(u, player, b)), Run = () => {
+            return (u.Platform == "PSP" ? new Row[0] : new[] { new Row { Text = "Player", Value = () => "◄  " + player + "  ►", Run = () => other(1), Turn = other } }).Concat(u.Buttons.Select(b => new Row { Text = b.Text, Mark = b.Id, Value = () => MainWindow.PadName(Player.Button(u, player, b)), Run = () => {
                 press = b; padAt = at; Ask(8); until = DateTime.UtcNow.AddSeconds(8); Light(); Listen(got => { if (!open || page != 8) return; Sound.Ok(); Give(got); }); } }))
                 .Concat(new[] { new Row { Text = "Usual layout", Run = () => { Player.Usual(u, player); Fill(); Light(); Say("The usual layout is set."); } }, new Row { Text = "Back", Run = Return } }).ToList();
         }
         void Give(string pad) { string lost = Player.Button(Unit, player, press, pad); if (page == 8) Return(); if (lost != null) Say(lost + " has no button now."); }
         void Draw()
         {
-            var u = Unit; if (page < 7 || u == null) return; var b = page == 8 ? press : u.Buttons.FirstOrDefault(x => x.Id == rows[at].Mark); art.Show(u.Platform, b == null ? -1 : b.Id);
-            artName.Text = b == null ? u.Platform + " controller" : b.Text; artWhat.Text = page == 8 ? "Press a button on your controller" : b == null ? (u.Stick ? "The D-pad and the sticks stay as they are" : "The D-pad and the left stick always steer") : Player.Button(u, player, b) == "" ? "No button does this" : "On your controller: " + PadName(Player.Button(u, player, b));
+            var u = Unit; if (page < 7 || u == null) return; var b = page == 8 ? press : u.Buttons.FirstOrDefault(x => x.Id == rows[at].Mark); pad.Show(u, b, page == 8 ? null : b == null ? "" : MainWindow.PadName(Player.Button(u, player, b)));
         }
         void Quit()
         {

@@ -57,7 +57,7 @@ Controllers must be Xbox-compatible (XInput). PlayStation pads need DS4Windows o
 
 While a game you started from Lounge is running, the overlay opens on top of it dressed as its console, with that console's backdrop, badge, lettering and clock: the time, how long you have played, the volume, Discord's own volume, **Save state** and **Load state**, **Achievements**, the console's settings, its **Controller**, **Go to Lounge** (the game keeps running) and **Quit game**. Left and right change the lit line, else the volume; B or Esc goes back to the game.
 
-- **Controller** (games Lounge plays itself) shows a photo of the console's own controller and which of your buttons does what. The photos (`pads`) are by Evan-Amos, given to the public domain on Wikimedia Commons. Pick one and press the button you want; it counts at once. Player 2 has a layout of its own.
+- **Controller** (games Lounge plays itself) shows a photo of the console's own controller and which of your buttons does what. The photos (`pads`) are by Evan-Amos, given to the public domain on Wikimedia Commons. The same photo stands beside **Controller buttons** under Systems. Pick one and press the button you want; it counts at once. Player 2 has a layout of its own.
 - **Discord volume** is Discord's slider in Windows' volume mixer; games stay as loud as they were. It shows once Discord has made a sound.
 - **Pictures**: X or P in the overlay, or Ctrl+Shift+P during the game.
 - **[Console] settings** also holds where the game is shown (**Picture**) and whether it pauses while the overlay is open.
