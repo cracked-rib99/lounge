@@ -46,7 +46,7 @@ namespace Lounge
     // Brings out edges in the picture of a game: less where they are strong already, and never beyond what is around.
     class Sharpen : OnCard
     {
-        const string Sharp = About + @"Texture2D<float4> t : register(t0); RWTexture2D<unorm float4> to : register(u0); float3 g(int2 p) { p = clamp(p, 0, (int2)size - 1); if (part.x > 0) p.y = (int)whole.y - 1 - p.y; return t.Load(int3(p, 0)).rgb; }
+        const string Sharp = About + @"Texture2D<float4> t : register(t0); RWTexture2D<unorm float4> to : register(u0); float3 g(int2 p) { p = clamp(p, 0, (int2)size - 1); if (part.x > 0) p.y = (int)size.y - 1 - p.y; return t.Load(int3(p, 0)).rgb; }
 [numthreads(8,8,1)] void main(uint3 p : SV_DispatchThreadID) { if (any(p.xy >= (uint2)size)) return; int2 q = p.xy; float3 e = g(q), a = g(q - int2(0, 1)), b = g(q - int2(1, 0)), c = g(q + int2(1, 0)), d = g(q + int2(0, 1)); float3 lo = min(e, min(min(a, b), min(c, d))), hi = max(e, max(max(a, b), max(c, d))); float3 k = -sqrt(saturate(min(lo, 1 - hi) / max(hi, 1e-4))) / 5; to[p.xy] = float4(clamp((e + (a + b + c + d) * k) / (1 + 4 * k), lo, hi), 1); }";
         IntPtr shader, made, read, write; int wide, high;
         // The sharper picture, to be read from. w and h: the part of the game's texture that is used, which may be upside down.

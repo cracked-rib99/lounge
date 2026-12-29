@@ -105,9 +105,17 @@ static void gl_lock(int on) { if (link && locked != on) { if (on ? DxLock(bridge
 static int gl_size(unsigned w, unsigned h)
 {
   if (w == gw && h == gh && fbo) return 1; if (link) { gl_lock(0); DxUnreg(bridge, link); link = NULL; } if (gltex) glDeleteTextures(1, &gltex); if (depth) DelRB(1, &depth); if (!fbo) GenFB(1, &fbo); forget(); glGenTextures(1, &gltex); GenRB(1, &depth); gw = w; gh = h;
-  if (card() && DxOpen && DxReg && DxLock && DxUnlock && DxUnreg && surface(w, h, DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET)) { if (!bridge) bridge = DxOpen(dev); if (bridge) link = DxReg(bridge, tex, gltex, GL_TEXTURE_2D, 0); }
+  if (card() && DxOpen && DxReg && DxLock && DxUnlock && DxUnreg && surface(w, h, DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET)) { if (!bridge) bridge = DxOpen(dev); hud_card(dev); if (bridge) link = DxReg(bridge, tex, gltex, GL_TEXTURE_2D, 0); }
   if (link) gl_lock(1); else { note("OpenGL: the picture goes the long way"); glBindTexture(GL_TEXTURE_2D, gltex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glBindTexture(GL_TEXTURE_2D, 0); free(readback); readback = (unsigned char *)malloc((size_t)w * h * 4); }
   BindRB(0x8D41, depth); Store(0x8D41, 0x88F0, w, h); BindRB(0x8D41, 0); BindFB(0x8D40, fbo); FBTex(0x8D40, 0x8CE0, GL_TEXTURE_2D, gltex, 0); FBRB(0x8D40, 0x821A, 0x8D41, depth); if (CheckFB(0x8D40) != 0x8CD5) { note("OpenGL: no picture of %u x %u", w, h); return 0; } glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); return 1;
+}
+/* A larger texture made with Direct3D becomes one of OpenGL, without a way through the memory of the computer. */
+GLuint gl_keep(ID3D11Resource *r, int w, int h)
+{
+  typedef void (APIENTRY *copy_t)(GLuint, GLenum, GLint, GLint, GLint, GLint, GLuint, GLenum, GLint, GLint, GLint, GLint, GLsizei, GLsizei, GLsizei); static copy_t copy; GLuint t[2]; HANDLE a; int done = 0; if (!bridge) return 0; gl_mine(); if (!copy) copy = (copy_t)find("glCopyImageSubData"); if (!copy) return 0;
+  glGenTextures(2, t); a = DxReg(bridge, r, t[0], GL_TEXTURE_2D, 0);
+  if (a) { if (DxLock(bridge, 1, &a)) { glBindTexture(GL_TEXTURE_2D, t[1]); glTexParameteri(GL_TEXTURE_2D, 0x813D, 0); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL); glBindTexture(GL_TEXTURE_2D, 0); copy(t[0], GL_TEXTURE_2D, 0, 0, 0, 0, t[1], GL_TEXTURE_2D, 0, 0, 0, 0, w, h, 1); glFlush(); DxUnlock(bridge, 1, &a); done = 1; } DxUnreg(bridge, a); }
+  glDeleteTextures(done ? 1 : 2, t); if (!done) { note("OpenGL: a larger texture did not come over"); return 0; } return t[1];
 }
 static void keep_soft(const void *data, size_t n) { if (soft_size < n) { free(soft); soft = (unsigned char *)malloc(n); soft_size = soft ? n : 0; } if (soft && data) memcpy(soft, data, n); }
 static void take_gl(unsigned w, unsigned h)
@@ -231,8 +239,8 @@ static void APIENTRY read_pixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum 
 /* At the end the core deletes what it asked the card about hidden things, and the driver of AMD crashes over it when some are still on their way. The context goes right after, and they with it. */
 typedef void (APIENTRY *delete_t)(GLsizei, const GLuint *); static delete_t real_delete; static volatile LONG ending;
 static void APIENTRY delete_queries(GLsizei n, const GLuint *q) { if (!ending) real_delete(n, q); }
-static PROC WINAPI look_up_gl(const char *name) { PROC p = wglGetProcAddress(name); if (p && (!strcmp(name, "glDeleteQueries") || !strcmp(name, "glDeleteQueriesARB"))) { real_delete = (delete_t)p; note("glDeleteQueries is Lounge's"); return (PROC)delete_queries; } return p; }
-static FARPROC WINAPI look_up(HMODULE m, const char *name) { FARPROC p = GetProcAddress(m, name); if (!p || !((ULONG_PTR)name >> 16)) return p; if (!strcmp(name, "wglGetProcAddress")) return (FARPROC)look_up_gl; if (!strcmp(name, "glReadPixels")) { real_read = (read_t)p; note("glReadPixels is Lounge's"); return (FARPROC)read_pixels; } return p; }
+static PROC WINAPI look_up_gl(const char *name) { PROC p = wglGetProcAddress(name); if (p && (!strcmp(name, "glDeleteQueries") || !strcmp(name, "glDeleteQueriesARB"))) { real_delete = (delete_t)p; note("glDeleteQueries is Lounge's"); return (PROC)delete_queries; } return (PROC)hud_named(name, (void *)p); }
+static FARPROC WINAPI look_up(HMODULE m, const char *name) { FARPROC p = GetProcAddress(m, name); if (!p || !((ULONG_PTR)name >> 16)) return p; if (!strcmp(name, "wglGetProcAddress")) return (FARPROC)look_up_gl; if (!strcmp(name, "glReadPixels")) { real_read = (read_t)p; note("glReadPixels is Lounge's"); return (FARPROC)read_pixels; } return (FARPROC)hud_named(name, (void *)p); }
 OUT int co_guard(HMODULE dll, fell_fn f, int xbox)
 {
   unsigned char *m = (unsigned char *)dll; IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(m + ((IMAGE_DOS_HEADER *)m)->e_lfanew); fell = f; ending = 0; swap_import(m, nt, "_assert", (void *)gave_up); swap_import(m, nt, "abort", (void *)gave_up_plain);
@@ -257,7 +265,7 @@ OUT void co_set(const char *key, const char *val)
 }
 /* After retro_load_game: the largest picture, as retro_get_system_av_info gives it. */
 OUT int co_begin(const struct av *a) { av = *a; if (hw_on == 2 && !gl_size(max(a->shape.most_wide, a->shape.wide), max(a->shape.most_high, a->shape.high))) return 0; if (hw_on && hw.reset) hw.reset(); return hw_on; }
-OUT void co_run(void (*run)(void), int quick) { fast = quick; hud_start(); if (hw_on == 2) { gl_mine(); gl_lock(1); } run(); hud_frame(); if (hw_on == 2) { gl_mine(); glFlush(); gl_lock(0); } }
+OUT void co_run(void (*run)(void), int quick) { fast = quick; hud_start(); if (hw_on == 2) { gl_mine(); gl_lock(1); hud_bring(); } run(); hud_frame(); if (hw_on == 2) { gl_mine(); glFlush(); gl_lock(0); } }
 /* 0 nothing new, 1 rate and shape, 2 the shape alone */
 OUT int co_av(struct av *a) { int n = av_new; if (!n) return 0; av_new = 0; *a = av; if (hw_on == 2 && (n & 1)) gl_size(max(av.shape.most_wide, av.shape.wide), max(av.shape.most_high, av.shape.high)); return n & 1 ? 1 : 2; }
 OUT void co_picture(struct picture *p) { *p = pic; }
