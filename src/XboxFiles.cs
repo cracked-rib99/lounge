@@ -37,17 +37,18 @@ namespace Lounge
         }
     }
 
-    // A few European discs only hold their films for a European console, and an American one is told that the disc is damaged: The Warriors.
-    // Such a game gets a copy of the console's settings that says Europe, made anew at every start. The player's own file is only read.
+    // A disc says which consoles it is for. When the player's own is not one of them, the game gets a copy of the console's settings with a region that fits,
+    // made anew at every start; the own file is only read. Some games merely look at the language, but The Warriors calls its disc damaged on an American console.
     static class XboxRegion
     {
-        static readonly uint[] Titles = { 0x5454009B };
+        // The bit on the disc, what the console calls it, and the name of the copy.
+        static readonly Tuple<uint, uint, string>[] Kinds = { Tuple.Create(1u, 0x00400100u, "america"), Tuple.Create(4u, 0x00800300u, "europe"), Tuple.Create(2u, 0x00400200u, "japan") };
         static uint U(byte[] b, long at) { return at >= 0 && at + 4 <= b.Length ? BitConverter.ToUInt32(b, (int)at) : 0; }
         static byte[] At(FileStream s, long at, int n) { s.Position = at; var b = new byte[n]; int o = 0, k; while (o < n && (k = s.Read(b, o, n - o)) > 0) o += k; return b; }
-        // The title and the regions (1 America, 2 Japan, 4 the rest) from the game's program; false when it cannot be read.
-        static bool Disc(string rom, out uint title, out uint regions)
+        // The regions (1 America, 2 Japan, 4 the rest) from the game's program; false when it cannot be read.
+        static bool Disc(string rom, out uint regions)
         {
-            title = regions = 0;
+            regions = 0;
             using (var s = File.OpenRead(rom)) foreach (long start in new[] { 0L, 0x18300000L })
             {
                 var h = At(s, start + 0x10000, 28); if (System.Text.Encoding.ASCII.GetString(h, 0, 20) != "MICROSOFT*XBOX*MEDIA") continue;
@@ -56,7 +57,7 @@ namespace Lounge
                 long at = 0; for (int steps = 0; steps < 64 && at + 14 <= dir.Length; steps++)
                 {
                     int n = dir[at + 13]; if (at + 14 + n > dir.Length) return false; int way = string.CompareOrdinal("DEFAULT.XBE", System.Text.Encoding.ASCII.GetString(dir, (int)at + 14, n).ToUpperInvariant());
-                    if (way == 0) { long x = start + U(dir, at + 4) * 2048L; var head = At(s, x, 0x120); if (U(head, 0) != 0x48454258) return false; long cert = (long)U(head, 0x118) - U(head, 0x104); if (cert < 0 || cert > 1 << 20) return false; var c = At(s, x + cert, 0xA8); title = U(c, 8); regions = U(c, 0xA0); return true; }
+                    if (way == 0) { long x = start + U(dir, at + 4) * 2048L; var head = At(s, x, 0x120); if (U(head, 0) != 0x48454258) return false; long cert = (long)U(head, 0x118) - U(head, 0x104); if (cert < 0 || cert > 1 << 20) return false; regions = U(At(s, x + cert, 0xA4), 0xA0) & 7; return true; }
                     int next = BitConverter.ToUInt16(dir, (int)at + (way < 0 ? 0 : 2)); if (next == 0 || next == 0xFFFF) return false; at = next * 4L;
                 }
                 return false;
@@ -69,14 +70,36 @@ namespace Lounge
         {
             try
             {
-                uint title, regions; if (!Disc(rom, out title, out regions) || regions != 4 || Array.IndexOf(Titles, title) < 0) return null;
+                uint regions; if (!Disc(rom, out regions) || regions == 0) return null;
                 string dir = Path.Combine(Player.SystemDir, "xemu"), own = Path.Combine(dir, "xbox_eeprom.bin"); if (!File.Exists(own)) return null;
-                var b = File.ReadAllBytes(own); if (b.Length != 256 || Sum(b, 0x34, 0x60) != U(b, 0x30) || Sum(b, 0x64, 0xC0) != U(b, 0x60)) return null; if (U(b, 0x58) == 0x00800300) return null;
-                Array.Copy(BitConverter.GetBytes(0x00800300u), 0, b, 0x58, 4); Array.Copy(BitConverter.GetBytes(Sum(b, 0x34, 0x60)), 0, b, 0x30, 4);
+                var b = File.ReadAllBytes(own); if (b.Length != 256 || Sum(b, 0x34, 0x60) != U(b, 0x30) || Sum(b, 0x64, 0xC0) != U(b, 0x60)) return null;
+                if (Kinds.Any(k => k.Item2 == U(b, 0x58) && (regions & k.Item1) != 0)) return null; var kind = Kinds.First(k => (regions & k.Item1) != 0);
+                Array.Copy(BitConverter.GetBytes(kind.Item2), 0, b, 0x58, 4); Array.Copy(BitConverter.GetBytes(Sum(b, 0x34, 0x60)), 0, b, 0x30, 4);
                 Array.Copy(BitConverter.GetBytes(U(b, 0x94) | 0x00400000u), 0, b, 0x94, 4); Array.Copy(BitConverter.GetBytes(Sum(b, 0x64, 0xC0)), 0, b, 0x60, 4);      // 60 pictures a second allowed
-                string f = Path.Combine(dir, "xbox_eeprom_europe.bin"); File.WriteAllBytes(f, b); Store.Log("Xbox: this disc wants a European console"); return f;
+                string f = Path.Combine(dir, "xbox_eeprom_" + kind.Item3 + ".bin"); File.WriteAllBytes(f, b); Store.Log("Region: this disc is for " + kind.Item3); return f;
             }
             catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; Store.Log("Xbox: " + e.Message); return null; }
+        }
+    }
+
+    // The same for the PlayStation 2: of the BIOS files that are there, one from the region of the disc.
+    static class Ps2Region
+    {
+        static Dictionary<string, string> all; static DateTime seen;      // the file and its version, such as 0160AC20020207; the fifth letter is the region
+        static Dictionary<string, string> Files()
+        {
+            string dir = Path.Combine(Player.SystemDir, "pcsx2", "bios"); var when = Directory.Exists(dir) ? Directory.GetLastWriteTimeUtc(dir) : DateTime.MinValue; var l = all; if (l != null && when == seen) return l; l = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try { if (Directory.Exists(dir)) foreach (var f in Directory.GetFiles(dir)) { if (new FileInfo(f).Length != 1 << 22) continue; var m = System.Text.RegularExpressions.Regex.Match(System.Text.Encoding.GetEncoding(28591).GetString(File.ReadAllBytes(f)), @"\d{4}[A-Z][CDZ]\d{8}"); if (m.Success) l[Path.GetFileName(f)] = m.Value; } }
+            catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; Store.Log("Region: " + e.Message); }
+            seen = when; return all = l;
+        }
+        // The BIOS that fits better than the usual one, or null.
+        public static string For(string serial, string usual)
+        {
+            if (serial == null || serial.Length < 4 || serial[0] != 'S') return null; char c = char.ToUpperInvariant(serial[2]);
+            string fit = c == 'U' ? "A" : c == 'E' ? "E" : c == 'P' ? "J" : c == 'K' ? "HJ" : c == 'A' || c == 'C' ? "HCJ" : ""; if (fit == "") return null; var l = Files(); string was; if (usual == null || !l.TryGetValue(usual, out was)) was = "";
+            if (was.Length > 4 && fit.IndexOf(was[4]) >= 0) return null;
+            return fit.Select(r => l.Where(f => f.Value[4] == r).OrderByDescending(f => was != "" && f.Value.Substring(0, 4) == was.Substring(0, 4)).ThenByDescending(f => f.Value).Select(f => f.Key).FirstOrDefault()).FirstOrDefault(f => f != null);
         }
     }
 
