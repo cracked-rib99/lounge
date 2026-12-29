@@ -306,12 +306,12 @@ namespace Lounge
             runner.Started = () => { var g = runner.Current; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Post(() => { if (Player.Now != null) GameIn(Player.Now); else if (!stage.Holding) EndStarting(); Status(); ((HubPage)page[0]).Playing(); Claim(true); if (g != null && runner.Current == g) { Discord.Show(g, playingSince); RetroStart(g); Images.Forget(); Look.Trim(); Press.Made(); } }); };
             runner.NotDetected = () => Post(() => { stage.End(); EndStarting(); Status(); });
             runner.Ended = g => Post(() => { ShowGame(false); stage.End(); GiveBack(); Claim(false); KeepSaves(g, playingSince); LastNews(g); CheckMedals(); reminded = 0; stirred = DateTime.UtcNow; over.Dismiss(); Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (!test) Native.Focus(handle); var next = afresh; afresh = null; if (next == g) Play(g); });
-            over = new Overlay(runner) { Left = Left, Top = Top, Width = Width, Height = Height, Quiet = test && !OnScreen, Scale = () => Scale, Glyph = Glyph, PadMode = () => PadMode, Battery = () => battery.Text, Mode = SetMode, Lounge = () => { if (InGame) { Pause.Freeze(runner.Current); ShowGame(false); } Native.Focus(handle); }, Gone = () => Wear(Own) }; Volume.Pretend = test; Pause.Pretend = test && !OnScreen; Closed += (s, e) => { runner.Finish(); Pause.Wake(); stage.Release(); stage.Close(); };
+            over = new Overlay(runner) { Left = Left, Top = Top, Width = Width, Height = Height, Quiet = test && !OnScreen, Scale = () => Scale, Glyph = Glyph, PadMode = () => PadMode, Battery = () => battery.Text, Mode = SetMode, Lounge = () => { if (InGame) { Pause.Freeze(runner.Current); ShowGame(false); } Native.Focus(handle); }, Gone = () => Wear(Own) }; Volume.Pretend = Mixer.Pretend = test; if (test) Shots.Root = Path.Combine(Store.DataDir, "pictures"); Pause.Pretend = test && !OnScreen; Closed += (s, e) => { runner.Finish(); Pause.Wake(); stage.Release(); stage.Close(); };
             stage.Post = Post; stage.Busy = () => over.Open || panel.Open; stage.Trace = s => Store.Log("Stage: " + s); stage.Dpi = () => PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11; stage.Hint = () => { var t = Ui.T("Overlay", 22, Brushes.White); t.Margin = new Thickness(6, 0, 0, 0); t.VerticalAlignment = VerticalAlignment.Center; return new UIElement[] { KeyCap(PadMode ? "Home" : "Ctrl + Shift + L"), t }; };
-            over.Again = Again; over.Flip = g => { if (Player.Now == null) return stage.Turn(g); Stage.Frame(g.Platform, !Stage.Framed(g.Platform)); Arrange(Player.Now); return false; }; over.Crop = () => Player.Now != null ? GamePicture() : stage.Picture; SetUpPlayer(); Core.Silent = test; stage.Ready = GameReady; SourceInitialized += (s, e) => { stage.Lounge = handle; Stage.ScreenW = Native.ScreenWidth; Stage.ScreenH = Native.ScreenHeight; };
+            over.PadName = PadName; over.Listen = f => pads.Catch = f == null ? null : (Action<string>)(got => Post(() => f(got))); over.Again = Again; over.Flip = g => { if (Player.Now == null) return stage.Turn(g); Stage.Frame(g.Platform, !Stage.Framed(g.Platform)); Arrange(Player.Now); return false; }; over.Crop = () => Player.Now != null ? GamePicture() : stage.Picture; SetUpPlayer(); Core.Silent = test; stage.Ready = GameReady; SourceInitialized += (s, e) => { stage.Lounge = handle; Stage.ScreenW = Native.ScreenWidth; Stage.ScreenH = Native.ScreenHeight; };
             // The game sleeps only while Lounge, the overlay or their Discord panel is in front. Switching to it, or to anything else, wakes it.
             var doze = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) }; doze.Tick += (s, e) => { if (Player.Now != null) { if (InGame && front && !over.Open && Pause.On) { Pause.Wake(); Status(); } return; } if (!Pause.On || over.Open || panel.Open && !panel.Held || Pause.Pretend) return; var now = Native.GetForegroundWindow(); if (now != IntPtr.Zero && !panel.Live && Native.PidOf(now) != Process.GetCurrentProcess().Id) { Pause.Wake(); Status(); } }; doze.Start();
-            StartNews(); SourceInitialized += (s, e) => HwndSource.FromHwnd(handle).AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool done) => { if (msg == 0x312 && w.ToInt32() == OverKey) { done = true; SetMode(false); if (over.Open) over.Resume(); else if (front && !InGame) runner.Resume(); else OpenOver(); } return IntPtr.Zero; });
+            StartNews(); SourceInitialized += (s, e) => HwndSource.FromHwnd(handle).AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool done) => { if (msg == 0x312 && w.ToInt32() == OverKey) { done = true; SetMode(false); if (over.Open) over.Resume(); else if (front && !InGame) runner.Resume(); else OpenOver(); } if (msg == 0x312 && w.ToInt32() == SnapKey) { done = true; SnapGame(); } return IntPtr.Zero; });
             if (!test)
             {
                 pads.IsForeground = () => front && !(Player.Now != null && Player.Now.Shown) || panel.Live || over.Live; pads.Pointing = () => panel.Pointing || over.Pointing;
@@ -322,11 +322,14 @@ namespace Lounge
         }
 
         // The overlay over a running game: held View + Menu, or Ctrl + Shift + L, which is only claimed while a game runs.
-        readonly Overlay over; const int OverKey = 0x4C45;
+        readonly Overlay over; const int OverKey = 0x4C45, SnapKey = 0x4C46;
+        // Ctrl + Shift + P: a picture of the game as it is, without opening anything.
+        void SnapGame() { var g = runner.Current; if (g == null || !runner.Seen) return; if (over.Open) { over.Do(Act.Shot); return; } if (GameInFront()) over.Snap(g, s => Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE722", Title = s, Text = g.Title, Open = () => Go(4) }, true)); }
         void Claim(bool on)
         {
-            if (test && !OnScreen) return; Native.UnregisterHotKey(handle, OverKey);
+            if (test && !OnScreen) return; Native.UnregisterHotKey(handle, OverKey); Native.UnregisterHotKey(handle, SnapKey);
             if (on && !Native.RegisterHotKey(handle, OverKey, 0x4000 | 2 | 4, 0x4C)) Store.Log("Overlay: another program already uses Ctrl + Shift + L");
+            if (on && !Native.RegisterHotKey(handle, SnapKey, 0x4000 | 2 | 4, 0x50)) Store.Log("Picture: another program already uses Ctrl + Shift + P");
         }
         // The Home button opens and closes the overlay. Steam wants that button too and jumps in front, so for a moment it is put away again. In Steam's own games the button stays Steam's.
         void HomeButton()
@@ -437,7 +440,7 @@ namespace Lounge
             bool search = tab == 2;
             string s = PadMode
                 ? new Dictionary<Act, string> { { Act.Accept, "A" }, { Act.Back, "B" }, { Act.Fav, "X" }, { Act.Options, "Y" }, { Act.Menu, "\uE700" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "L" }, { Act.NextFilter, "R" }, { Act.PrevTab, "LB" }, { Act.NextTab, "RB" }, { Act.Spin, "RS" }, { Act.Discord, "View" } }[a]
-                : new Dictionary<Act, string> { { Act.Accept, "Enter" }, { Act.Back, "Esc" }, { Act.Fav, search ? "F2" : "F" }, { Act.Options, search ? "F3" : "O" }, { Act.Menu, "F1" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "[" }, { Act.NextFilter, "]" }, { Act.Search, "S" }, { Act.Discord, "F5" } }[a];
+                : new Dictionary<Act, string> { { Act.Accept, "Enter" }, { Act.Back, "Esc" }, { Act.Fav, search ? "F2" : "F" }, { Act.Options, search ? "F3" : "O" }, { Act.Menu, "F1" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "[" }, { Act.NextFilter, "]" }, { Act.Search, "S" }, { Act.Shot, "P" }, { Act.Discord, "F5" } }[a];
             if (!PadMode && a == Act.Fav && search && !((SearchPage)page[2]).InList) s = "Backspace";
             bool jewel = PadMode && a >= Act.Accept && a <= Act.Fav; var t = Ui.T(s, jewel ? 19 : 17, jewel ? Brushes.White : Ui.Bright, true); if (s[0] > 0xE000) t.FontFamily = Ui.Icons;
             t.HorizontalAlignment = HorizontalAlignment.Center; t.VerticalAlignment = VerticalAlignment.Center;
@@ -772,7 +775,7 @@ namespace Lounge
                     using (var d = v.RenderOpen()) { d.DrawRectangle(new VisualBrush(root) { Stretch = Stretch.Fill, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, ActualWidth, ActualHeight) }, null, new Rect(0, 0, 1920, ActualHeight * k)); if (ok) d.DrawImage(got.Task.Result, new Rect(place.X * z, place.Y * z, place.Width * z, place.Height * z)); }
                     var r = new RenderTargetBitmap(1920, 1080, 96, 96, PixelFormats.Pbgra32); r.Render(v); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) e.Save(f); Store.Log("shape " + place.Width.ToString("0") + " x " + place.Height.ToString("0") + ", core " + Player.Now.core.Aspect.ToString("0.000"));
                 }
-                else if (s == "resume") over.Resume(); else if (s == "back") runner.Resume(); else if (s == "hub") { Pause.Freeze(runner.Current); ShowGame(false); } else if (s == "quit") { runner.Quit(false); await Task.Delay(700); }
+                else if (s == "resume") over.Resume(); else if (s == "back") runner.Resume(); else if (s == "snap") { SnapGame(); await Task.Delay(1200); } else if (s == "hub") { Pause.Freeze(runner.Current); ShowGame(false); } else if (s == "quit") { runner.Quit(false); await Task.Delay(700); }
                 else if (s.StartsWith("go:")) Go(int.Parse(s.Substring(3)));
                 else if (s == "saver") saver.Start();
                 else if (s == "intro") { Loaded_ = false; pages.Visibility = Visibility.Hidden; splash.Visibility = Visibility.Visible; intro.Play(Orb, splash, Mid); }

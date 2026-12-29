@@ -31,7 +31,7 @@ namespace Lounge
         Shot Current { get { return index < seen.Count ? seen[index] : null; } }
         void Fill(int at)
         {
-            seen = filter == 0 ? all : all.Where(s => s.Folder == games[filter]).ToList(); index = Math.Max(0, Math.Min(at, seen.Count - 1)); top = 0; sub.Text = games[filter] + (seen.Count == 0 ? "" : ", " + seen.Count); none.Text = seen.Count == 0 ? "No pictures yet. In a game, open the overlay and choose Take a picture." : ""; Draw(); Host.ShowHints();
+            seen = filter == 0 ? all : all.Where(s => s.Folder == games[filter]).ToList(); index = Math.Max(0, Math.Min(at, seen.Count - 1)); top = 0; sub.Text = games[filter] + (seen.Count == 0 ? "" : ", " + seen.Count); none.Text = seen.Count == 0 ? "No pictures yet. In a game, press Ctrl + Shift + P, or X or P in the overlay." : ""; Draw(); Host.ShowHints();
         }
         // Only the pictures in view exist.
         void Draw()

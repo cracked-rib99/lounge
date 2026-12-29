@@ -275,7 +275,7 @@ namespace Lounge
         void CoreMenu(Player.Unit u, bool all = false)
         {
             var list = Player.Listed(u); if (list == null) { Toast("Quit the game first"); return; }
-            menu.Show(all ? "All settings of " + u.Name : "Settings of " + u.Name, "For " + u.Platform + " games. Some take effect the next time a game starts.", () =>
+            menu.Show(all ? "All " + u.Platform + " settings" : u.Platform + " settings", "Played with " + u.Name + ". Some take effect the next time a game starts.", () =>
             {
                 var m = (all ? list : u.Main.Select(k => list.FirstOrDefault(c => c.Key == k)).Where(c => c != null)).Select(c => I(Player.Title(c), () => Player.Next(c), Player.Say(c), true)).ToList();
                 if (!all) { if (u.Platform == "Xbox") m.Insert(0, I("Boot ROM, BIOS and hard disk", XboxCoreMenu, XboxSay, true)); m.Insert(u.Platform == "Xbox" ? 1 : 0, I("Smooth picture", () => { Store.Settings.SmoothCore = !Store.Settings.SmoothCore; Store.SaveSettings(); }, Store.Settings.SmoothCore ? "On" : "Off", true)); if (Scanlines.Fits) m.Insert(u.Platform == "Xbox" ? 2 : 1, I("Scanlines", Scanlines.Turn, Scanlines.Say, true)); if (Player.Shapes(u.Platform)) { int at = u.Platform == "Xbox" ? 1 : 0; m.Insert(at, I("Picture shape", () => { string t = Player.Widen(u.Platform); if (t != null) Toast(t); }, Player.Shape2(u.Platform), true)); m.Insert(at + 1, I("Side art", () => { Store.Settings.SideArt = !Store.Settings.SideArt; Store.SaveSettings(); }, Store.Settings.SideArt ? "On" : "Off", true)); } m.Add(I("All settings", () => CoreMenu(u, true), list.Count.ToString(), true)); m.Add(I("Put all back", () => { Player.PutBack(u, list); Toast("Everything is as " + u.Name + " comes"); }, null, true)); } return m;

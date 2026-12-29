@@ -11,7 +11,7 @@ using System.Web.Script.Serialization;
 
 namespace Lounge
 {
-    public enum Act { None, Up, Down, Left, Right, Accept, Back, Options, Fav, Menu, PrevTab, NextTab, PrevFilter, NextFilter, Summon, Spin, Discord, Home, Search }
+    public enum Act { None, Up, Down, Left, Right, Accept, Back, Options, Fav, Menu, PrevTab, NextTab, PrevFilter, NextFilter, Summon, Spin, Discord, Home, Search, Shot }
 
     static class Native
     {
