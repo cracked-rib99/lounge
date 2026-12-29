@@ -219,7 +219,7 @@ namespace Lounge
         }
         void RetroHub()
         {
-            menu.Show("RetroAchievements", "Achievements for old games, from retroachievements.org. For games that Lounge plays itself, sign in: it then notices what you earn and tells the site which game you play. The list of all you have earned comes with your web key.", () => new List<MenuItemDef> {
+            menu.Show("RetroAchievements", "Achievements for old games, from retroachievements.org. For games that Lounge plays itself, sign in: it then notices what you earn, and your play time counts on the site too. Signed out, play time is only kept on this PC. The list of all you have earned comes with your web key.", () => new List<MenuItemDef> {
                 Goals.Ready ? I("Signed in", () => Confirm("Sign out?", "Games in Lounge will not earn achievements until you sign in again.", "Sign out", () => { Goals.Forget(); Toast("Signed out"); }), Goals.User, true) : I("Sign in", () => SignRetro(Retro.Ready ? Retro.User : Retro.Guess())),
                 I("List of your achievements", RetroSite, Retro.Ready ? "On" : "Needs a key", true) });
         }
