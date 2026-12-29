@@ -15,7 +15,7 @@ namespace Lounge
     // What the orb holds: a solid sign for the choice that is lit, turning slowly inside the glass.
     class Emblem : Canvas
     {
-        public const string Play = "Continue", Games = "Games", Systems = "Systems", Recent = "Recent", Favs = "Favourites", Search = "Search", Settings = "Settings", Extras = "Extras", Pictures = "Pictures", History = "Play history", Trophy = "Achievements";
+        public const string Play = "Continue", Games = "Games", Systems = "Systems", Recent = "Recent", Favs = "Favourites", Search = "Search", Settings = "Settings", Power = "Power", Extras = "Extras", Pictures = "Pictures", History = "Play history", Trophy = "Achievements";
         const double D = 400;                               // the orb's core at scale 1
         readonly Ellipse lens, picture; readonly Dictionary<string, Viewport3D> views = new Dictionary<string, Viewport3D>(); Viewport3D view; readonly Transform3DGroup pose = new Transform3DGroup();      // each sign has a view of its own that stays, so showing it again sends nothing to the graphics card
         readonly AxisAngleRotation3D turn = new AxisAngleRotation3D(new Vector3D(0, 1, 0), 0), tilt = new AxisAngleRotation3D(new Vector3D(1, 0, 0), 0), roll = new AxisAngleRotation3D(new Vector3D(0, 0, 1), 0), flip = new AxisAngleRotation3D(new Vector3D(0, 1, 0), 0);
@@ -97,6 +97,7 @@ namespace Lounge
                 case Pictures: return Less(Join(Bar(-96, -52, 192, 124, 18), Bar(-38, -74, 76, 40, 10)), Ring(0, 10, 47, 34), Dot(72, -30, 7));
                 case History: return Join(Bar(-88, 20, 36, 62, 7), Bar(-41, -22, 36, 104, 7), Bar(6, -52, 36, 134, 7), Bar(53, -84, 36, 166, 7));
                 case Trophy: return Join(Geometry.Parse("M -48,-84 L 48,-84 C 48,-20 34,6 0,14 C -34,6 -48,-20 -48,-84 Z"), Less(Ring(-52, -48, 32, 18), Bar(-48, -84, 60, 80, 0)), Less(Ring(52, -48, 32, 18), Bar(-12, -84, 60, 80, 0)), Bar(-9, 8, 18, 44, 2), Bar(-30, 44, 60, 16, 5), Bar(-46, 62, 92, 22, 6));
+                case Power: return Join(Less(Ring(0, 10, 76, 54), Bar(-30, -100, 60, 88, 0)), Bar(-12, -90, 24, 88, 12));
                 case Search: return Join(Ring(-20, -20, 62, 43), Bar(24, -11.5, 78, 23, 11, 45));
                 default:
                     var g = new List<Geometry> { Dot(0, 0, 68) }; for (int i = 0; i < 8; i++) { var tooth = Geometry.Parse("M -19,-60 L -13,-95 L 13,-95 L 19,-60 Z").Clone(); tooth.Transform = new RotateTransform(i * 45); g.Add(tooth); } return Less(Join(g.ToArray()), Dot(0, 0, 30));

@@ -70,7 +70,7 @@ namespace Lounge
             two.ColumnDefinitions[0].Width = new GridLength(s == null ? 0 : 1, GridUnitType.Star); line.Visibility = s == null ? Visibility.Collapsed : Visibility.Visible;
             times.Width = w; times.Margin = new Thickness(CX - w / 2, 892, 0, 0); times.Visibility = Visibility.Visible; Ui.Unfold(times, 320);
         }
-        public override string[] Hints { get { return new[] { "Accept|Select", "Discord|Discord" }; } }
+        public override string[] Hints { get { return new[] { "Accept|Select", "Search|Search", "Discord|Discord" }; } }
         public override void Reload()
         {
             string keep = index < items.Count ? items[index].Text : null; var v = Host.Visible; items = new List<Item>();
@@ -79,9 +79,9 @@ namespace Lounge
             items.Add(new Item { Text = "Games", Value = v.Count.ToString(), Run = () => Host.OpenList(ListPage.All) });
             items.Add(new Item { Text = "Systems", Value = Host.Platforms().Count().ToString(), Run = () => Host.Go(3) });
             int favs = v.Count(g => g.State.Fav); if (favs > 0) items.Add(new Item { Text = "Favourites", Value = favs.ToString(), Run = () => Host.OpenList(ListPage.Favs) });
-            items.Add(new Item { Text = "Search", Run = () => Host.Go(2) });
             items.Add(new Item { Text = "Extras", Value = Notices.Unseen > 0 ? Notices.Unseen + " new" : null, Run = () => Host.ExtrasMenu() });
             items.Add(new Item { Text = "Settings", Run = () => Host.SystemMenu() });
+            items.Add(new Item { Text = "Power", Run = () => Host.PowerMenu() });
             index = Math.Max(0, items.FindIndex(i => i.Text == keep)); body.Children.Clear(); rows.Clear(); pods.Clear();
             for (int i = 0; i < items.Count; i++)
             {
@@ -134,7 +134,7 @@ namespace Lounge
             list.Changed = () => { box.Show(list.Current); count.Text = list.Items.Count == 0 ? "" : list.Index + 1 + " of " + list.Items.Count; Host.Hear(); };
             list.Chosen = Host.Play; list.Options = Host.GameMenu; list.Note = g => filters[filter] == Recent ? Ui.Ago(g.LastPlayed) : Own(filters[filter]) ? (g.Minutes > 0 ? Ui.Hours(g) : "") : g.Platform;
         }
-        public override string[] Hints { get { var h = new List<string> { "Accept|Play", "Fav|Favourite", "Options|Options", "Left+Right|Page", "PrevFilter+NextFilter|Category", "Back|Back" }; if (Host.PadMode) h.Insert(5, "Spin|Spin case"); return h.ToArray(); } }
+        public override string[] Hints { get { var h = new List<string> { "Accept|Play", "Fav|Favourite", "Options|Options", "Left+Right|Page", "PrevFilter+NextFilter|Category", "Search|Search", "Back|Back" }; if (Host.PadMode) h.Insert(5, "Spin|Spin case"); return h.ToArray(); } }
         public void Spin(Func<Vector> stick) { box.Spin(stick); }
         public override void Arrive() { box.Wake(); Ui.SlideIn(title, -80, 320, 120); Ui.SlideIn(bar, -80, 320, 170); Ui.Unfold(left, 300, 100); Ui.Unfold(right, 300, 190); list.Cascade(70, 230); Ui.From(count, OpacityProperty, 0, 1, 240, 300); }
         void Turn(bool next) { filter = (filter + (next ? 1 : filters.Count - 1)) % filters.Count; Sound.Move(); Apply(null); list.Cascade(next ? 110 : -110); Ui.SlideIn(title, next ? 60 : -60, 240); Ui.SlideIn(box, next ? 60 : -60, 260); }
@@ -187,7 +187,8 @@ namespace Lounge
     {
         const string Keys = "abcdefghijklmnopqrstuvwxyz0123456789";
         readonly GameList list = new GameList(12) { Active = false }; readonly List<Border> keys = new List<Border>(); readonly TextBlock query = Ui.T("", 38, null, true), count = Ui.T("", 24, Ui.Dim);
-        readonly Grid left, right; readonly TextBlock head = Ui.Head("Search", 50); string text = ""; int key; bool inList; public bool InList { get { return inList; } }
+        readonly Grid left, right; readonly TextBlock head = Ui.Head("Search", 50); string text = ""; int key; bool inList; public bool InList { get { return inList; } } public int From;      // the page Back returns to
+        public void Letters() { inList = false; Paint(); }
 
         public SearchPage(MainWindow h) : base(h)
         {
@@ -246,7 +247,7 @@ namespace Lounge
             else if (a == Act.Down) { if (k < 30) k += 6; else if (k < 36) k = k < 33 ? 36 : 37; }
             else if (a == Act.Accept) { Press(); return; }
             else if (a == Act.Fav) { Delete(); return; }
-            else if (a == Act.Back) { Sound.Back(); Host.Go(0); return; }
+            else if (a == Act.Back) { Sound.Back(); Host.Go(From); return; }
             if (k != key) { key = k; Sound.Move(); Paint(); }
         }
     }
@@ -281,7 +282,7 @@ namespace Lounge
             var right = new StackPanel { Orientation = Orientation.Horizontal, Height = 144, RenderTransform = corner };
             running.Margin = new Thickness(0, 0, 32, 0); running.MaxWidth = 560; running.VerticalAlignment = VerticalAlignment.Center; running.Cursor = Cursors.Hand; running.MouseLeftButtonUp += (s, e) => SystemMenu();
             right.Children.Add(running); right.Children.Add(battery); right.Children.Add(clock); root.Children.Add(Ui.Place(right, 0, 0, 90, 0, HorizontalAlignment.Right));
-            hints.IsHitTestVisible = false; root.Children.Add(Ui.Place(hints, 0, 0, 90, Ui.HintsUp, HorizontalAlignment.Right, VerticalAlignment.Bottom));
+            root.Children.Add(Ui.Place(hints, 0, 0, 90, Ui.HintsUp, HorizontalAlignment.Right, VerticalAlignment.Bottom));
 
             toastText.Margin = new Thickness(38, 16, 38, 18); toast = Ui.Panel(toastText, 32); toast.Opacity = 0; toast.IsHitTestVisible = false; root.Children.Add(game); Panel.SetZIndex(toast, 5); root.Children.Add(Ui.Place(toast, 0, 0, 0, 150, HorizontalAlignment.Center, VerticalAlignment.Bottom));
             var st = new StackPanel(); startText.MaxWidth = 900; startText.TextWrapping = TextWrapping.Wrap; startText.TextAlignment = TextAlignment.Center; startText.HorizontalAlignment = startNote.HorizontalAlignment = HorizontalAlignment.Center; startNote.Margin = new Thickness(0, 16, 0, 0); st.Children.Add(startText); st.Children.Add(startNote); starting.Children.Add(Ui.Place(st, 0, 0, 0, 90, HorizontalAlignment.Center, VerticalAlignment.Bottom));
@@ -427,6 +428,7 @@ namespace Lounge
             {
                 var p = h.Split('|'); foreach (var a in p[0].Split('+')) hints.Children.Add(Glyph((Act)Enum.Parse(typeof(Act), a)));
                 var t = Ui.T(p[1], 22, Ui.Body); t.Margin = new Thickness(6, 0, 30, 0); t.VerticalAlignment = VerticalAlignment.Center; hints.Children.Add(t);
+                if (p[0] == "Search") { t.Cursor = Cursors.Hand; t.MouseLeftButtonUp += (s, e) => { if (!Blocked) Handle(Act.Search); }; }
             }
         }
         // Face buttons are drawn as coloured jewels; everything else as a small cap.
@@ -434,8 +436,8 @@ namespace Lounge
         {
             bool search = tab == 2;
             string s = PadMode
-                ? new Dictionary<Act, string> { { Act.Accept, "A" }, { Act.Back, "B" }, { Act.Fav, "X" }, { Act.Options, "Y" }, { Act.Menu, "\uE700" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "L" }, { Act.NextFilter, "R" }, { Act.PrevTab, "LB" }, { Act.NextTab, "RB" }, { Act.Spin, "RS" }, { Act.Discord, "View" } }[a]
-                : new Dictionary<Act, string> { { Act.Accept, "Enter" }, { Act.Back, "Esc" }, { Act.Fav, search ? "F2" : "F" }, { Act.Options, search ? "F3" : "O" }, { Act.Menu, "F1" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "[" }, { Act.NextFilter, "]" }, { Act.Discord, "F5" } }[a];
+                ? new Dictionary<Act, string> { { Act.Accept, "A" }, { Act.Back, "B" }, { Act.Fav, "X" }, { Act.Options, "Y" }, { Act.Menu, "\uE700" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "L" }, { Act.NextFilter, "R" }, { Act.PrevTab, "LB" }, { Act.NextTab, "RB" }, { Act.Spin, "RS" }, { Act.Search, "R3" }, { Act.Discord, "View" } }[a]
+                : new Dictionary<Act, string> { { Act.Accept, "Enter" }, { Act.Back, "Esc" }, { Act.Fav, search ? "F2" : "F" }, { Act.Options, search ? "F3" : "O" }, { Act.Menu, "F1" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "[" }, { Act.NextFilter, "]" }, { Act.Search, "S" }, { Act.Discord, "F5" } }[a];
             if (!PadMode && a == Act.Fav && search && !((SearchPage)page[2]).InList) s = "Backspace";
             bool jewel = PadMode && a >= Act.Accept && a <= Act.Fav; var t = Ui.T(s, jewel ? 19 : 17, jewel ? Brushes.White : Ui.Bright, true); if (s[0] > 0xE000) t.FontFamily = Ui.Icons;
             t.HorizontalAlignment = HorizontalAlignment.Center; t.VerticalAlignment = VerticalAlignment.Center;
@@ -554,11 +556,14 @@ namespace Lounge
                 m.Add(I("Sounds", SoundMenu, null, true));
                 m.Add(I("Start-up and screensaver", StartMenu, null, true));
                 m.Add(I("More", MoreMenu, Frames.On ? "Recording" : null, true));
-                m.Add(I("Power", () => menu.Show("Power", "", () => new List<MenuItemDef> {
-                    I("Sleep", () => { if (!test) Native.SetSuspendState(false, false, false); }),
-                    I("Restart", () => Confirm("Restart the PC?", "", "Restart", () => Shutdown("/r")), null, true), I("Shut down", () => Confirm("Shut down the PC?", "", "Shut down", () => Shutdown("/s")), null, true) }), null, true));
-                m.Add(I("Exit to desktop", Leave)); return m;
+                return m;
             });
+        }
+        public void PowerMenu()
+        {
+            menu.CloseAll(); menu.Show("Power", "", () => new List<MenuItemDef> {
+                I("Exit to desktop", Leave), I("Sleep", () => { if (!test) Native.SetSuspendState(false, false, false); }),
+                I("Restart", () => Confirm("Restart the PC?", "", "Restart", () => Shutdown("/r")), null, true), I("Shut down", () => Confirm("Shut down the PC?", "", "Shut down", () => Shutdown("/s")), null, true) });
         }
         void PlayersMenu()
         {
@@ -689,8 +694,10 @@ namespace Lounge
             if (over.Open) { over.Do(a); return; } if (Stir()) return;
             if (starting.Visibility == Visibility.Visible) { if (a == Act.Back) { EndStarting(); Sound.Back(); } return; }
             if (!Loaded_) { if (a == Act.Accept || a == Act.Back || a == Act.Menu) { skipped = true; intro.Skip(); } return; }
-            if (panel.Open) panel.Do(a); else if (naming.Open) naming.Do(a); else if (a == Act.Discord) OpenDiscord(); else if (menu.Open) menu.Do(a); else if (a == Act.Menu) SystemMenu(); else page[tab].Do(a);
+            if (panel.Open) panel.Do(a); else if (naming.Open) naming.Do(a); else if (a == Act.Discord) OpenDiscord(); else if (menu.Open) menu.Do(a); else if (a == Act.Menu) SystemMenu(); else if (a == Act.Search) FindGame(); else page[tab].Do(a);
         }
+        // From any page; Back returns to it.
+        void FindGame() { var s = (SearchPage)page[2]; Sound.Ok(); if (tab == 2) { s.Letters(); return; } s.From = tab; Go(2); s.Letters(); }
         void OnMouse(object s, MouseEventArgs e)
         {
             var p = e.GetPosition(this); MouseReallyMoved = lastMouse.X >= 0 && (Math.Abs(p.X - lastMouse.X) > 1 || Math.Abs(p.Y - lastMouse.Y) > 1); lastMouse = p;
@@ -707,7 +714,7 @@ namespace Lounge
                 case Key.PageUp: a = tab == 1 ? Act.Left : Act.None; break; case Key.PageDown: a = tab == 1 ? Act.Right : Act.None; break; case Key.Tab: a = (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? Act.PrevTab : Act.NextTab; break;
                 case Key.OemOpenBrackets: a = Act.PrevFilter; break; case Key.OemCloseBrackets: a = Act.NextFilter; break;
                 case Key.Back: if (typing) { page[2].Typed("\b"); e.Handled = true; return; } a = Act.Back; break;
-                case Key.F: if (!typing) a = Act.Fav; break; case Key.O: if (!typing) a = Act.Options; break;
+                case Key.F: if (!typing) a = Act.Fav; break; case Key.O: if (!typing) a = Act.Options; break; case Key.S: if (!typing) a = Act.Search; break;
             }
             if (a != Act.None) { e.Handled = true; if (e.IsRepeat && a > Act.Right) return; Handle(a); }
         }

@@ -43,7 +43,8 @@ To set your own, open a game's options and choose **Set cover**: pick a recent p
 | Favourite | X | F (F2 in Search) |
 | Options | Y | O (F3 in Search) |
 | Set up a console (in Systems) | Y | O |
-| Settings, power, exit | Menu | F1 |
+| Search | Press the right stick | S |
+| Settings | Menu | F1 |
 | Spin the game case | Right stick | |
 | Switch category | LT / RT or LB / RB | [ / ] or Tab |
 | Discord panel | View | F5 |

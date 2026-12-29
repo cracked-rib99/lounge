@@ -22,7 +22,7 @@ namespace Lounge
             Children.Add(Ui.Place(head, 236, 84, 420)); grid.RenderTransform = slide; grid.Width = Cols * (TW + Gap) - Gap; grid.HorizontalAlignment = HorizontalAlignment.Center; grid.VerticalAlignment = VerticalAlignment.Top; grid.Margin = new Thickness(0, 24, 0, 0);
             view = new Grid { ClipToBounds = true }; view.Children.Add(grid); Children.Add(Ui.Place(view, 60, 196, 60, 100, HorizontalAlignment.Stretch, VerticalAlignment.Stretch));
         }
-        public override string[] Hints { get { return new[] { "Accept|Open", "Options|Set up", "Discord|Discord", "Back|Back" }; } }
+        public override string[] Hints { get { return new[] { "Accept|Open", "Options|Set up", "Search|Search", "Discord|Discord", "Back|Back" }; } }
         public override void Reload()
         {
             bool first = names.Count < 2; string was = index < names.Count ? names[index] : null; names = Host.Platforms().ToList(); names.Add(null); index = first ? 0 : Math.Max(0, names.IndexOf(was)); grid.Children.Clear(); tiles.Clear();
