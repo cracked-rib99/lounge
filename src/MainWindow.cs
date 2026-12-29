@@ -70,7 +70,7 @@ namespace Lounge
             two.ColumnDefinitions[0].Width = new GridLength(s == null ? 0 : 1, GridUnitType.Star); line.Visibility = s == null ? Visibility.Collapsed : Visibility.Visible;
             times.Width = w; times.Margin = new Thickness(CX - w / 2, 892, 0, 0); times.Visibility = Visibility.Visible; Ui.Unfold(times, 320);
         }
-        public override string[] Hints { get { return new[] { "Accept|Select", "Search|Search", "Discord|Discord" }; } }
+        public override string[] Hints { get { return new[] { "Accept|Select", "Search|Search library", "Discord|Discord" }; } }
         public override void Reload()
         {
             string keep = index < items.Count ? items[index].Text : null; var v = Host.Visible; items = new List<Item>();
@@ -187,7 +187,7 @@ namespace Lounge
     {
         const string Keys = "abcdefghijklmnopqrstuvwxyz0123456789";
         readonly GameList list = new GameList(12) { Active = false }; readonly List<Border> keys = new List<Border>(); readonly TextBlock query = Ui.T("", 38, null, true), count = Ui.T("", 24, Ui.Dim);
-        readonly Grid left, right; readonly TextBlock head = Ui.Head("Search", 50); string text = ""; int key; bool inList; public bool InList { get { return inList; } }
+        readonly Grid left, right; readonly TextBlock head = Ui.Head("Search library", 50); string text = ""; int key; bool inList; public bool InList { get { return inList; } }
         public void Letters() { inList = false; Paint(); }
 
         public SearchPage(MainWindow h) : base(h)
