@@ -457,13 +457,14 @@ namespace Lounge
 
         public void Play(Game g)
         {
-            if (g == null) return; if (g.Target == null && !Player.Can(g)) { ConsoleMenu(Consoles.Of(g.Platform), "Lounge does not know which program plays " + g.Platform + " games on this PC yet."); return; }
+            if (g == null) return; if (g.Target == null && !Player.Can(g) && !NoCore(g)) { ConsoleMenu(Consoles.Of(g.Platform), "Lounge does not know which program plays " + g.Platform + " games on this PC yet."); return; }
             if (runner.Current != null && runner.Seen)
             {
                 if (runner.Current == g) { runner.Resume(); return; }
                 Toast(runner.Current.Title + " is still running. Quit it from the menu first."); Sound.Back(); return;
             }
-            if (Cores.Busy && Player.Can(g)) { Toast("The cores are being updated. Try again in a moment"); Sound.Back(); return; }
+            if (Cores.Busy && (Player.Can(g) || NoCore(g))) { Toast("The cores are being updated. Try again in a moment"); Sound.Back(); return; }
+            if (NoCore(g)) { OfferCore(g); return; }
             if (!runner.DryRun) { var need = Emulator.Needs(g.Platform); if (need == "Needs a BIOS") { Sound.Ok(); BiosMenu(); return; } if (need == "Needs Xbox files") { Sound.Ok(); XboxMenu(); return; } }
             Sound.Ok();
             try { began = DateTime.UtcNow; runner.Launch(g); if (!runner.DryRun && !Player.Can(g)) stage.Begin(g); } catch (Exception e) { Store.Log("Launch " + g.Title + ": " + e.Message); Toast("Could not start " + g.Title + ": " + e.Message); return; }
@@ -765,6 +766,7 @@ namespace Lounge
                 else if (s.StartsWith("gshot:")) { var got = new TaskCompletionSource<BitmapSource>(); display.Wanted = b => got.TrySetResult(b); if (await Task.WhenAny(got.Task, Task.Delay(3000)) == got.Task) { var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(got.Task.Result)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) e.Save(f); } else Store.Log("no picture"); }
                 else if (s.StartsWith("opt:")) { var v = s.Substring(4).Split('='); Store.Settings.CoreOptions[v[0]] = v[1]; Player.Now.core.Changed = true; }
                 else if (s == "games") Store.Log("games: " + await AutoGames.Update(true) + ", " + AutoGames.Count(All));
+                else if (s.StartsWith("start:")) { runner.Inner = true; Play(All.First(g => g.Rom != null && g.Rom.IndexOf(s.Substring(6), StringComparison.OrdinalIgnoreCase) >= 0)); }     // with or without a core
                 else if (s.StartsWith("own:")) { var g = All.First(x => Player.Can(x) && x.Rom.IndexOf(s.Substring(4), StringComparison.OrdinalIgnoreCase) >= 0); OneGame(g); }
                 else if (s == "again") { for (int i = 0; i < 300 && InGame; i++) await Task.Delay(20); for (int i = 0; i < 400 && !InGame; i++) await Task.Delay(50); Store.Log("again in game " + InGame + ", toast: " + toastText.Text); }
                 else if (s.StartsWith("down:")) { int b = int.Parse(s.Substring(5)); Player.Now.Press2(b); }

@@ -46,7 +46,7 @@ namespace Lounge
         {
             if (Consoles.Of(platform) == null) return null; var c = Store.Console(platform); string exe = Exe(c);
             if (Player.On(platform)) return platform == "Xbox" && Bring.NoXbox() && !(Name(exe) == "xemu" && File.Exists(exe) && XboxFiles(exe).All(f => f.StartsWith("Hard disk"))) ? "Needs Xbox files" : null;
-            if (exe == "") return "No emulator"; if (!File.Exists(exe)) return "Emulator missing";
+            if (exe == "") return MainWindow.NoCore(platform) ? "Core missing" : "No emulator"; if (!File.Exists(exe)) return "Emulator missing";
             if (Name(exe) == "xemu" && XboxFiles(exe).Count > 0) return "Needs Xbox files";
             return Name(exe) == "duckstation" && !HasBios(Path.Combine(Home(exe), "bios")) ? "Needs a BIOS" : null;
         }

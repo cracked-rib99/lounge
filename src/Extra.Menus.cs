@@ -76,7 +76,7 @@ namespace Lounge
         int Unready() { return Platforms().Where(p => Emulator.Needs(p) != null).Sum(p => Visible.Count(g => g.Platform == p)); }
         void ReadyMenu()
         {
-            menu.Show("Ready to play", "What each console needs before its games can start.", () => Platforms().Where(p => Consoles.Of(p) != null).Select(p => new { p, need = Emulator.Needs(p), n = Visible.Count(g => g.Platform == p) }).OrderBy(x => x.need == null ? 1 : 0).ThenByDescending(x => x.n).Select(x => I(x.p, () => { if (x.need == "Needs a BIOS") BiosMenu(); else if (x.need == "Needs Xbox files") XboxMenu(); else ConsoleMenu(Consoles.Of(x.p)); }, (x.need ?? "Ready") + ", " + x.n + (x.n == 1 ? " game" : " games"), true)).ToList());
+            menu.Show("Ready to play", "What each console needs before its games can start.", () => Platforms().Where(p => Consoles.Of(p) != null).Select(p => new { p, need = Emulator.Needs(p), n = Visible.Count(g => g.Platform == p) }).OrderBy(x => x.need == null ? 1 : 0).ThenByDescending(x => x.n).Select(x => I(x.p, () => { if (x.need == "Needs a BIOS") BiosMenu(); else if (x.need == "Needs Xbox files") XboxMenu(); else if (x.need == "Core missing") CoreOne(Player.Of(x.p)); else ConsoleMenu(Consoles.Of(x.p)); }, (x.need ?? "Ready") + ", " + x.n + (x.n == 1 ? " game" : " games"), true)).ToList());
         }
         void XboxMenu()
         {
