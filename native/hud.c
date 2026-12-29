@@ -13,10 +13,10 @@
 static struct { ID3D11DeviceContextVtbl *table; ID3D11DeviceContext *to; } proxy; static void *table[ROOM];
 #define real (who->lpVtbl)
 static ID3D11DeviceContext *who; static ID3D11Device *dev; int hud_quiet;
-static int watch; static ID3D11Resource *open_res; static D3D11_MAPPED_SUBRESOURCE open_map;
+static int watch, flat2d; static ID3D11Resource *open_res, *open_num; static D3D11_MAPPED_SUBRESOURCE open_map;
 
 /* ---- larger textures for what is flat. A texture is known by what is in it: the core uploads it, and a sum over that stays with it. */
-struct art { unsigned long long sum; int seen, last, state, w, h; ID3D11ShaderResourceView *from, *made; };      /* state 0: only seen, 1: to be made, 2: being made, 3: there */
+struct art { unsigned long long sum; int seen, last, state, w, h, array; ID3D11ShaderResourceView *from, *made; };      /* state 0: only seen, 1: to be made, 2: being made, 3: there */
 #define ARTS 4096
 #define MOST (768ll << 20)                             /* bytes of larger textures at a time */
 #define PATIENCE 6                                      /* pictures in which it must be seen, so that films are left alone */
@@ -43,23 +43,34 @@ static void look_back(void)
   int i, deep = 0, from = drawn; for (i = drawn - 1; i >= 0; i--) { if (draws[i].flat) from = i; else if (++deep > FEW) break; }
   for (i = from; i < drawn; i++) if (!draws[i].flat) { struct art *a = find(draws[i].sum); if (a && a->last != now) { a->last = now; a->seen++; } } drawn = 0;
 }
+/* The GameCube says itself how it draws: Dolphin hands on the projection of each draw, whose last line is 0 0 0 1 when it is flat and 0 0 -1 0 when it is not. */
+#define NUMBERS 4112
+#define LINE 176
+static void projection(const unsigned char *p) { float v[4]; memcpy(v, p + LINE, sizeof v); if (v[0] == 0 && v[1] == 0) { if (v[2] == 0 && v[3] == 1) flat2d = 1; else if (v[2] == -1 && v[3] == 0) flat2d = 0; } }
+/* A larger texture must be seen the way the game's own is: Dolphin's are arrays of one. The network wants it plain. */
+static ID3D11ShaderResourceView *seen_as(ID3D11Resource *r, int array)
+{
+  ID3D11ShaderResourceView *made = NULL; D3D11_SHADER_RESOURCE_VIEW_DESC w; memset(&w, 0, sizeof w); w.Format = DXGI_FORMAT_R8G8B8A8_UNORM; w.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D; w.Texture2D.MipLevels = 1;
+  if (array) { w.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY; w.Texture2DArray.MostDetailedMip = 0; w.Texture2DArray.MipLevels = 1; w.Texture2DArray.FirstArraySlice = 0; w.Texture2DArray.ArraySize = 1; }
+  return FAILED(ID3D11Device_CreateShaderResourceView(dev, r, &w, &made)) ? NULL : made;
+}
 /* Is this draw flat, and is there a larger picture for it? Then that takes the place of the game's own. */
 static ID3D11ShaderResourceView *swap(void)
 {
   ID3D11RenderTargetView *rt = NULL; ID3D11DepthStencilView *ds = NULL; ID3D11DepthStencilState *dss = NULL; ID3D11ShaderResourceView *sv = NULL; ID3D11Resource *res = NULL; D3D11_RESOURCE_DIMENSION t; UINT ref; int flat = 1; struct art *a; unsigned long long sum;
-  if (!bigger || hud_quiet) return NULL; real->OMGetDepthStencilState(who, &dss, &ref); real->OMGetRenderTargets(who, 1, &rt, &ds); if (ds && dss) { D3D11_DEPTH_STENCIL_DESC d; ID3D11DepthStencilState_GetDesc(dss, &d); flat = !d.DepthEnable; } if (!rt) flat = 0; if (rt) ID3D11RenderTargetView_Release(rt); if (ds) ID3D11DepthStencilView_Release(ds); if (dss) ID3D11DepthStencilState_Release(dss);
+  if (!bigger || hud_quiet) return NULL; real->OMGetDepthStencilState(who, &dss, &ref); real->OMGetRenderTargets(who, 1, &rt, &ds); if (ds && dss) { D3D11_DEPTH_STENCIL_DESC d; ID3D11DepthStencilState_GetDesc(dss, &d); flat = !d.DepthEnable; } if (watch == 2) flat = flat2d; if (!rt) flat = 0; if (rt) ID3D11RenderTargetView_Release(rt); if (ds) ID3D11DepthStencilView_Release(ds); if (dss) ID3D11DepthStencilState_Release(dss);
   if (!rt) return NULL; real->PSGetShaderResources(who, 0, 1, &sv); if (!sv) return NULL; ID3D11ShaderResourceView_GetResource(sv, &res); ID3D11Resource_GetType(res, &t); sum = t == D3D11_RESOURCE_DIMENSION_TEXTURE2D ? sum_of(res) : 0;
   if (sum && drawn < DRAWS) { draws[drawn].sum = sum; draws[drawn++].flat = flat; }
   if (sum && (a = flat ? find(sum) : known(sum)))
   {
     if (flat && a->last != now) { a->last = now; a->seen++; }
     if (a->state == 3 && a->made) { ID3D11Resource_Release(res); real->PSSetShaderResources(who, 0, 1, &a->made); return sv; }
-    if (!a->state && a->seen >= PATIENCE) { D3D11_TEXTURE2D_DESC d; ID3D11Texture2D_GetDesc((ID3D11Texture2D *)res, &d); if (plain8(d.Format) && !(d.BindFlags & (D3D11_BIND_RENDER_TARGET | D3D11_BIND_DEPTH_STENCIL)) && d.MipLevels == 1 && d.ArraySize == 1 && d.Width >= 8 && d.Height >= 8 && d.Width * d.Height <= 1024 * 512) { a->state = 1; a->w = d.Width; a->h = d.Height; a->from = sv; ID3D11ShaderResourceView_AddRef(sv); } else a->state = 2; }
+    if (!a->state && a->seen >= PATIENCE) { D3D11_TEXTURE2D_DESC d; ID3D11Texture2D_GetDesc((ID3D11Texture2D *)res, &d); if (plain8(d.Format) && !(d.BindFlags & (D3D11_BIND_RENDER_TARGET | D3D11_BIND_DEPTH_STENCIL)) && d.MipLevels == 1 && d.ArraySize == 1 && d.Width >= 8 && d.Height >= 8 && d.Width * d.Height <= 1024 * 512) { a->state = 1; a->w = d.Width; a->h = d.Height; { D3D11_SHADER_RESOURCE_VIEW_DESC v; ID3D11ShaderResourceView_GetDesc(sv, &v); a->array = v.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2DARRAY; } a->from = seen_as(res, 0); if (!a->from) a->state = 2; } else a->state = 2; }
   }
   ID3D11Resource_Release(res); ID3D11ShaderResourceView_Release(sv); return NULL;
 }
 static void back(ID3D11ShaderResourceView *sv) { if (sv) { real->PSSetShaderResources(who, 0, 1, &sv); ID3D11ShaderResourceView_Release(sv); } }
-/* Before a core is loaded: whether to watch it at all. */
+/* Before a core is loaded: whether to watch it at all; 2: it is Dolphin. */
 OUT void co_watch(int on) { watch = on; }
 OUT void co_hud(int on) { int i; on = on && who; if (on && !bigger) for (i = 0; i < ARTS; i++) if (arts[i].state == 2 && arts[i].from) arts[i].state = 1; if (!on) drawn = 0; bigger = on; }      /* what was being made is begun again */
 /* The next texture to enlarge, and its larger picture when that is done (none: leave it as it is). */
@@ -74,7 +85,7 @@ OUT void co_hud_done(unsigned long long sum, ID3D11ShaderResourceView *made)
   int i; for (i = 0; i < ARTS; i++) if (arts[i].sum == sum && arts[i].state == 2 && arts[i].from)
   {
     struct art *a = &arts[i]; ID3D11Resource *r; int same; ID3D11ShaderResourceView_GetResource(a->from, &r); same = sum_of(r) == sum; ID3D11Resource_Release(r); ID3D11ShaderResourceView_Release(a->from); a->from = NULL;
-    if (!same) { a->state = a->seen = 0; return; } if (made) { ID3D11ShaderResourceView_AddRef(made); a->made = made; a->state = 3; total += size_of(a); count++; } return;      /* not the same: the core put something else there meanwhile */
+    if (!same) { a->state = a->seen = 0; return; } if (made) { ID3D11ShaderResourceView_GetResource(made, &r); a->made = seen_as(r, a->array); ID3D11Resource_Release(r); if (!a->made) return; a->state = 3; total += size_of(a); count++; } return;      /* not the same: the core put something else there meanwhile */
   }
 }
 OUT int co_hud_count(void) { return count; }
@@ -89,10 +100,11 @@ static void STDMETHODCALLTYPE update(ID3D11DeviceContext *c, ID3D11Resource *r, 
 }
 static HRESULT STDMETHODCALLTYPE map(ID3D11DeviceContext *c, ID3D11Resource *r, UINT sub, D3D11_MAP kind, UINT flags, D3D11_MAPPED_SUBRESOURCE *m)
 {
-  { HRESULT e = real->Map(who, r, sub, kind, flags, m); if (!hud_quiet && SUCCEEDED(e) && kind != D3D11_MAP_READ && sub == 0) { D3D11_RESOURCE_DIMENSION t; ID3D11Resource_GetType(r, &t); if (t == D3D11_RESOURCE_DIMENSION_TEXTURE2D) { open_res = r; open_map = *m; } } return e; }
+  { HRESULT e = real->Map(who, r, sub, kind, flags, m); if (!hud_quiet && SUCCEEDED(e) && kind != D3D11_MAP_READ && sub == 0) { D3D11_RESOURCE_DIMENSION t; ID3D11Resource_GetType(r, &t); if (t == D3D11_RESOURCE_DIMENSION_TEXTURE2D) { open_res = r; open_map = *m; } else if (watch == 2 && t == D3D11_RESOURCE_DIMENSION_BUFFER) { D3D11_BUFFER_DESC d; ID3D11Buffer_GetDesc((ID3D11Buffer *)r, &d); if (d.ByteWidth == NUMBERS && (d.BindFlags & D3D11_BIND_CONSTANT_BUFFER)) { open_num = r; open_map = *m; } } } return e; }
 }
 static void STDMETHODCALLTYPE unmap(ID3D11DeviceContext *c, ID3D11Resource *r, UINT sub)
 {
+  if (open_num == r) { projection(open_map.pData); open_num = NULL; }
   if (open_res == r && sub == 0) { D3D11_TEXTURE2D_DESC d; ID3D11Texture2D_GetDesc((ID3D11Texture2D *)r, &d); open_res = NULL; if (plain8(d.Format)) note_sum(r, add_up((unsigned long long)d.Width << 32 | d.Height, open_map.pData, open_map.RowPitch, d.Width * 4, d.Height)); }
   real->Unmap(who, r, sub);
 }
@@ -116,6 +128,6 @@ ID3D11DeviceContext *hud_on(ID3D11Device *d, ID3D11DeviceContext *c)
   }
   proxy.to = c; return (ID3D11DeviceContext *)&proxy;
 }
-void hud_off(void) { int i; for (i = 0; i < ARTS; i++) clear(&arts[i]); who = NULL; total = 0; count = bigger = drawn = 0; open_res = NULL; }
+void hud_off(void) { int i; for (i = 0; i < ARTS; i++) clear(&arts[i]); who = NULL; total = 0; count = bigger = drawn = flat2d = 0; open_res = open_num = NULL; }
 void hud_start(void) { hud_quiet = 0; }
-void hud_frame(void) { if (bigger) look_back(); now++; }
+void hud_frame(void) { if (watch == 2) drawn = 0; else if (bigger) look_back(); now++; }

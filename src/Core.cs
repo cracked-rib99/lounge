@@ -47,8 +47,8 @@ namespace Lounge
         public string Name; public readonly List<Choice> Choices = new List<Choice>(); public readonly List<string> Hints = new List<string>();      // Hints: what each button does, as the core says
         public Func<string, string> Want;                             // the chosen value of an option, or null
         public Action Poll; public Func<bool> Go; public Action<string> Ended;      // Ended: null, or what went wrong. On the core's thread
-        public Action Loaded, Each, Rested, Leaving, Restarted; public Func<byte[]> Aside; public Action<byte[]> Astate; public int Port = 1; public bool Stays;       // for the achievements: a game is there, after each frame, while it rests, before it goes; and what is kept beside a state. Port: the kind of controller. Stays: the core cannot be unloaded, it would wait for itself forever
-        public volatile bool Fast, Changed, Watched, BetterHud, Sharper; public double Aspect = 4 / 3.0; public double Fps; public long Frames; public double Rate, Fill;
+        public Action Loaded, Each, Rested, Leaving, Restarted; public Func<byte[]> Aside; public Action<byte[]> Astate; public int Port; public bool Stays;       // for the achievements: a game is there, after each frame, while it rests, before it goes; and what is kept beside a state. Port: the kind of controller. Stays: the core cannot be unloaded, it would wait for itself forever
+        public volatile bool Fast, Changed, BetterHud, Sharper; public int Watched; public double Aspect = 4 / 3.0; public double Fps; public long Frames; public double Rate, Fill;
         // The latest picture: in Picture, or on the graphics card when Hard. Then it is TexWide by TexHigh there, and Wide by High of it are used.
         public readonly object Gate = new object(); public byte[] Picture = new byte[0]; public int Wide, High, Pitch, Fresh; public PixelFormat Format = PixelFormats.Bgr555; public volatile bool Hard; public IntPtr View; public int TexWide, TexHigh; public bool Flip;
 
@@ -64,7 +64,7 @@ namespace Lounge
         public Core(string file) { this.file = file; }
         void Open(string system, string saves)
         {
-            this.saves = saves; Directory.CreateDirectory(system); Directory.CreateDirectory(saves); Inside.Load(); say = Said; ask = Asked; Inside.co_watch(Watched ? 1 : 0); Inside.co_open(Inside.Text(system), Inside.Text(saves), Inside.Text(file), say, ask);
+            this.saves = saves; Directory.CreateDirectory(system); Directory.CreateDirectory(saves); Inside.Load(); say = Said; ask = Asked; Inside.co_watch(Watched); Inside.co_open(Inside.Text(system), Inside.Text(saves), Inside.Text(file), say, ask);
             string f = OwnFile(); dll = LoadLibraryExW(f, IntPtr.Zero, 0x1100); if (dll == IntPtr.Zero) throw new InvalidDataException(Path.GetFileName(file) + " could not be loaded (" + Marshal.GetLastWin32Error() + ")");      // looks for what it needs beside itself and in Windows only
             int parts; if (!int.TryParse(Environment.GetEnvironmentVariable("LOUNGE_CHECKS"), out parts)) parts = 7; bool xbox = Path.GetFileName(file).StartsWith("xemu"); int n = Inside.co_guard(dll, fell, xbox ? parts : 0); if (xbox && parts == 7 && ((n & 255) == 0 || n >> 8 == 0)) Store.Log("Core: the checks to skip are not where they were (" + n + ")");
             F<SetCall>("retro_set_environment")(Inside.co_call(0));
@@ -110,7 +110,7 @@ namespace Lounge
                 else if (!si.Path) data = File.ReadAllBytes(path); Rom = data; Loadable = path;
                 var g = new GameInfo { Path = Text(path) }; if (!si.Path) { var pin = GCHandle.Alloc(data, GCHandleType.Pinned); pins.Add(pin); g.Data = pin.AddrOfPinnedObject(); g.Size = (UIntPtr)data.Length; }
                 if (Before != null) Before(dll); if (!F<LoadCall>("retro_load_game")(ref g)) throw new InvalidDataException(Name + " cannot play this file"); open = true;
-                var port = F<PortCall>("retro_set_controller_port_device"); if (Port != 1) { port(0, (uint)Port); port(1, (uint)Port); }
+                var port = F<PortCall>("retro_set_controller_port_device"); if (Port != 0) { port(0, (uint)Port); port(1, (uint)Port); }
                 AvInfo av; F<AvCall>("retro_get_system_av_info")(out av); heavy = Inside.co_begin(ref av) != 0; New(av, true); if (Rate <= 0) Rate = 44100; run = At_("retro_run"); LoadSave();
                 speaker = new Speaker((int)Math.Round(Rate), Silent); told = true; if (Loaded != null) Loaded(); ready(null); Loop(); Flush(); Store.Log("Played " + Pace); return null;
             }
