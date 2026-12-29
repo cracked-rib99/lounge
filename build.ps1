@@ -20,7 +20,8 @@ if (-not (Test-Path $icon)) {
     $w = New-Object IO.BinaryWriter ([IO.File]::Create($icon))
     $w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]1); $w.Write([byte[]](0,0,0,0)); $w.Write([uint16]1); $w.Write([uint16]32); $w.Write([uint32]$png.Length); $w.Write([uint32]22); $w.Write($png); $w.Close()
 }
-& $csc.FullName /nologo /target:winexe /platform:x64 /optimize+ /langversion:latest /warn:3 "/win32icon:$icon" "/win32manifest:$PSScriptRoot\src\app.manifest" "/out:$PSScriptRoot\Lounge.exe" "/resource:$PSScriptRoot\src\anticheat.txt,anticheat.txt" "/resource:$PSScriptRoot\native\inside.dll,inside.dll" "/resource:$PSScriptRoot\model\hud.net,hud.net" $refs "$PSScriptRoot\src\*.cs"
+$pads = Get-ChildItem "$PSScriptRoot\pads" -File | ForEach-Object { "/resource:$($_.FullName),$($_.Name)" }
+& $csc.FullName /nologo /target:winexe /platform:x64 /optimize+ /langversion:latest /warn:3 "/win32icon:$icon" "/win32manifest:$PSScriptRoot\src\app.manifest" "/out:$PSScriptRoot\Lounge.exe" "/resource:$PSScriptRoot\src\anticheat.txt,anticheat.txt" "/resource:$PSScriptRoot\native\inside.dll,inside.dll" "/resource:$PSScriptRoot\model\hud.net,hud.net" $pads $refs "$PSScriptRoot\src\*.cs"
 if ($LASTEXITCODE) { throw 'Build failed.' }
 "Built $PSScriptRoot\Lounge.exe"
 
