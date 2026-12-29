@@ -56,6 +56,9 @@ namespace Lounge
                 if (own != null && File.Exists(disk) && File.Exists(made)) { string aside = Path.Combine(to, "xbox_hdd.made-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".qcow2"); File.Move(disk, aside); Store.Log("The hard disk made before is kept as " + aside); }
                 if (own != null && !File.Exists(disk)) { Copy(own, disk); File.Delete(made); Store.Log("Taken along: " + own); } else if (!File.Exists(disk)) File.WriteAllText(made, "");
             }
+            // Only looked for: Lounge knows no other place these could be.
+            Func<string, string, string[], string> need = (what, name, any) => any.Any(n => File.Exists(Path.Combine(system, n))) ? null : what + " games need the console's BIOS from you: put " + name + " in " + system; string no = null;
+            if (platform == "Sega CD") no = need(platform, "bios_CD_U.bin", new[] { "bios_CD_U.bin", "bios_CD_E.bin", "bios_CD_J.bin" }); if (platform == "Saturn") no = need(platform, "mpr-17933.bin", new[] { "mpr-17933.bin", "sega_101.bin" }); if (platform == "Neo Geo") no = need(platform, "aes.zip", new[] { "aes.zip", "neogeo.zip" }); if (no != null) return no;
             if (platform == "PSP")
             {
                 if (home != null) { Tree(Path.Combine(home, "assets"), Path.Combine(system, "PPSSPP")); foreach (string stick in new[] { Path.Combine(home, "memstick"), Docs("PPSSPP") }) Tree(Path.Combine(stick, @"PSP\SAVEDATA"), Path.Combine(saves, @"PSP\SAVEDATA")); }

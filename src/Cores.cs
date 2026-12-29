@@ -37,7 +37,7 @@ namespace Lounge
         static bool Lacks(Player.Unit u) { string[] p; return packs.TryGetValue(u.File, out p) && !File.Exists(Path.Combine(Player.SystemDir, p[2])); }
         public static bool Missing(Player.Unit u) { return !Here(u) || Lacks(u); }
         // About how much there is to download, in MB.
-        static readonly Dictionary<string, double> sizes = new Dictionary<string, double> { { "mesen", 1.3 }, { "snes9x", 1.4 }, { "genesis_plus_gx", .9 }, { "swanstation", 3.1 }, { "mupen64plus_next", 3.1 }, { "ppsspp", 6.9 }, { "dolphin", 7.5 }, { "pcsx2", 6 }, { "xemu", 14.2 }, { "+ppsspp", 10 }, { "+dolphin", 3.4 } };
+        static readonly Dictionary<string, double> sizes = new Dictionary<string, double> { { "mesen", 1.3 }, { "snes9x", 1.4 }, { "genesis_plus_gx", .9 }, { "swanstation", 3.1 }, { "mupen64plus_next", 3.1 }, { "ppsspp", 6.9 }, { "dolphin", 7.5 }, { "pcsx2", 6 }, { "xemu", 14.2 }, { "stella", 2.1 }, { "fbneo", 21.7 }, { "gambatte", .5 }, { "geolith", .4 }, { "mednafen_saturn", 1.9 }, { "flycast", 8 }, { "mgba", .6 }, { "melonds", 1.3 }, { "azahar", 12.5 }, { "+ppsspp", 10 }, { "+dolphin", 3.4 } };
         public static string Size(IEnumerable<Player.Unit> l) { return Math.Ceiling(l.Sum(u => (Here(u) ? 0 : sizes[u.File]) + (Lacks(u) ? sizes["+" + u.File] : 0))) + " MB"; }
 
         static HttpWebRequest Ask(Player.Unit u, string how) { return Ask("/nightly/windows/x86_64/latest/" + u.File + "_libretro.dll.zip", how); }
@@ -46,7 +46,7 @@ namespace Lounge
         // Only asks for dates; nothing is downloaded.
         public static void Check()
         {
-            var got = new Dictionary<string, string>(); Parallel.ForEach(Player.Units, new ParallelOptions { MaxDegreeOfParallelism = 5 }, u => { try { using (var a = (HttpWebResponse)Ask(u, "HEAD").GetResponse()) { string m = Read(a); lock (got) got[u.File] = m; } } catch (WebException e) { Store.Log("Cores: " + u.File + ": " + e.Message); } catch (Failure e) { Store.Log("Cores: " + u.File + ": " + e.Message); } });
+            var got = new Dictionary<string, string>(); Parallel.ForEach(Player.Kinds, new ParallelOptions { MaxDegreeOfParallelism = 5 }, u => { try { using (var a = (HttpWebResponse)Ask(u, "HEAD").GetResponse()) { string m = Read(a); lock (got) got[u.File] = m; } } catch (WebException e) { Store.Log("Cores: " + u.File + ": " + e.Message); } catch (Failure e) { Store.Log("Cores: " + u.File + ": " + e.Message); } });
             if (got.Count == 0) throw new Failure("Could not reach the libretro server."); lock (gate) foreach (var p in got) there[p.Key] = p.Value;
         }
         static string Fetch(HttpWebRequest r, string to, string name)
@@ -125,14 +125,16 @@ namespace Lounge
         {
             menu.Show("Cores", "Lounge plays old consoles with these, from the libretro project. A new build can bring fixes, and now and then a fault, so the one before is kept. Your saved games stay; save states may not work in another build.", () =>
             {
-                if (Cores.Busy) return new List<MenuItemDef> { I("Working", () => { }, Cores.Step, true) }; var gone = Player.Units.Where(Cores.Missing).ToList(); var fresh = Player.Units.Where(Cores.Newer).ToList();
-                var m = new List<MenuItemDef> { fresh.Count > 0 ? I("Update all", () => GetCores(fresh), fresh.Count + (fresh.Count == 1 ? " new build" : " new builds"), true) : I("Look for new builds", () => CoreWork(() => { Cores.Check(); return Player.Units.Any(Cores.Newer) ? "There are new builds" : "Every core is up to date"; }), Cores.Checked ? "All up to date" : null, true) };
-                if (gone.Count > 0) m.Insert(0, I("Download all", () => GetCores(gone), gone.Count + " missing, " + Cores.Size(gone), true)); foreach (var one in Player.Units) { var u = one; m.Add(I(u.Platform, () => CoreOne(u), Cores.Say(u) == "" ? u.Name : Cores.Say(u), true)); } return m;
+                if (Cores.Busy) return new List<MenuItemDef> { I("Working", () => { }, Cores.Step, true) }; var gone = Player.Kinds.Where(Cores.Missing).ToList(); var fresh = Player.Kinds.Where(Cores.Newer).ToList();
+                var m = new List<MenuItemDef> { fresh.Count > 0 ? I("Update all", () => GetCores(fresh), fresh.Count + (fresh.Count == 1 ? " new build" : " new builds"), true) : I("Look for new builds", () => CoreWork(() => { Cores.Check(); return Player.Kinds.Any(Cores.Newer) ? "There are new builds" : "Every core is up to date"; }), Cores.Checked ? "All up to date" : null, true) };
+                if (gone.Count > 0) m.Insert(0, I("Download all", () => GetCores(gone), gone.Count + " missing, " + Cores.Size(gone), true)); foreach (var one in Player.Kinds) { var u = one; int more = Player.Plays(u).Length; m.Add(I(more == 1 ? u.Platform : more == 2 ? string.Join(", ", Player.Plays(u)) : u.Platform + " and " + (more - 1) + " more", () => CoreOne(u), Cores.Say(u) == "" ? u.Name : Cores.Say(u), true)); } return m;
             });
         }
+        // What only the player can add: a console's own software belongs to its maker.
+        static string Yours(params string[] platforms) { var l = platforms.Select(Player.Of).Where(u => u.Platform.StartsWith("PlayStation") || u.Platform == "Xbox" || u.Yours != null).ToList(); return string.Concat(l.Select(u => " " + (platforms.Length > 1 ? u.Platform + ": " : "") + (u.Yours ?? "It needs the console's BIOS from you.")).ToArray()); }
         void CoreOne(Player.Unit u)
         {
-            menu.Show(u.Name, Cores.Here(u) ? "Plays " + u.Platform + " games." : "Plays " + u.Platform + " games inside Lounge. " + (u.Platform.StartsWith("PlayStation") || u.Platform == "Xbox" ? "It needs the console's BIOS from you." : ""), () =>
+            var l = Player.Plays(u); string plays = "Plays " + (l.Length == 1 ? l[0] : string.Join(", ", l.Take(l.Length - 1)) + " and " + l.Last()) + " games"; menu.Show(u.Name, (Cores.Here(u) ? plays + "." : plays + " inside Lounge.") + Yours(l), () =>
             {
                 var m = new List<MenuItemDef>(); if (Cores.Busy) { m.Add(I("Working", () => { }, Cores.Step, true)); return m; }
                 m.Add(I(Cores.Missing(u) ? "Download" : "Update", () => GetCores(new List<Player.Unit> { u }), Cores.Missing(u) ? (Cores.Here(u) ? "Files missing, " : "") + Cores.Size(new[] { u }) : Cores.Built(u) == "unknown" ? Cores.Say(u) : Cores.Say(u) == "Up to date" ? "Up to date, " + Cores.Built(u) : "Here: " + Cores.Built(u), true));
@@ -161,9 +163,9 @@ namespace Lounge
         void OfferCore(Game g)
         {
             var u = Player.Of(g.Platform); object level = null; Sound.Ok(); Action play = () => { if (menu.Token != level || !Player.Can(g)) return; menu.CloseAll(true); Play(All.FirstOrDefault(x => x.Id == g.Id) ?? g); };
-            menu.Show(u.Platform + " core is missing", "To play " + u.Platform + " games itself, Lounge needs " + u.Name + ". It comes from the libretro project." + (u.Platform.StartsWith("PlayStation") || u.Platform == "Xbox" ? " The console's BIOS has to come from you." : ""), () =>
+            menu.Show(u.Platform + " core is missing", "To play " + u.Platform + " games itself, Lounge needs " + u.Name + ". It comes from the libretro project." + Yours(u.Platform), () =>
             {
-                if (Cores.Busy) return new List<MenuItemDef> { I("Working", () => { }, Cores.Step, true) }; var gone = Player.Units.Where(Cores.Missing).ToList(); var m = new List<MenuItemDef> { I("Download and play", () => GetCores(new List<Player.Unit> { u }, play), Cores.Size(new[] { u }), true) };
+                if (Cores.Busy) return new List<MenuItemDef> { I("Working", () => { }, Cores.Step, true) }; var gone = Player.Kinds.Where(x => Cores.Missing(x) && Player.Plays(x).Any(p => Visible.Any(v => v.Platform == p))).ToList(); if (!gone.Any(x => x.File == u.File)) gone.Add(u); var m = new List<MenuItemDef> { I("Download and play", () => GetCores(new List<Player.Unit> { u }, play), Cores.Size(new[] { u }), true) };
                 if (gone.Count > 1) m.Add(I("Download all and play", () => GetCores(gone, play), gone.Count + " cores, " + Cores.Size(gone), true));
                 m.Add(g.Target != null ? I("Always play in " + EmuSettings.Title(Emulator.Name(g.Target)), () => { Player.Use(u.Platform, false); Changed(); Play(g); }) : I("Choose an emulator", () => ConsoleMenu(Consoles.Of(u.Platform)))); m.Add(I("Not now", () => { })); return m;
             }); level = menu.Token;

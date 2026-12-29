@@ -196,7 +196,7 @@ namespace Lounge
         void Head()
         {
             bool sub = page == 3 || page == 5 || page == 7 || page == 8; title.Text = page == 3 ? Set : page == 5 ? "Achievements" : page == 7 ? "Controller" : page == 8 ? "Press the button for " + press.Text : game.Title; platform.Text = sub ? game.Title : game.Platform;
-            played.Visibility = sub ? Visibility.Collapsed : Visibility.Visible; cover.Visibility = sub || cover.Source == null ? Visibility.Collapsed : Visibility.Visible; bool was = pad.Visibility == Visibility.Visible, on = page >= 7; pad.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (on && !was) Ui.Unfold(pad, 300, 60);
+            played.Visibility = sub ? Visibility.Collapsed : Visibility.Visible; cover.Visibility = sub || cover.Source == null ? Visibility.Collapsed : Visibility.Visible; bool was = pad.Visibility == Visibility.Visible, on = page >= 7 && PadArt.Has(game.Platform); pad.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (on && !was) Ui.Unfold(pad, 300, 60);
         }
         // What is the same for every game: where it is shown, and whether it waits while this menu is open.
         IEnumerable<Row> Common()
@@ -216,7 +216,7 @@ namespace Lounge
         List<Row> PadRows()
         {
             var u = Unit; Action<int> other = d => { player = 3 - player; Sound.Move(); Fill(); Light(); };
-            return (u.Platform == "PSP" ? new Row[0] : new[] { new Row { Text = "Player", Value = () => "◄  " + player + "  ►", Run = () => other(1), Turn = other } }).Concat(u.Buttons.Select(b => new Row { Text = b.Text, Mark = b.Id, Value = () => MainWindow.PadName(Player.Button(u, player, b)), Run = () => {
+            return (u.Alone ? new Row[0] : new[] { new Row { Text = "Player", Value = () => "◄  " + player + "  ►", Run = () => other(1), Turn = other } }).Concat(u.Buttons.Select(b => new Row { Text = b.Text, Mark = b.Id, Value = () => MainWindow.PadName(Player.Button(u, player, b)), Run = () => {
                 press = b; padAt = at; Ask(8); until = DateTime.UtcNow.AddSeconds(8); Light(); Listen(got => { if (!open || page != 8) return; Sound.Ok(); Give(got); }); } }))
                 .Concat(new[] { new Row { Text = "Usual layout", Run = () => { Player.Usual(u, player); Fill(); Light(); Say("The usual layout is set."); } }, new Row { Text = "Back", Run = Return } }).ToList();
         }

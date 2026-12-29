@@ -32,6 +32,7 @@ namespace Lounge
             { "Xbox", new Pad("xbox", O(B, 985, 447, 48), O(A, 1099, 395, 48), O(Y, 919, 338, 48), O(X, 1037, 287, 48), O(L, 957, 596, 48), O(R, 1066, 559, 48), O(L3, 370, 170, 85), O(R3, 790, 460, 83), O(Select, 220, 307, 29), O(Start, 261, 382, 35), P(L2, 311, 67, 136, 55, -28, "L"), P(R2, 1107, 176, 136, 55, 38, "R")) },
         };
 
+        public static bool Has(string platform) { return pads.ContainsKey(platform); }
         Pad pad; int lit = -1; public PadArt() { Width = 1000; Height = 740; IsHitTestVisible = false; RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality); }
         public void Show(string platform, int button) { Pad p; pads.TryGetValue(platform, out p); if (p == pad && button == lit) return; pad = p; lit = button; if (p != null && p.Photo == null) try { p.Photo = Load(p.File); } catch (Exception e) { Store.Log("Controller photo: " + e.Message); } InvalidateVisual(); }
 

@@ -41,13 +41,14 @@ namespace Lounge
         [DllImport("winmm.dll")] static extern int timeEndPeriod(int ms);
 
         public class Choice { public string Key, Text; public string[] Values; }
+        public static volatile bool Broken;                           // one stopped working and is still in memory: some then hold up the end of the whole program for ever
         public static bool Silent;                                   // tests make no sound
         static readonly object one = new object();                    // cores keep their things in one place, so only one may be open
 
         public string Name; public readonly List<Choice> Choices = new List<Choice>(); public readonly List<string> Hints = new List<string>();      // Hints: what each button does, as the core says
         public Func<string, string> Want;                             // the chosen value of an option, or null
         public Action Poll; public Func<bool> Go; public Action<string> Ended;      // Ended: null, or what went wrong. On the core's thread
-        public Action Loaded, Each, Rested, Leaving, Restarted; public Func<byte[]> Aside; public Action<byte[]> Astate; public int Port; public bool Stays;       // for the achievements: a game is there, after each frame, while it rests, before it goes; and what is kept beside a state. Port: the kind of controller. Stays: the core cannot be unloaded, it would wait for itself forever
+        public Action Loaded, Each, Rested, Leaving, Restarted; public Func<byte[]> Aside; public Action<byte[]> Astate; public int Port; public bool Stays, Ear;       // for the achievements: a game is there, after each frame, while it rests, before it goes; and what is kept beside a state. Port: the kind of controller. Stays: the core cannot be unloaded, it would wait for itself forever
         public volatile bool Fast, Changed, BetterHud, Sharper; public int Watched; public double Aspect = 4 / 3.0; public double Fps; public long Frames; public double Rate, Fill;
         // The latest picture: in Picture, or on the graphics card when Hard. Then it is TexWide by TexHigh there, and Wide by High of it are used.
         public readonly object Gate = new object(); public byte[] Picture = new byte[0]; public int Wide, High, Pitch, Fresh; public PixelFormat Format = PixelFormats.Bgr555; public volatile bool Hard; public IntPtr View; public int TexWide, TexHigh; public bool Flip;
@@ -103,7 +104,7 @@ namespace Lounge
                 if (!File.Exists(rom)) throw new FileNotFoundException(Path.GetFileName(rom) + " is not there any more"); string path = start == null ? rom : start();
                 Open(system, saves); F<Plain>("retro_init")(); F<SetCall>("retro_set_video_refresh")(Inside.co_call(1)); F<SetCall>("retro_set_audio_sample")(Inside.co_call(2)); F<SetCall>("retro_set_audio_sample_batch")(Inside.co_call(3)); F<SetCall>("retro_set_input_poll")(Inside.co_call(4)); F<SetCall>("retro_set_input_state")(Inside.co_call(5));
                 SysInfo si; F<SysCall>("retro_get_system_info")(out si); Name = Read(si.Name); byte[] data = null; if (Changed) { Changed = false; Values(); }
-                if (path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                if (path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && !(Read(si.Types) ?? "").Split('|').Contains("zip"))      // some take it as it is
                 {
                     var types = (Read(si.Types) ?? "").Split('|'); using (var z = ZipFile.OpenRead(path)) { var x = z.Entries.FirstOrDefault(n => types.Contains(Path.GetExtension(n.Name).TrimStart('.').ToLowerInvariant())); if (x == null || x.Length > 1 << 28) throw new InvalidDataException("There is no game in " + Path.GetFileName(path)); using (var s = x.Open()) { var m = new MemoryStream(); s.CopyTo(m); data = m.ToArray(); } path = temp = Path.Combine(saves, "unpacked" + Path.GetExtension(x.Name)); if (si.Path) File.WriteAllBytes(temp, data); }
                 }
@@ -116,14 +117,14 @@ namespace Lounge
             }
             catch (Exception e)
             {
-                bool fine = e is InvalidDataException || e is IOException; Store.Log("Core " + Path.GetFileName(file) + ": " + e.GetType().Name + ": " + e.Message); string say = fine ? e.Message : (Name ?? "The player") + " stopped working"; if (!fine) dll = IntPtr.Zero;      // what is left of it cannot be trusted, so it stays where it is
+                bool fine = e is InvalidDataException || e is IOException; Store.Log("Core " + Path.GetFileName(file) + ": " + e.GetType().Name + ": " + e.Message); string say = fine ? e.Message : (Name ?? "The player") + " stopped working"; if (!fine) { dll = IntPtr.Zero; Broken = true; }      // what is left of it cannot be trusted, so it stays where it is
                 if (!told) { ready(say); return say; } return say;
             }
             finally
             {
                 ahead.Stop(); try { if (Leaving != null) Leaving(); } catch (Exception e) { Store.Log("Core: " + e.Message); }
                 try { if (Screen != null) Screen.Close(); } catch (Exception e) { Store.Log("Display: " + e.Message); }
-                try { if (dll != IntPtr.Zero) { Inside.co_end(); if (open) F<Plain>("retro_unload_game")(); F<Plain>("retro_deinit")(); } } catch (Exception e) { Store.Log("Core: " + e.Message); dll = IntPtr.Zero; }
+                try { if (dll != IntPtr.Zero) { Inside.co_end(); if (open) F<Plain>("retro_unload_game")(); F<Plain>("retro_deinit")(); } } catch (Exception e) { Store.Log("Core: " + e.Message); dll = IntPtr.Zero; Broken = true; }
                 Rom = null; Hard = false; View = IntPtr.Zero; foreach (var p in pins) p.Free(); if (dll != IntPtr.Zero) Shut(); if (temp != null) try { File.Delete(temp); } catch (IOException) { }
             }
         }
@@ -162,7 +163,7 @@ namespace Lounge
         public string Pace = "";                                      // how it went, for the log
         void Loop()
         {
-            var clock = Stopwatch.StartNew(); double next = 0, tick = Stopwatch.Frequency, last = 0, apart = -1; long saved = 0, step = 0, late = 0, free = 0, slow = 0; bool ran = false; var gaps = new List<double>(); double hz = 0, work = 0; bool never = false;
+            var clock = Stopwatch.StartNew(); double next = 0, tick = Stopwatch.Frequency, last = 0, apart = -1; long saved = 0, step = 0, late = 0, free = 0, slow = 0; bool ran = false; var gaps = new List<double>(); double hz = 0, work = 0; bool never = Ear;
             while (!stop)
             {
                 Action a; while (todo.TryDequeue(out a)) { a(); next = last = 0; }
@@ -182,7 +183,11 @@ namespace Lounge
                 ran = true; if (Poll != null) Poll(); int times = Fast ? 4 : 1; sounds = 0; for (int i = 0; i < times; i++) { sounds = 0; Frame(); Hear(); } double took = clock.ElapsedTicks / tick - now; work += took; if (took > times / Fps) slow++; if (Frames > 200) spread[Math.Min(spread.Length - 1, (int)(took * 10000))]++;
                 // The sound card has a clock of its own. Along with the screen, the sound is stretched by a hair to fit; else the game follows it.
                 double fill = Fill = speaker.Write(sound, sounds, along ? Fps * every / hz : 1, along);
-                if (Screen != null && !Screen.Show(this, along ? every : 0)) { if (Inside.co_lost() != 0) throw new InvalidDataException("The graphics driver was restarted"); if (along) { apart = now + .2; gaps.Clear(); } } if (along) next = 0; else next += 1 / Fps * (1 + Math.Max(-.005, Math.Min(.005, (fill - .045) * .12)));
+                if (Screen != null && !Screen.Show(this, along ? every : 0)) { if (Inside.co_lost() != 0) throw new InvalidDataException("The graphics driver was restarted"); if (along) { apart = now + .2; gaps.Clear(); } } if (along) next = 0; else
+                {
+                    // Ear: a turn of this core lasts until the game has drawn something, one to three pictures of the television. Only the sound that came with it tells how long that was.
+                    double turn = Ear && sounds > 0 ? sounds / 2.0 / Rate : 1 / Fps; next += turn * (1 + Math.Max(-.005, Math.Min(.005, (fill - Math.Max(.045, turn + .02)) * .12)));
+                }
                 if (clock.ElapsedMilliseconds - saved > 5000) { saved = clock.ElapsedMilliseconds; Flush(); }
                 if (speaker.Fresh) { speaker.Fresh = false; next = last = 0; }      // opening the sound took a moment that need not be caught up
             }

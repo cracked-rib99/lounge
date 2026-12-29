@@ -142,17 +142,21 @@ namespace Lounge
         // ---- consoles and their emulators
         void ConsolesMenu()
         {
-            menu.Show("Consoles and emulators", "", () => { var set = Store.Config().Consoles; return Consoles.All.AsEnumerable().Reverse().OrderBy(k => set.Any(c => c.Name == k.Name) ? 0 : 1).Select(k => { var c = set.FirstOrDefault(x => x.Name == k.Name); return I(k.Name, () => ConsoleMenu(k), c == null ? "" : PlayedBy(c) ?? "No emulator", true); }).ToList(); });
+            menu.Show("Consoles and emulators", "", () => { var set = Store.Config().Consoles; return Consoles.All.AsEnumerable().Reverse().OrderBy(k => set.Any(c => c.Name == k.Name) ? 0 : 1).Select(k => { var c = set.FirstOrDefault(x => x.Name == k.Name); return I(k.Name, () => ConsoleMenu(k), Player.On(k.Name) ? "Lounge" : c != null && PlayedBy(c) != null ? PlayedBy(c) : NoCore(k.Name) ? "Download" : c == null ? "" : "No emulator", true); }).ToList(); });
         }
         static string PlayedBy(ConsoleConfig c) { string e = Environment.ExpandEnvironmentVariables(c.Exe ?? ""); return e == "" ? null : File.Exists(e) ? System.IO.Path.GetFileNameWithoutExtension(e) : "Missing"; }
+        // Where the emulators for the consoles without a core are to be had.
+        static readonly Dictionary<string, string[]> Sites = new Dictionary<string, string[]> { { "Xbox 360", new[] { "Xenia", "xenia.jp" } }, { "PlayStation 3", new[] { "RPCS3", "rpcs3.net" } }, { "PS Vita", new[] { "Vita3K", "vita3k.org" } }, { "Wii U", new[] { "Cemu", "cemu.info" } } };
         public void ConsoleMenu(Kind k, string note = "")
         {
+            var own = Player.Of(k.Name); if (note == "" && own != null && own.Yours != null && !Store.Settings.Outside.Contains(k.Name)) note = own.Yours; if (note == "" && own == null) note = "Lounge cannot play this console itself yet. It opens the games in an emulator.";
             Sound.Ok(); menu.Show(k.Name, note, () =>
             {
                 var c = Store.Console(k.Name); var m = new List<MenuItemDef> { I(PlayedBy(c) == null ? "Choose the emulator" : "Emulator", () => PickEmulator(k), PlayedBy(c) ?? "None yet", true), I("Add a folder of games", () => AddFolder(k), null, true) };
                 var states = StatesItem(k); if (states != null) m.Insert(1, states); string prog = Emulator.Exe(c); if (File.Exists(prog) && EmuSettings.Known.Contains(Emulator.Name(prog))) m.Insert(1, I("Settings of " + EmuSettings.Title(Emulator.Name(prog)), () => EmuMenu(prog), null, true));
                 if (Player.On(k.Name)) { var u = Player.Of(k.Name); m.Clear(); m.Add(I(u.Platform + " settings", () => CoreMenu(u), null, true)); m.Add(I("Controller buttons", () => CorePads(u), null, true)); m.Add(I("Add a folder of games", () => AddFolder(k), null, true)); }
                 if (NoCore(k.Name)) { var u = Player.Of(k.Name); m.Insert(0, Cores.Busy ? I("Working", () => { }, Cores.Step, true) : I("Play inside Lounge", () => GetCores(new List<Player.Unit> { u }), "Download, " + Cores.Size(new[] { u }), true)); }
+                string[] site; if (own == null && PlayedBy(c) == null && Sites.TryGetValue(k.Name, out site)) m.Insert(0, I("Get " + site[0], () => { try { if (!test) global::System.Diagnostics.Process.Start("https://" + site[1] + "/"); Toast("Its page is open in your browser. Come back here to choose the emulator"); } catch (global::System.ComponentModel.Win32Exception) { Toast("Open " + site[1] + " in your browser"); } }, site[1], true));
                 if (Player.Has(k.Name)) m.Insert(0, I("Played by", () => { if (Player.Now != null) { Toast("Quit the game first"); return; } bool on = Player.On(k.Name); if (on && PlayedBy(c) == null) { Toast("There is no other emulator set for " + k.Name); return; } Player.Use(k.Name, !on); Rescan(false); }, Player.On(k.Name) ? "Lounge" : PlayedBy(c) == "mednafen" ? "Mednafen" : PlayedBy(c) ?? "None yet", true));
                 if (Stage.Can(k.Name) || Player.On(k.Name)) m.Insert(1, I("Picture", () => Stage.Frame(k.Name, !Stage.Framed(k.Name)), Stage.Say(k.Name), true));
                 foreach (var f in c.Folders) { string dir = f; m.Add(I(dir, () => Confirm("Stop using this folder?", dir + "\nIts games leave the list. No files are deleted.", "Stop using it", () => { var x = Store.Console(k.Name); x.Folders.Remove(dir); if (SaveConsole(x)) Rescan(true); }), "Remove", true)); }

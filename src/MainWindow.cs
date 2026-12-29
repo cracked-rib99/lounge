@@ -572,7 +572,7 @@ namespace Lounge
         void PlayersMenu()
         {
             menu.Show("Cores and emulators", "What plays the games of old consoles.", () => new List<MenuItemDef> {
-                I("Cores", CoresMenu, Cores.Busy ? "Working" : Player.Units.Count(Cores.Here) + " of " + Player.Units.Length, true), I("Emulators", EmulatorsMenu, null, true),
+                I("Cores", CoresMenu, Cores.Busy ? "Working" : Player.Kinds.Count(Cores.Here) + " of " + Player.Kinds.Length, true), I("Emulators", EmulatorsMenu, null, true),
                 I("Automatic game settings", () => { Store.Settings.AutoGames = !Store.Settings.AutoGames; Store.SaveSettings(); if (Store.Settings.AutoGames) UpdateGames(false); }, Store.Settings.AutoGames ? "On" : "Off", true),
                 I("Update game settings", () => UpdateGames(true), AutoGames.Busy ? "Updating" : AutoGames.When == 0 ? "Never" : Ui.Ago(AutoGames.When), true) });
         }
@@ -758,7 +758,8 @@ namespace Lounge
                 else if (s.StartsWith("hashes:")) { string h = s.Substring(7); foreach (var g in All.Where(x => x.Platform == h && x.Rom != null)) Store.Log("hash " + (await Task.Run(() => Goals.Hash(h, g.Rom)) ?? "none") + " " + System.IO.Path.GetFileName(g.Rom)); }
                 else if (s == "backup") { var g = runner.Current ?? Player.Now.Game; Store.Log("backup: " + (Backups.Make(g, DateTime.UtcNow.AddYears(-20)) ?? "made, " + Backups.Of(g)[0].Size + " bytes")); }
                 else if (s.StartsWith("xbox:")) { var v = s.Substring(5).Split(new[] { ':' }, 2); await XboxAdd(XboxFile.All[int.Parse(v[0])], v[1]); await Task.Delay(300); Store.Log("xbox " + v[0] + " " + System.IO.Path.GetFileName(v[1]) + ": " + (Emulator.Needs("Xbox") ?? "ready")); }
-                else if (s == "coresdone") { while (Cores.Busy) await Task.Delay(50); await Task.Delay(300); Store.Log("cores: " + string.Join(" | ", Player.Units.Select(u => u.File + " " + Cores.Say(u) + " " + Cores.Built(u) + (Cores.HasOld(u) ? " +old" : "")))); }
+                else if (s == "hints") { var p = Player.Now; Store.Log("hints: " + (p == null ? "no game" : p.core.Name + " " + p.core.Wide + "x" + p.core.High + " aspect " + p.core.Aspect.ToString("0.###") + " fps " + p.core.Fps + (p.core.Hard ? " card" : " plain") + " | " + string.Join("; ", p.core.Hints) + " | " + string.Join("; ", p.core.Choices.Select(c => c.Key + "=" + string.Join(",", c.Values.Take(8)))))); }
+                else if (s == "coresdone") { while (Cores.Busy) await Task.Delay(50); await Task.Delay(300); Store.Log("cores: " + string.Join(" | ", Player.Kinds.Select(u => u.File + " " + Cores.Say(u) + " " + Cores.Built(u) + (Cores.HasOld(u) ? " +old" : "")))); }
                 else if (s == "hints") { var c = Player.Now.core; Store.Log("Buttons: " + string.Join("; ", c.Hints) + " | " + c.Frames + " frames"); }
                 else if (s.StartsWith("hold:")) { var v = s.Split(':'); await Task.Run(() => Player.Now.Hold(int.Parse(v[1]), int.Parse(v[2]))); }
                 else if (s == "frames") Store.Log("frames " + (Player.Now == null ? "none" : Player.Now.core.Frames + " drawn " + seen + " paused " + Pause.On));
@@ -869,7 +870,7 @@ namespace Lounge
             var w = new MainWindow(script != null);
             if (script != null) w.Loaded += async (s, e) => { try { await w.Script(script, arg("--out")); } catch (Exception x) { Store.Log("Test: " + x); code = 1; } w.Close(); };
             if (wake != null) new Thread(() => { while (wake.WaitOne()) w.Dispatcher.BeginInvoke((Action)w.ToFront); }) { IsBackground = true, Name = "wake" }.Start();
-            app.Run(w); GC.KeepAlive(mutex); return code;
+            app.Run(w); if (Core.Broken) { if (mutex != null) mutex.Dispose(); Process.GetCurrentProcess().Kill(); } GC.KeepAlive(mutex); return code;
         }
     }
 }
