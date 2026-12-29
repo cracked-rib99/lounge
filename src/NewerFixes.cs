@@ -1,0 +1,106 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Lounge
+{
+    // The PlayStation 2 core has PCSX2's list of fixes for single games built in, as old as the core. This takes over what a newer list says, as far as the core understands
+    // it: an entry with a word the core does not know stays as it was. The core reads the result from cores\system\pcsx2\resources\GameIndex.yaml.
+    static class NewerFixes
+    {
+        public const string Option = "pcsx2_use_external_gameindex"; const string Mark = "# Made by Lounge "; const int Way = 1;
+        static readonly object gate = new object(); static HashSet<string> newer; static DateTime read;
+        public static string Raw { get { return Path.Combine(Store.DataDir, "GameIndex.yaml"); } }
+        static string Made { get { return Path.Combine(Player.SystemDir, "pcsx2", "resources", "GameIndex.yaml"); } }
+
+        // Does the list have something newer for this game?
+        public static bool Has(Game g)
+        {
+            if (g.Platform != "PlayStation 2" || g.Serial == null || !Store.Settings.AutoGames || g.State.NoAuto) return false;
+            lock (gate) try
+            {
+                if (!File.Exists(Made)) return false; var t = File.GetLastWriteTimeUtc(Made); if (newer == null || t != read) { using (var r = new StreamReader(Made)) { bool mine = (r.ReadLine() ?? "").StartsWith(Mark); newer = new HashSet<string>(mine ? (r.ReadLine() ?? "").TrimStart('#', ' ').Split(' ') : new string[0]); } read = t; }
+                return newer.Contains(g.Serial.ToUpperInvariant());
+            }
+            catch (IOException) { return false; }
+        }
+        static bool Mine() { using (var r = new StreamReader(Made)) return (r.ReadLine() ?? "").StartsWith(Mark); }
+
+        // Builds the list anew when the core or the newer list has changed. A list the player put there is left alone.
+        public static void Build(string dll)
+        {
+            lock (gate) try
+            {
+                if (!File.Exists(dll) || !File.Exists(Raw)) return; var a = new FileInfo(dll); var b = new FileInfo(Raw); string stamp = Mark + Way + " " + a.Length + " " + a.LastWriteTimeUtc.Ticks + " " + b.Length + " " + b.LastWriteTimeUtc.Ticks;
+                if (File.Exists(Made)) using (var r = new StreamReader(Made)) { string first = r.ReadLine() ?? ""; if (first == stamp || !first.StartsWith(Mark)) return; }
+                string old = Own(File.ReadAllBytes(dll)); if (old == null) { Store.Log("Newer fixes: the core's own list was not found"); File.Delete(Made); return; }
+                var changed = new List<string>(); string text = Merge(old, File.ReadAllText(Raw).Replace("\r", ""), changed); Directory.CreateDirectory(Path.GetDirectoryName(Made));
+                File.WriteAllText(Made + ".new", stamp + "\n# " + string.Join(" ", changed.Select(x => x.ToUpperInvariant())) + "\n" + text, new UTF8Encoding(false)); File.Delete(Made); File.Move(Made + ".new", Made); Store.Log("Newer fixes for " + changed.Count + " PlayStation 2 games");
+            }
+            catch (Exception e) { Store.Log("Newer fixes: " + e.Message); }
+        }
+        // The list as it is inside the core: plain text between two zero bytes.
+        static string Own(byte[] b)
+        {
+            int at = Find(b, Encoding.ASCII.GetBytes("\nSLUS-20552:"), 0, b.Length); if (at < 0) return null; int from = at, to = at; while (from > 0 && b[from - 1] != 0) from--; while (to < b.Length && b[to] != 0) to++;
+            string t = Encoding.UTF8.GetString(b, from, to - from).Replace("\r", ""); return Games(t).Count < 5000 ? null : t;
+        }
+        static readonly Regex game = new Regex(@"^([^\s#]\S*):.*\n(?:(?:[ #].*)?\n)*", RegexOptions.Multiline | RegexOptions.Compiled), tied = new Regex(@"[:\-] [&*]\w|<<:", RegexOptions.Compiled);
+        static readonly string[] groups = { "gsHWFixes", "clampModes", "roundModes", "speedHacks", "gameFixes" };
+        static Dictionary<string, string> Games(string t) { var d = new Dictionary<string, string>(); foreach (Match m in game.Matches(t)) d[m.Groups[1].Value] = m.Value; return d; }
+        static string Bare(string l) { int at = l.IndexOf(" #"); return (at < 0 ? l : l.Substring(0, at)).TrimEnd(); }
+        static bool Tied(string x) { return x.Split('\n').Any(l => tied.IsMatch(Bare(l))); }
+        static HashSet<string> Words(string x)
+        {
+            var r = new HashSet<string>(); string group = ""; foreach (var raw in x.Split('\n').Skip(1))
+            {
+                string l = Bare(raw); if (l.Length > 2 && l.StartsWith("  ") && l[2] != ' ') { group = l.Trim().TrimEnd(':'); continue; } if (Array.IndexOf(groups, group) >= 0 && l.StartsWith("    ")) r.Add(group + " " + l.Trim());
+            }
+            return r;
+        }
+        static string Merge(string old, string fresh, List<string> changed)
+        {
+            if (!old.EndsWith("\n")) old += "\n"; if (!fresh.EndsWith("\n")) fresh += "\n"; var a = Games(old); var b = Games(fresh); if (b.Count < 5000) throw new InvalidDataException("the newer list has only " + b.Count + " games");
+            var known = new HashSet<string>(a.Values.SelectMany(Words)); var take = new Dictionary<string, string>();
+            foreach (var x in b) { string was; var w = Words(x.Value); if (Tied(x.Value) || !w.IsSubsetOf(known)) continue; if (a.TryGetValue(x.Key, out was) && (Tied(was) || w.SetEquals(Words(was)))) continue; take[x.Key] = x.Value; if (was != null || w.Count > 0) changed.Add(x.Key); }
+            string made = game.Replace(old, m => { string v; return take.TryGetValue(m.Groups[1].Value, out v) ? v : m.Value; }); return made + string.Concat(take.Where(x => !a.ContainsKey(x.Key)).Select(x => x.Value));
+        }
+
+        // The core reads its list before it asks for the option that says which one, so the option alone does nothing. This sets what the option would have set, where the
+        // code that reads the option puts its answer. Where that is not found, nothing happens and the core uses its own list.
+        public static void Choose(IntPtr dll, Game g, bool wanted)
+        {
+            try
+            {
+                if (wanted && (!File.Exists(Made) || Mine() && (!Store.Settings.AutoGames || g.State.NoAuto))) wanted = false;
+                long at = Flag(dll); if (at == 0) { if (wanted) Store.Log("Newer fixes: this core does not take them"); return; } Marshal.WriteByte((IntPtr)at, wanted ? (byte)1 : (byte)0); Store.Log("Newer fixes " + (wanted ? "on" : "off"));
+            }
+            catch (Exception e) { Store.Log("Newer fixes: " + e.Message); }
+        }
+        static long Flag(IntPtr dll)
+        {
+            int pe = Marshal.ReadInt32(dll, 0x3c), n = (ushort)Marshal.ReadInt16(dll, pe + 6), sections = pe + 24 + (ushort)Marshal.ReadInt16(dll, pe + 20); byte[] code = null; int codeAt = 0; long name = 0; var word = Encoding.ASCII.GetBytes(Option + "\0"); var writable = new List<Tuple<long, long>>();
+            for (int i = 0; i < n; i++)
+            {
+                int h = sections + i * 40, size = Marshal.ReadInt32(dll, h + 8), rva = Marshal.ReadInt32(dll, h + 12); uint what = (uint)Marshal.ReadInt32(dll, h + 36); if ((what & 0x80000000) != 0) { writable.Add(Tuple.Create((long)rva, (long)rva + size)); continue; }      // 80000000: may be written, 20000000: may be run
+                var b = new byte[size]; if ((what & 0x40000000) == 0) continue; Marshal.Copy(IntPtr.Add(dll, rva), b, 0, size); if ((what & 0x20000000) != 0) { code = b; codeAt = rva; } else if (name == 0) { int p = Find(b, word, 0, size); if (p >= 0) name = (long)rva + p; }
+            }
+            if (code == null || name == 0) return 0; long found = 0;
+            for (int i = 0; i + 7 < code.Length; i++)
+            {
+                if (code[i] != 0x48 || code[i + 1] != 0x8D || (code[i + 2] & 0xC7) != 5 || codeAt + i + 7L + BitConverter.ToInt32(code, i + 3) != name) continue;      // lea register, [name]
+                for (int j = i + 7; j < i + 128 && j + 7 < code.Length; j++)
+                {
+                    if (code[j] == 0x48 && code[j + 1] == 0x8D && (code[j + 2] & 0xC7) == 5) break;      // the next option
+                    if (code[j] != 0x0F || code[j + 1] != 0x94 || code[j + 2] != 0x05) continue; long to = codeAt + j + 7L + BitConverter.ToInt32(code, j + 3); if (!writable.Any(w => to >= w.Item1 && to < w.Item2)) break; if (found != 0 && found != to) return 0; found = to; break;      // sete [flag]
+                }
+            }
+            return found == 0 || Marshal.ReadByte((IntPtr)((long)dll + found)) > 1 ? 0 : (long)dll + found;
+        }
+        static int Find(byte[] b, byte[] what, int from, int to) { for (int i = Array.IndexOf(b, what[0], from, to - from); i >= 0 && i + what.Length <= to; i = Array.IndexOf(b, what[0], i + 1, to - i - 1)) { int j = 1; while (j < what.Length && b[i + j] == what[j]) j++; if (j == what.Length) return i; } return -1; }
+    }
+}

@@ -16,7 +16,7 @@ namespace Lounge
     static class AutoGames
     {
         const string Ps2 = "https://raw.githubusercontent.com/PCSX2/pcsx2/HEAD/bin/resources/GameIndex.yaml", Ps1 = "https://raw.githubusercontent.com/stenzek/duckstation/HEAD/data/resources/gamedb.yaml";
-        public const string Blend = "pcsx2_blending_accuracy", Flat = "flat"; public static readonly string[] Blends = { "Minimum", "Basic", "Medium", "High", "Full", "Maximum" }; const int Least = 5000, Version = 1;
+        public const string Blend = "pcsx2_blending_accuracy", Flat = "flat"; public static readonly string[] Blends = { "Minimum", "Basic", "Medium", "High", "Full", "Maximum" }; const int Least = 5000, Version = 2;
         static volatile Dictionary<string, Dictionary<string, string>> book; static readonly object gate = new object(), fetching = new object(); public static volatile bool Busy;
         static string Saved { get { return Path.Combine(Store.DataDir, "gamesettings.txt"); } }
         public static long When { get { try { return File.Exists(Saved) ? new DateTimeOffset(File.GetLastWriteTimeUtc(Saved)).ToUnixTimeSeconds() : 0; } catch (IOException) { return 0; } } }
@@ -46,7 +46,7 @@ namespace Lounge
         {
             Dictionary<string, string> d; return g == null || g.Serial == null || !Store.Settings.AutoGames || g.State.NoAuto || !Covers(g.Platform) || !Get().TryGetValue(Key(g.Platform, g.Serial), out d) ? none : d;
         }
-        public static int Count(IEnumerable<Game> all) { return all.Count(g => Player.Can(g) && Of(g).Count > 0); }
+        public static int Count(IEnumerable<Game> all) { return all.Count(g => Player.Can(g) && (Of(g).Count > 0 || NewerFixes.Has(g))); }
 
         // ---- fetching
         // Null when nothing newer was there, else what to say. "now" does not wait for the week to pass.
@@ -57,9 +57,10 @@ namespace Lounge
                 lock (fetching) try
                 {
                     string old = File.Exists(Saved) ? File.ReadAllText(Saved) : ""; var tags = Regex.Match(old, "^# version " + Version + " (\\S+) (\\S+)"); if (!now && tags.Success && DateTime.UtcNow - File.GetLastWriteTimeUtc(Saved) < TimeSpan.FromDays(7)) return null; Busy = true;
-                    ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; string t2 = tags.Groups[1].Value, t1 = tags.Groups[2].Value, two = Fetch(Ps2, ref t2), one = Fetch(Ps1, ref t1);
+                    ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; string t2 = tags.Groups[1].Value, t1 = tags.Groups[2].Value; if (!File.Exists(NewerFixes.Raw)) t2 = ""; string two = Fetch(Ps2, ref t2), one = Fetch(Ps1, ref t1);
                     if (two == null && one == null) { File.SetLastWriteTimeUtc(Saved, DateTime.UtcNow); return "The game settings are up to date"; }
                     var lines = old.Split('\n').Where(l => l.StartsWith("1 ") && one == null || l.StartsWith("2 ") && two == null).ToList(); if (two != null) lines.AddRange(Convert(two, "2 ", Two)); if (one != null) lines.AddRange(Convert(one, "1 ", One));
+                    if (two != null) { File.WriteAllText(NewerFixes.Raw + ".new", two, new UTF8Encoding(false)); File.Delete(NewerFixes.Raw); File.Move(NewerFixes.Raw + ".new", NewerFixes.Raw); NewerFixes.Build(Player.Dll(Player.Of("PlayStation 2"))); }
                     string made = "# version " + Version + " " + t2 + " " + t1 + "\n# From the game lists of PCSX2 and DuckStation, for this PC only\n" + string.Join("\n", lines.Select(l => l.TrimEnd('\r'))) + "\n";
                     File.WriteAllText(Saved + ".new", made); File.Delete(Saved); File.Move(Saved + ".new", Saved); book = Read(made); return "Game settings updated";
                 }
@@ -126,7 +127,7 @@ namespace Lounge
                 var m = new List<MenuItemDef>(); var auto = list.Where(c => Player.From(c, g) == 2).ToList(); bool flat = Player.Shapes(u.Platform) && AutoGames.Of(g).ContainsKey(AutoGames.Flat); int known = list.Count(c => Player.Automatic(c, g)) + (flat ? 1 : 0);
                 if (!all)
                 {
-                    if (AutoGames.Covers(g.Platform)) m.Add(I("Automatic settings", () => Player.Auto(g), !Store.Settings.AutoGames ? "Off for all games" : g.State.NoAuto ? "Off" : AutoGames.When == 0 ? "No list yet" : known == 0 ? "On, none needed" : "On, " + known + (known == 1 ? " setting" : " settings"), true));
+                    if (AutoGames.Covers(g.Platform)) m.Add(I("Automatic settings", () => Player.Auto(g), !Store.Settings.AutoGames ? "Off for all games" : g.State.NoAuto ? "Off" : AutoGames.When == 0 ? "No list yet" : known == 0 ? NewerFixes.Has(g) ? "On, newer fixes" : "On, none needed" : "On, " + known + (known == 1 ? " setting" : " settings") + (NewerFixes.Has(g) ? ", newer fixes" : ""), true));
                     if (Player.Shapes(u.Platform)) m.Add(I("Picture shape", () => Player.Turn(g), Player.TurnSay(g), true));
                 }
                 var show = all ? list : auto.Concat(list.Where(c => Player.From(c, g) == 1)).Concat(u.Main.Select(k => list.FirstOrDefault(c => c.Key == k)).Where(c => c != null)).Distinct().ToList();

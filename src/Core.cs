@@ -60,6 +60,7 @@ namespace Lounge
         T F<T>(string name) where T : class { return Marshal.GetDelegateForFunctionPointer(At_(name), typeof(T)) as T; }
         IntPtr Text(string s) { IntPtr p; if (known.TryGetValue(s, out p)) return p; var b = Inside.Text(s); p = Marshal.AllocHGlobal(b.Length); Marshal.Copy(b, 0, p, b.Length); return known[s] = p; }
 
+        public Action<IntPtr> Before;       // called right before a game is loaded
         public Core(string file) { this.file = file; }
         void Open(string system, string saves)
         {
@@ -108,7 +109,7 @@ namespace Lounge
                 }
                 else if (!si.Path) data = File.ReadAllBytes(path); Rom = data; Loadable = path;
                 var g = new GameInfo { Path = Text(path) }; if (!si.Path) { var pin = GCHandle.Alloc(data, GCHandleType.Pinned); pins.Add(pin); g.Data = pin.AddrOfPinnedObject(); g.Size = (UIntPtr)data.Length; }
-                if (!F<LoadCall>("retro_load_game")(ref g)) throw new InvalidDataException(Name + " cannot play this file"); open = true;
+                if (Before != null) Before(dll); if (!F<LoadCall>("retro_load_game")(ref g)) throw new InvalidDataException(Name + " cannot play this file"); open = true;
                 var port = F<PortCall>("retro_set_controller_port_device"); if (Port != 1) { port(0, (uint)Port); port(1, (uint)Port); }
                 AvInfo av; F<AvCall>("retro_get_system_av_info")(out av); heavy = Inside.co_begin(ref av) != 0; New(av, true); if (Rate <= 0) Rate = 44100; run = At_("retro_run"); LoadSave();
                 speaker = new Speaker((int)Math.Round(Rate), Silent); told = true; if (Loaded != null) Loaded(); ready(null); Loop(); Flush(); Store.Log("Played " + Pace); return null;
