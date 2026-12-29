@@ -15,7 +15,7 @@ namespace Lounge
         public void ExtrasMenu()
         {
             menu.CloseAll(); menu.Show("Extras", "", () => new List<MenuItemDef> {
-                I("Surprise me", () => Surprise(null)), I("Collections", ShelvesMenu, Shelves.All.Count == 0 ? "" : Shelves.All.Count.ToString(), true), I("Achievements", () => Go(6)), I("Notifications", NoticeList, Notices.Unseen > 0 ? Notices.Unseen + " new" : "", true), I("Pictures", () => Go(4)), I("Play history", () => Go(5)), I("Ready to play", ReadyMenu, Unready() == 0 ? "All ready" : Unready() + " games cannot start", true), I("Start screensaver", () => saver.Start()) });
+                I("Surprise me", () => Surprise(null)), I("Collections", ShelvesMenu, Shelves.All.Count == 0 ? "" : Shelves.All.Count.ToString(), true), I("Achievements", () => Go(6)), I("Notifications", NoticeList, Notices.Unseen > 0 ? Notices.Unseen + " new" : "", true), I("Pictures", () => Go(4)), I("Play history", () => Go(5)) });
         }
 
         // ---- a game picked by chance. Ones never played come up more often.
@@ -97,15 +97,16 @@ namespace Lounge
 
         void LibraryMenu()
         {
-            menu.Show("Library", "", () => new List<MenuItemDef> {
+            menu.Show("Library", Visible.Count + " games", () => { int bare = All.Count(g => g.Cover == null && Consoles.Of(g.Platform) == null); var m = new List<MenuItemDef> {
                 I("Sort by", () => ((ListPage)page[1]).NextSort(), Store.Settings.Sort, true), I("Rescan library", () => { Toast("Looking for games"); Rescan(true); }), I("Hidden games", () => { Store.Settings.ShowHidden = !Store.Settings.ShowHidden; Store.SaveSettings(); Changed(); }, Store.Settings.ShowHidden ? "Shown" : "Not shown", true),
-                I("Ready to play", ReadyMenu, Unready() == 0 ? "All ready" : Unready() + " games cannot start", true), I("Copy saves after playing", () => { Store.Settings.Backups = !Store.Settings.Backups; Store.SaveSettings(); }, Store.Settings.Backups ? "On" : "Off", true) });
+                I("Ready to play", ReadyMenu, Unready() == 0 ? "All ready" : Unready() + " games cannot start", true), I("Copy saves after playing", () => { Store.Settings.Backups = !Store.Settings.Backups; Store.SaveSettings(); }, Store.Settings.Backups ? "On" : "Off", true) };
+                if (bare > 0) m.Insert(2, I("Find missing covers", () => Confirm("Find " + bare + " missing covers?", "This looks them up online: GOG games by their ID on GOG, the rest by title in the Steam store search.", "Search online", FindCovers), bare.ToString(), true)); return m; });
         }
         void StartMenu()
         {
             menu.Show("Start-up and screensaver", "", () => new List<MenuItemDef> {
                 I("Start with Windows", ToggleStartup, File.Exists(StartupLink) ? "On" : "Off", true), I("Start-up animation", () => { Store.Settings.Intro = !Store.Settings.Intro; Store.SaveSettings(); }, Store.Settings.Intro ? "On" : "Off", true), I("Console intros", () => { Store.Settings.Stings = !Store.Settings.Stings; Store.SaveSettings(); }, Store.Settings.Stings ? "On" : "Off", true),
-                I("Screensaver", () => { var all = new[] { 0, 3, 5, 10, 20 }; Store.Settings.Saver = all[(Array.IndexOf(all, Store.Settings.Saver) + 1) % all.Length]; Store.SaveSettings(); }, Store.Settings.Saver == 0 ? "Off" : "After " + Store.Settings.Saver + " min", true) });
+                I("Screensaver", () => { var all = new[] { 0, 3, 5, 10, 20 }; Store.Settings.Saver = all[(Array.IndexOf(all, Store.Settings.Saver) + 1) % all.Length]; Store.SaveSettings(); }, Store.Settings.Saver == 0 ? "Off" : "After " + Store.Settings.Saver + " min", true), I("Show the screensaver", () => saver.Start()) });
         }
         void MusicMenu(Game g)
         {

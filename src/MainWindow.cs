@@ -47,10 +47,10 @@ namespace Lounge
     class HubPage : Page
     {
         class Item { public string Text, Value; public Action Run; public Game Game; }
-        const double CX = 480, CY = 540, Pitch = 100, H = 78; List<Item> items = new List<Item>(); int index;
+        const double CX = 480, CY = 540, Pitch = 108, H = 78; List<Item> items = new List<Item>(); int index;
         readonly Canvas body = new Canvas(); readonly List<Capsule> rows = new List<Capsule>(); readonly List<Pod> pods = new List<Pod>();
         public HubPage(MainWindow h) : base(h) { Look.Changed += l => { foreach (var r in rows) r.Corners(); }; Children.Add(body); }
-        public override string[] Hints { get { return new[] { "Accept|Select", "Discord|Discord", "Menu|Settings" }; } }
+        public override string[] Hints { get { return new[] { "Accept|Select", "Discord|Discord" }; } }
         public override void Reload()
         {
             string keep = index < items.Count ? items[index].Text : null; var v = Host.Visible; items = new List<Item>();
@@ -58,10 +58,9 @@ namespace Lounge
             if (last != null) items.Add(new Item { Text = "Continue", Value = last.Title, Game = last, Run = () => Host.Play(last) });
             items.Add(new Item { Text = "Games", Value = v.Count.ToString(), Run = () => Host.OpenList(ListPage.All) });
             items.Add(new Item { Text = "Systems", Value = Host.Platforms().Count().ToString(), Run = () => Host.Go(3) });
-            items.Add(new Item { Text = "Recent", Run = () => Host.OpenList(ListPage.Recent) });
-            items.Add(new Item { Text = "Favourites", Value = v.Count(g => g.State.Fav).ToString(), Run = () => Host.OpenList(ListPage.Favs) });
-            items.Add(new Item { Text = "Extras", Value = Notices.Unseen > 0 ? Notices.Unseen + " new" : null, Run = () => Host.ExtrasMenu() });
+            int favs = v.Count(g => g.State.Fav); if (favs > 0) items.Add(new Item { Text = "Favourites", Value = favs.ToString(), Run = () => Host.OpenList(ListPage.Favs) });
             items.Add(new Item { Text = "Search", Run = () => Host.Go(2) });
+            items.Add(new Item { Text = "Extras", Value = Notices.Unseen > 0 ? Notices.Unseen + " new" : null, Run = () => Host.ExtrasMenu() });
             items.Add(new Item { Text = "Settings", Run = () => Host.SystemMenu() });
             index = Math.Max(0, items.FindIndex(i => i.Text == keep)); body.Children.Clear(); rows.Clear(); pods.Clear();
             for (int i = 0; i < items.Count; i++)
@@ -529,25 +528,36 @@ namespace Lounge
                 }
                 m.Add(I("Add games", AddMenu, null, true));
                 m.Add(I("Library", LibraryMenu, null, true));
-                m.Add(I("Home button", () => { Store.Settings.Home = !Store.Settings.Home; Store.SaveSettings(); }, Store.Settings.Home ? "Opens the overlay" : "Left alone", true));
-                int bare = All.Count(g => g.Cover == null && Consoles.Of(g.Platform) == null);
-                if (bare > 0) m.Add(I("Find missing covers", () => Confirm("Find " + bare + " missing covers?", "This looks them up online: GOG games by their ID on GOG, the rest by title in the Steam store search.", "Search online", FindCovers), bare.ToString(), true));
-                m.Add(I("Emulators", EmulatorsMenu, null, true));
-                m.Add(I("TheGamesDB", GamesDbMenu, GamesDb.Busy ? "Working" : !GamesDb.Ready ? "Not set up" : "On", true));
-                m.Add(I("RetroAchievements", RetroMenu, Retro.Ready ? "On" : "Not set up", true));
-                m.Add(I("Cores", CoresMenu, Cores.Busy ? "Working" : Player.Units.Count(Cores.Here) + " of " + Player.Units.Length, true));
-                m.Add(I("Automatic game settings", () => { Store.Settings.AutoGames = !Store.Settings.AutoGames; Store.SaveSettings(); if (Store.Settings.AutoGames) UpdateGames(false); }, Store.Settings.AutoGames ? "On" : "Off", true)); m.Add(I("Update game settings", () => UpdateGames(true), AutoGames.Busy ? "Updating" : AutoGames.When == 0 ? "Never" : Ui.Ago(AutoGames.When), true));
-                m.Add(I("Update anti-cheat list", UpdateAntiCheat, AntiCheat.Busy ? "Updating" : AntiCheat.When == 0 ? "Built-in copy" : Ui.Ago(AntiCheat.When)));
-                m.Add(I("Discord", DiscordMenu, !Discord.Ready ? "Not set up" : Store.Settings.Discord ? "On" : "Off", true));
+                m.Add(I("Cores and emulators", PlayersMenu, Cores.Busy ? "Working" : null, true));
+                m.Add(I("Accounts", AccountsMenu, null, true));
                 m.Add(I("Notifications", NewsMenu, Store.Settings.Notices ? "On" : "Off", true));
                 m.Add(I("Sounds", SoundMenu, null, true));
                 m.Add(I("Start-up and screensaver", StartMenu, null, true));
-                m.Add(I("Record stutter", RecordFrames, Frames.On ? "Recording" : "30 seconds"));
+                m.Add(I("More", MoreMenu, Frames.On ? "Recording" : null, true));
                 m.Add(I("Power", () => menu.Show("Power", "", () => new List<MenuItemDef> {
                     I("Sleep", () => { if (!test) Native.SetSuspendState(false, false, false); }),
                     I("Restart", () => Confirm("Restart the PC?", "", "Restart", () => Shutdown("/r")), null, true), I("Shut down", () => Confirm("Shut down the PC?", "", "Shut down", () => Shutdown("/s")), null, true) }), null, true));
                 m.Add(I("Exit to desktop", Leave)); return m;
             });
+        }
+        void PlayersMenu()
+        {
+            menu.Show("Cores and emulators", "What plays the games of old consoles.", () => new List<MenuItemDef> {
+                I("Cores", CoresMenu, Cores.Busy ? "Working" : Player.Units.Count(Cores.Here) + " of " + Player.Units.Length, true), I("Emulators", EmulatorsMenu, null, true),
+                I("Automatic game settings", () => { Store.Settings.AutoGames = !Store.Settings.AutoGames; Store.SaveSettings(); if (Store.Settings.AutoGames) UpdateGames(false); }, Store.Settings.AutoGames ? "On" : "Off", true),
+                I("Update game settings", () => UpdateGames(true), AutoGames.Busy ? "Updating" : AutoGames.When == 0 ? "Never" : Ui.Ago(AutoGames.When), true) });
+        }
+        void AccountsMenu()
+        {
+            menu.Show("Accounts", "Lounge works without them.", () => new List<MenuItemDef> {
+                I("Discord", DiscordMenu, !Discord.Ready ? "Not set up" : Store.Settings.Discord ? "On" : "Off", true), I("RetroAchievements", RetroMenu, Retro.Ready ? "On" : "Not set up", true),
+                I("TheGamesDB", GamesDbMenu, GamesDb.Busy ? "Working" : !GamesDb.Ready ? "Not set up" : "On", true) });
+        }
+        void MoreMenu()
+        {
+            menu.Show("More", "", () => new List<MenuItemDef> {
+                I("Home button", () => { Store.Settings.Home = !Store.Settings.Home; Store.SaveSettings(); }, Store.Settings.Home ? "Opens the overlay" : "Left alone", true),
+                I("Update anti-cheat list", UpdateAntiCheat, AntiCheat.Busy ? "Updating" : AntiCheat.When == 0 ? "Built-in copy" : Ui.Ago(AntiCheat.When)), I("Record stutter", RecordFrames, Frames.On ? "Recording" : "30 seconds") });
         }
         void UpdateAntiCheat()
         {
