@@ -36,7 +36,7 @@ namespace Lounge
     class Surround : Window
     {
         readonly Frame root = new Frame(); public IntPtr Handle;
-        public Surround() { Title = "Lounge"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true; Background = Brushes.Black; WindowStartupLocation = WindowStartupLocation.Manual; UseLayoutRounding = true; Content = root; SourceInitialized += (s, e) => { Handle = new WindowInteropHelper(this).Handle; Native.NeverActivate(Handle); }; Closing += (s, e) => { if (!Done) e.Cancel = true; }; }
+        public Surround() { Title = "Lounge"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true; Background = Brushes.Black; WindowStartupLocation = WindowStartupLocation.Manual; UseLayoutRounding = true; Content = root; SourceInitialized += (s, e) => { Handle = new WindowInteropHelper(this).Handle; Native.NeverActivate(Handle); Native.Still(Handle); }; Closing += (s, e) => { if (!Done) e.Cancel = true; }; }
         public bool Done; public const double Top0 = 146, High = 790, Rim = 12;
         // Where the game goes, in the 1080-high layout.
         public static Rect Hole(double wide, double aspect) { double w = Math.Min(High * aspect, wide - 160); return new Rect((wide - w) / 2, Top0 + (High - w / aspect) / 2, w, w / aspect); }

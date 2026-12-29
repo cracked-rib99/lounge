@@ -294,7 +294,7 @@ namespace Lounge
 
             if (Fell != null) Loaded += (x, y) => { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; t.Tick += (s, e) => { t.Stop(); Toast(Fell + " stopped because of a fault in its core. Lounge was started again"); }; t.Start(); };
             SizeChanged += (s, e) => Fit(); Loaded += (s, e) => { Fit(); Orb.MoveTo(Mid, 440, test ? 460 : 8, 1); if (!test && Store.Settings.Intro && Fell == null) { intro.Play(Orb, splash, Mid); Ui.From((UIElement)clock.Parent, OpacityProperty, 0, 1, 900, 1700); Fade(1, 0, 300); } else if (!test) { Orb.MoveTo(Mid, 440, 460, 1000); Orb.Kick(true); Ui.From(splash, OpacityProperty, 0, 1, 600, 450); Fade(1, 0, 500); } Rescan(false); };
-            SourceInitialized += (s, e) => { handle = new WindowInteropHelper(this).Handle; Scanlines.Window = handle; if (!test || OnScreen || Big) pacer = new Display.Pacer(handle); };
+            SourceInitialized += (s, e) => { handle = new WindowInteropHelper(this).Handle; Native.Still(handle); Scanlines.Window = handle; if (!test || OnScreen || Big) pacer = new Display.Pacer(handle); };
             Activated += async (s, e) => { front = true; Hear(); if (InGame) Player.Now.Calm(); else { Orb.Run(Look.Now == Look.Xbox); scenery.Run(true); clock.Run(true); Pace(true); } if (panel.Open) { await Task.Delay(250); if (front) panel.Raise(); } }; Deactivated += (s, e) => { front = false; Hear(); Orb.Run(false); scenery.Run(false); clock.Run(false); Pace(false); };   // no drawing behind a game
             menu.Chose = () => Orb.Kick();
             PreviewKeyDown += OnKey; PreviewTextInput += (s, e) => { if (!Blocked && page[tab].Typed(e.Text)) e.Handled = true; };

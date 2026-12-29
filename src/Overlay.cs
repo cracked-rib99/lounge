@@ -57,7 +57,7 @@ namespace Lounge
 
             panel.Scale = () => Scale(); panel.Glyph = a => Glyph(a); panel.PadMode = () => PadMode(); panel.Say = Say; panel.Cover = on => { hints.Visibility = box.Visibility = on ? Visibility.Hidden : Visibility.Visible; pad.Opacity = on ? 0 : 1; };
             panel.Restored = w => Native.Under(w, behind); panel.ToFront = () => { if (open) { Native.Float(me); Native.Focus(me); } };
-            SourceInitialized += (s, e) => me = new WindowInteropHelper(this).Handle;
+            SourceInitialized += (s, e) => { me = new WindowInteropHelper(this).Handle; Native.Still(me); };
             Closing += (s, e) => { e.Cancel = true; Resume(); };                              // Alt+F4 means back to the game; when Lounge itself exits, this is ignored
             PreviewKeyDown += OnKey; MouseWheel += (s, e) => { Mode(false); if (!panel.Open) Do(e.Delta > 0 ? Act.Up : Act.Down); };
             watch.Tick += (s, e) => Watch();

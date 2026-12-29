@@ -42,15 +42,17 @@ namespace Lounge
         static void Ok(int r, string what) { if (r < 0) throw new COMException(what, r); }
 
         // Every pixel of the game gets the same width, whatever the size: only the edge between two is blended. Smooth blends all of it.
-        const string Shader = @"Texture2D t : register(t0); SamplerState s : register(s0); cbuffer c : register(b0) { float2 src; float2 scale; float smooth; float level; float2 part; float lines; float dark; float bright; };
+        const string Shader = @"Texture2D t : register(t0); SamplerState s : register(s0); cbuffer c : register(b0) { float2 src; float2 scale; float smooth; float level; float2 part; float lines; float dark; float bright; float rim; };
 struct P { float4 at : SV_Position; float2 uv : TEXCOORD0; };
 P vs(uint i : SV_VertexID) { P p; p.uv = float2((i << 1) & 2, i & 2); p.at = float4(p.uv * float2(2, -2) + float2(-1, 1), 0, 1); return p; }
 float4 ps(P p) : SV_Target { float2 x = p.uv * src; float2 f = frac(x) - .5; float2 flat = .5 - .5 / scale; float2 e = (f - clamp(f, -flat, flat)) * scale + .5; float2 at = min(smooth > 0 ? p.uv : (floor(x) + e) / src, 1 - .5 / src); if (part.y < 0) at.y = 1 - at.y; at *= abs(part); float3 c = t.Sample(s, at).rgb;
 if (lines > 0) { float gap = pow(.5 + .5 * cos(6.2831853 * (p.at.y - (lines == 3 ? .5 : 0)) / lines), 1.5); c = saturate(c * bright * (1 - dark * gap * (1 - .45 * dot(c, float3(.299, .587, .114))))); }     // what is bright glows into the gap, as on a tube
+float2 edge = min(p.uv, 1 - p.uv) / fwidth(p.uv); edge = smoothstep(rim * .2, rim, edge); c *= edge.x * edge.y;      // cores leave seams along the edge of an enlarged picture: its last pixels fade into black
 return float4(c * level, 1); }";
 
         IntPtr window, chain, device, context, target, texture, view, sampler, constants, vs, ps; int wide, high, texWide, texHigh, tries; byte[] pixels = new byte[0]; readonly float[] numbers = new float[12]; double hertz; long asked; readonly Stopwatch clock = Stopwatch.StartNew(); long shown = -1; bool smoothed, hard; volatile bool failed;
         public bool Failed { get { return failed; } }                 // then WPF draws
+        const float Rim = .0095f;                                     // how far the dark edge reaches in, of the height: 20 pixels in 4K, of which 4 are black
         public const int Rise = 3000;                                 // a game comes out of the dark, in ms from its first picture; it runs as usual meanwhile
         public bool Used { get { return shown >= 0; } }
         public Display() { IsHitTestVisible = false; Focusable = false; }
@@ -164,7 +166,7 @@ return float4(c * level, 1); }";
                 if (chain != IntPtr.Zero && c.Hard && !hard) Close(); hard = c.Hard; if (chain == IntPtr.Zero) { Open(c); if (shown < 0) shown = clock.ElapsedMilliseconds; } Box r; GetClientRect(window, out r); int w = Math.Max(8, r.R), h = Math.Max(8, r.B);
                 if (w != wide || h != high) { IntPtr none = IntPtr.Zero; V<SetT>(context, 33)(context, 0, ref none, IntPtr.Zero); Free(ref target); Ok(V<Resize>(chain, 13)(chain, 0, w, h, 0, 0), "size"); wide = w; high = h; Target(); }
                 IntPtr show = c.View; if (!hard) { Fill(c); show = view; } var better = Sharper(c, show); bool plain = better != IntPtr.Zero; if (plain) show = better;      // plain: only the part that is used, and the right way up
-                smoothed = Store.Settings.SmoothCore; numbers[0] = c.Wide; numbers[1] = c.High; numbers[2] = Math.Max(1, wide / (float)c.Wide); numbers[3] = Math.Max(1, high / (float)c.High); numbers[6] = hard && !plain ? c.Wide / (float)c.TexWide : 1; numbers[7] = hard && !plain ? (c.Flip ? -1 : 1) * c.High / (float)c.TexHigh : 1; numbers[4] = smoothed ? 1 : 0; numbers[8] = Scanlines.For(c.High, high); numbers[9] = Scanlines.Dark; numbers[10] = Scanlines.Bright; float t = Math.Min(1, (clock.ElapsedMilliseconds - shown) / (float)Rise); numbers[5] = t * t * (3 - 2 * t);
+                smoothed = Store.Settings.SmoothCore; numbers[0] = c.Wide; numbers[1] = c.High; numbers[2] = Math.Max(1, wide / (float)c.Wide); numbers[3] = Math.Max(1, high / (float)c.High); numbers[6] = hard && !plain ? c.Wide / (float)c.TexWide : 1; numbers[7] = hard && !plain ? (c.Flip ? -1 : 1) * c.High / (float)c.TexHigh : 1; numbers[4] = smoothed ? 1 : 0; numbers[8] = Scanlines.For(c.High, high); numbers[9] = Scanlines.Dark; numbers[10] = Scanlines.Bright; numbers[11] = Rim * high; float t = Math.Min(1, (clock.ElapsedMilliseconds - shown) / (float)Rise); numbers[5] = t * t * (3 - 2 * t);
                 var pin = GCHandle.Alloc(numbers, GCHandleType.Pinned); try { V<Update>(context, 48)(context, constants, 0, IntPtr.Zero, pin.AddrOfPinnedObject(), 0, 0); } finally { pin.Free(); }
                 var v = new View { W = wide, H = high, Far = 1 }; V<SetT>(context, 33)(context, 1, ref target, IntPtr.Zero); V<SetV>(context, 44)(context, 1, ref v); V<Void1>(context, 24)(context, 4); V<VoidP>(context, 17)(context, IntPtr.Zero); V<SetP>(context, 11)(context, vs, IntPtr.Zero, 0); V<SetP>(context, 9)(context, ps, IntPtr.Zero, 0);
                 V<SetN>(context, 8)(context, 0, 1, ref show); V<SetN>(context, 10)(context, 0, 1, ref sampler); V<SetN>(context, 16)(context, 0, 1, ref constants); V<Void2>(context, 13)(context, 3, 0); var want = Wanted; if (want != null) { Wanted = null; want(Grab()); }

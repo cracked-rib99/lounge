@@ -68,6 +68,9 @@ namespace Lounge
         [StructLayout(LayoutKind.Sequential)] struct ScreenPoint { public int X, Y; }
         [DllImport("user32.dll")] static extern bool GetCursorPos(out ScreenPoint p);
         public static int KeyAt(int scan) { return (int)MapVirtualKey((uint)scan, 1); }      // the key in that place, whatever the layout
+        // Windows grows a window from small when it opens and shrinks it when it closes. Over a game that looks as if the game were put away.
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int what, ref int v, int size);
+        public static void Still(IntPtr h) { int on = 1, r = DwmSetWindowAttribute(h, 3, ref on, 4); if (r < 0) Store.Log("Still: 0x" + r.ToString("X8")); }
         public static void PutAway(IntPtr h) { ShowWindow(h, 7); }       // minimised, without the focus going anywhere
         public static int ScreenWidth { get { return GetSystemMetrics(0); } }
         public static int ScreenHeight { get { return GetSystemMetrics(1); } }
