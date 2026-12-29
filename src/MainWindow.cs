@@ -315,7 +315,7 @@ namespace Lounge
             if (!test)
             {
                 pads.IsForeground = () => front && !(Player.Now != null && Player.Now.Shown) || panel.Live || over.Live; pads.Pointing = () => panel.Pointing || over.Pointing;
-                pads.OnAct = a => Post(() => { if (a == Act.Home) { HomeButton(); return; } if (a == Act.Summon) { if (OpenOver()) return; panel.Close(); Native.Focus(handle); SystemMenu(); return; } Native.SetThreadExecutionState(3); if (Stir()) return; SetMode(true); Handle(a); });
+                pads.OnAct = a => Post(() => { if (a == Act.Home) { HomeButton(); return; } if (a == Act.Summon) { if (OpenOver()) return; panel.Close(); Native.Focus(handle); SystemMenu(); return; } Native.SetThreadExecutionState(3); if (Stir()) return; FromPad(a); });
                 pads.OnStick = () => Post(() => { Native.SetThreadExecutionState(3); if (Stir()) return; SetMode(true); Stick(); });
                 pads.Start(); GiveBack(); AntiCheat.Update(); if (Store.Settings.AutoGames) UpdateGames(false);
             }
@@ -426,7 +426,7 @@ namespace Lounge
             hints.Children.Clear(); if (!Loaded_) return;
             foreach (var h in page[tab].Hints)
             {
-                var p = h.Split('|'); foreach (var a in p[0].Split('+')) hints.Children.Add(Glyph((Act)Enum.Parse(typeof(Act), a)));
+                var p = h.Split('|'); foreach (var a in p[0].Split('+')) { var act = (Act)Enum.Parse(typeof(Act), a); hints.Children.Add(Glyph(PadMode ? Swap(act) : act)); }
                 var t = Ui.T(p[1], 22, Ui.Body); t.Margin = new Thickness(6, 0, 30, 0); t.VerticalAlignment = VerticalAlignment.Center; hints.Children.Add(t);
                 if (p[0] == "Search") { t.Cursor = Cursors.Hand; t.MouseLeftButtonUp += (s, e) => { if (!Blocked) Handle(Act.Search); }; }
             }
@@ -688,6 +688,9 @@ namespace Lounge
         }
 
         void OpenDiscord() { menu.CloseAll(); Sound.Ok(); panel.Show(handle); }
+        // On a page the controller searches with Y, and opens the options with the right stick. Menus, the keyboard and the panels keep Y as it is.
+        static Act Swap(Act a) { return a == Act.Options ? Act.Search : a == Act.Search ? Act.Options : a; }
+        void FromPad(Act a) { SetMode(true); Handle(over.Open || Blocked ? a : Swap(a)); }
         void Handle(Act a)
         {
             if (Frames.On) Frames.Did(a); Display.Pacer.Hurry();
@@ -815,6 +818,7 @@ namespace Lounge
                 else if (s == "real") runner.DryRun = false;
                 else if (s == "focus") { bool was = front, ok = Native.Focus(handle); await Task.Delay(200); Store.Log("focus: before=" + was + " returned=" + ok + " active=" + front); }
                 else if (s.StartsWith("wait:")) await Task.Delay(int.Parse(s.Substring(5)));
+                else if (s.StartsWith("pad:")) FromPad((Act)Enum.Parse(typeof(Act), s.Substring(4)));
                 else Handle((Act)Enum.Parse(typeof(Act), s));
                 await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
             }
