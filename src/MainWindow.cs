@@ -134,7 +134,7 @@ namespace Lounge
             list.Changed = () => { box.Show(list.Current); count.Text = list.Items.Count == 0 ? "" : list.Index + 1 + " of " + list.Items.Count; Host.Hear(); };
             list.Chosen = Host.Play; list.Options = Host.GameMenu; list.Note = g => filters[filter] == Recent ? Ui.Ago(g.LastPlayed) : Own(filters[filter]) ? (g.Minutes > 0 ? Ui.Hours(g) : "") : g.Platform;
         }
-        public override string[] Hints { get { var h = new List<string> { "Accept|Play", "Fav|Favourite", "Options|Options", "Left+Right|Page", "PrevFilter+NextFilter|Category", "Search|Search", "Back|Back" }; if (Host.PadMode) h.Insert(5, "Spin|Spin case"); return h.ToArray(); } }
+        public override string[] Hints { get { var h = new List<string> { "Accept|Play", "Fav|Favourite", "Options|Options", "Left+Right|Page", "PrevFilter+NextFilter|Category", "Back|Back" }; if (Host.PadMode) h.Insert(5, "Spin|Spin case"); return h.ToArray(); } }
         public void Spin(Func<Vector> stick) { box.Spin(stick); }
         public override void Arrive() { box.Wake(); Ui.SlideIn(title, -80, 320, 120); Ui.SlideIn(bar, -80, 320, 170); Ui.Unfold(left, 300, 100); Ui.Unfold(right, 300, 190); list.Cascade(70, 230); Ui.From(count, OpacityProperty, 0, 1, 240, 300); }
         void Turn(bool next) { filter = (filter + (next ? 1 : filters.Count - 1)) % filters.Count; Sound.Move(); Apply(null); list.Cascade(next ? 110 : -110); Ui.SlideIn(title, next ? 60 : -60, 240); Ui.SlideIn(box, next ? 60 : -60, 260); }
@@ -187,7 +187,7 @@ namespace Lounge
     {
         const string Keys = "abcdefghijklmnopqrstuvwxyz0123456789";
         readonly GameList list = new GameList(12) { Active = false }; readonly List<Border> keys = new List<Border>(); readonly TextBlock query = Ui.T("", 38, null, true), count = Ui.T("", 24, Ui.Dim);
-        readonly Grid left, right; readonly TextBlock head = Ui.Head("Search", 50); string text = ""; int key; bool inList; public bool InList { get { return inList; } } public int From;      // the page Back returns to
+        readonly Grid left, right; readonly TextBlock head = Ui.Head("Search", 50); string text = ""; int key; bool inList; public bool InList { get { return inList; } }
         public void Letters() { inList = false; Paint(); }
 
         public SearchPage(MainWindow h) : base(h)
@@ -247,7 +247,7 @@ namespace Lounge
             else if (a == Act.Down) { if (k < 30) k += 6; else if (k < 36) k = k < 33 ? 36 : 37; }
             else if (a == Act.Accept) { Press(); return; }
             else if (a == Act.Fav) { Delete(); return; }
-            else if (a == Act.Back) { Sound.Back(); Host.Go(From); return; }
+            else if (a == Act.Back) { Sound.Back(); Host.Go(0); return; }
             if (k != key) { key = k; Sound.Move(); Paint(); }
         }
     }
@@ -426,7 +426,7 @@ namespace Lounge
             hints.Children.Clear(); if (!Loaded_) return;
             foreach (var h in page[tab].Hints)
             {
-                var p = h.Split('|'); foreach (var a in p[0].Split('+')) { var act = (Act)Enum.Parse(typeof(Act), a); hints.Children.Add(Glyph(PadMode ? Swap(act) : act)); }
+                var p = h.Split('|'); foreach (var a in p[0].Split('+')) { var act = (Act)Enum.Parse(typeof(Act), a); hints.Children.Add(Glyph(PadMode && act == Act.Search ? Act.Options : act)); }
                 var t = Ui.T(p[1], 22, Ui.Body); t.Margin = new Thickness(6, 0, 30, 0); t.VerticalAlignment = VerticalAlignment.Center; hints.Children.Add(t);
                 if (p[0] == "Search") { t.Cursor = Cursors.Hand; t.MouseLeftButtonUp += (s, e) => { if (!Blocked) Handle(Act.Search); }; }
             }
@@ -436,7 +436,7 @@ namespace Lounge
         {
             bool search = tab == 2;
             string s = PadMode
-                ? new Dictionary<Act, string> { { Act.Accept, "A" }, { Act.Back, "B" }, { Act.Fav, "X" }, { Act.Options, "Y" }, { Act.Menu, "\uE700" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "L" }, { Act.NextFilter, "R" }, { Act.PrevTab, "LB" }, { Act.NextTab, "RB" }, { Act.Spin, "RS" }, { Act.Search, "R3" }, { Act.Discord, "View" } }[a]
+                ? new Dictionary<Act, string> { { Act.Accept, "A" }, { Act.Back, "B" }, { Act.Fav, "X" }, { Act.Options, "Y" }, { Act.Menu, "\uE700" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "L" }, { Act.NextFilter, "R" }, { Act.PrevTab, "LB" }, { Act.NextTab, "RB" }, { Act.Spin, "RS" }, { Act.Discord, "View" } }[a]
                 : new Dictionary<Act, string> { { Act.Accept, "Enter" }, { Act.Back, "Esc" }, { Act.Fav, search ? "F2" : "F" }, { Act.Options, search ? "F3" : "O" }, { Act.Menu, "F1" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "[" }, { Act.NextFilter, "]" }, { Act.Search, "S" }, { Act.Discord, "F5" } }[a];
             if (!PadMode && a == Act.Fav && search && !((SearchPage)page[2]).InList) s = "Backspace";
             bool jewel = PadMode && a >= Act.Accept && a <= Act.Fav; var t = Ui.T(s, jewel ? 19 : 17, jewel ? Brushes.White : Ui.Bright, true); if (s[0] > 0xE000) t.FontFamily = Ui.Icons;
@@ -688,9 +688,8 @@ namespace Lounge
         }
 
         void OpenDiscord() { menu.CloseAll(); Sound.Ok(); panel.Show(handle); }
-        // On a page the controller searches with Y, and opens the options with the right stick. Menus, the keyboard and the panels keep Y as it is.
-        static Act Swap(Act a) { return a == Act.Options ? Act.Search : a == Act.Search ? Act.Options : a; }
-        void FromPad(Act a) { SetMode(true); Handle(over.Open || Blocked ? a : Swap(a)); }
+        // On the main menu Y searches; everywhere else it opens the options.
+        void FromPad(Act a) { SetMode(true); Handle(a == Act.Options && tab == 0 && !over.Open && !Blocked ? Act.Search : a); }
         void Handle(Act a)
         {
             if (Frames.On) Frames.Did(a); Display.Pacer.Hurry();
@@ -699,8 +698,7 @@ namespace Lounge
             if (!Loaded_) { if (a == Act.Accept || a == Act.Back || a == Act.Menu) { skipped = true; intro.Skip(); } return; }
             if (panel.Open) panel.Do(a); else if (naming.Open) naming.Do(a); else if (a == Act.Discord) OpenDiscord(); else if (menu.Open) menu.Do(a); else if (a == Act.Menu) SystemMenu(); else if (a == Act.Search) FindGame(); else page[tab].Do(a);
         }
-        // From any page; Back returns to it.
-        void FindGame() { var s = (SearchPage)page[2]; Sound.Ok(); if (tab == 2) { s.Letters(); return; } s.From = tab; Go(2); s.Letters(); }
+        void FindGame() { if (tab != 0) return; Sound.Ok(); Go(2); ((SearchPage)page[2]).Letters(); }
         void OnMouse(object s, MouseEventArgs e)
         {
             var p = e.GetPosition(this); MouseReallyMoved = lastMouse.X >= 0 && (Math.Abs(p.X - lastMouse.X) > 1 || Math.Abs(p.Y - lastMouse.Y) > 1); lastMouse = p;
@@ -717,7 +715,7 @@ namespace Lounge
                 case Key.PageUp: a = tab == 1 ? Act.Left : Act.None; break; case Key.PageDown: a = tab == 1 ? Act.Right : Act.None; break; case Key.Tab: a = (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? Act.PrevTab : Act.NextTab; break;
                 case Key.OemOpenBrackets: a = Act.PrevFilter; break; case Key.OemCloseBrackets: a = Act.NextFilter; break;
                 case Key.Back: if (typing) { page[2].Typed("\b"); e.Handled = true; return; } a = Act.Back; break;
-                case Key.F: if (!typing) a = Act.Fav; break; case Key.O: if (!typing) a = Act.Options; break; case Key.S: if (!typing) a = Act.Search; break;
+                case Key.F: if (!typing) a = Act.Fav; break; case Key.O: if (!typing) a = Act.Options; break; case Key.S: if (tab == 0) a = Act.Search; break;
             }
             if (a != Act.None) { e.Handled = true; if (e.IsRepeat && a > Act.Right) return; Handle(a); }
         }

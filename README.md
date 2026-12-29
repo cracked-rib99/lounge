@@ -41,9 +41,9 @@ To set your own, open a game's options and choose **Set cover**: pick a recent p
 | Play | A | Enter |
 | Back | B | Esc |
 | Favourite | X | F (F2 in Search) |
-| Options | Press the right stick | O (F3 in Search) |
-| Set up a console (in Systems) | Press the right stick | O |
-| Search | Y | S |
+| Options | Y | O (F3 in Search) |
+| Set up a console (in Systems) | Y | O |
+| Search (on the main menu) | Y | S |
 | Settings | Menu | F1 |
 | Spin the game case | Right stick | |
 | Switch category | LT / RT or LB / RB | [ / ] or Tab |

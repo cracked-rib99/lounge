@@ -210,7 +210,6 @@ namespace Lounge
                     if ((down & 0x4000) != 0) OnAct(Act.Fav);
                     if ((down & 0x8000) != 0) OnAct(Act.Options);
                     if ((down & 0x0010) != 0) OnAct(Act.Menu);
-                    if ((down & 0x0080) != 0) OnAct(Act.Search);
                     if ((down & 0x0100) != 0) OnAct(Act.PrevTab);
                     if ((down & 0x0200) != 0) OnAct(Act.NextTab);
                     if ((down & 0x10000) != 0) OnAct(Act.PrevFilter);
