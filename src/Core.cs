@@ -97,7 +97,7 @@ namespace Lounge
         [HandleProcessCorruptedStateExceptions]                       // a fault inside the core ends the game, not Lounge
         string Life(string system, string saves, Action<string> ready, Func<string> start)
         {
-            bool open = false, told = false; string temp = null; var pins = new List<GCHandle>();
+            bool open = false, told = false; string temp = null; var ahead = new Ahead(); var pins = new List<GCHandle>();
             try
             {
                 if (!File.Exists(rom)) throw new FileNotFoundException(Path.GetFileName(rom) + " is not there any more"); string path = start == null ? rom : start();
@@ -112,7 +112,7 @@ namespace Lounge
                 if (Before != null) Before(dll); if (!F<LoadCall>("retro_load_game")(ref g)) throw new InvalidDataException(Name + " cannot play this file"); open = true;
                 var port = F<PortCall>("retro_set_controller_port_device"); if (Port != 0) { port(0, (uint)Port); port(1, (uint)Port); }
                 AvInfo av; F<AvCall>("retro_get_system_av_info")(out av); heavy = Inside.co_begin(ref av) != 0; New(av, true); if (Rate <= 0) Rate = 44100; run = At_("retro_run"); LoadSave();
-                speaker = new Speaker((int)Math.Round(Rate), Silent); told = true; if (Loaded != null) Loaded(); ready(null); Loop(); Flush(); Store.Log("Played " + Pace); return null;
+                speaker = new Speaker((int)Math.Round(Rate), Silent); told = true; if (Loaded != null) Loaded(); ahead.Start(path); ready(null); Loop(); Flush(); Store.Log("Played " + Pace); return null;
             }
             catch (Exception e)
             {
@@ -121,7 +121,7 @@ namespace Lounge
             }
             finally
             {
-                try { if (Leaving != null) Leaving(); } catch (Exception e) { Store.Log("Core: " + e.Message); }
+                ahead.Stop(); try { if (Leaving != null) Leaving(); } catch (Exception e) { Store.Log("Core: " + e.Message); }
                 try { if (Screen != null) Screen.Close(); } catch (Exception e) { Store.Log("Display: " + e.Message); }
                 try { if (dll != IntPtr.Zero) { Inside.co_end(); if (open) F<Plain>("retro_unload_game")(); F<Plain>("retro_deinit")(); } } catch (Exception e) { Store.Log("Core: " + e.Message); dll = IntPtr.Zero; }
                 Rom = null; Hard = false; View = IntPtr.Zero; foreach (var p in pins) p.Free(); if (dll != IntPtr.Zero) Shut(); if (temp != null) try { File.Delete(temp); } catch (IOException) { }
@@ -172,7 +172,11 @@ namespace Lounge
                 bool along = every >= 1 && every <= 4 && Math.Abs(hz / every / Fps - 1) < .012 && !Fast && !never && now > apart; double due = along ? last + .6 / Fps : next;
                 if (!along) { if (next == 0 || now - next > .1) due = next = now; }
                 while ((now = clock.ElapsedTicks / tick) < due) if (due - now > .002) Thread.Sleep(1); else Thread.SpinWait(40);
-                if (along && last > 0) { gaps.Add(now - last); if (now - last > (every + .5) / hz) late++; if (gaps.Count == 45) { gaps.Sort(); double mid = gaps[22] * hz / every; gaps.Clear(); if (Math.Abs(mid - 1) > .08) { never = mid < 1; apart = now + 20; next = 0; if (free == 0) Store.Log("Display: the screen does not set the pace (" + mid.ToString("0.00") + ")"); } } }
+                if (along && last > 0) { gaps.Add(now - last); if (now - last > (every + .5) / hz) late++; if (gaps.Count == 45)
+                {
+                    // Only one picture waits in line, so along with the screen the processor and the card work one after the other: a game that needs more than a moment of both misses its turn again and again. By the clock they work side by side.
+                    if (gaps.Count(x => x > (every + .5) / hz) >= 6) { never = true; next = 0; Store.Log("Display: the screen holds the game back"); }
+                    gaps.Sort(); double mid = gaps[22] * hz / every; gaps.Clear(); if (Math.Abs(mid - 1) > .08) { never |= mid < 1; apart = now + 20; next = 0; if (free == 0) Store.Log("Display: the screen does not set the pace (" + mid.ToString("0.00") + ")"); } } }
                 // Too quick means nothing holds the pictures back, as on a screen with a variable refresh rate: every new try would make the game race for a moment, so there is none.
                 last = now; if (along) step++; else free++;
                 ran = true; if (Poll != null) Poll(); int times = Fast ? 4 : 1; sounds = 0; for (int i = 0; i < times; i++) { sounds = 0; Frame(); Hear(); } double took = clock.ElapsedTicks / tick - now; work += took; if (took > times / Fps) slow++; if (Frames > 200) spread[Math.Min(spread.Length - 1, (int)(took * 10000))]++;
