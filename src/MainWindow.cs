@@ -456,7 +456,7 @@ namespace Lounge
         }
         void SetMode(bool pad) { if (pad) Cursor = Cursors.None; if (PadMode != pad) { PadMode = pad; ShowHints(); if (panel.Open) panel.Hint(); if (over.Open) over.Hint(); } }
         public void Toast(string s) { Toast(s, null); }
-        public void Toast(string s, Game about) { if ((!front || InGame) && !test && !over.Open && runner.Current != null && runner.Seen) { Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s, Game = about, Brief = true, Seen = true }); return; } toastText.Text = s; toast.Margin = new Thickness(0, 0, 0, menu.Open ? 8 : 150); Ui.To(toast, OpacityProperty, 1); toastTimer.Stop(); toastTimer.Start(); }
+        public void Toast(string s, Game about) { if ((!front || InGame) && !test && !over.Open && runner.Current != null && runner.Seen) { Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s, Game = about, Brief = true }); return; } toastText.Text = s; toast.Margin = new Thickness(0, 0, 0, menu.Open ? 8 : 150); Ui.To(toast, OpacityProperty, 1); toastTimer.Stop(); toastTimer.Start(); }
 
         public void Play(Game g)
         {
@@ -834,7 +834,7 @@ namespace Lounge
                 else if (s == "newer") LookForUpdate();
                 else if (s == "renewed") { for (int i = 0; i < 1200 && Renew.Busy; i++) await Task.Delay(50); await Task.Delay(300); Store.Log("renewed: " + Renew.Mine + " found " + (Newer ?? "nothing") + ", " + toastText.Text); }
                 else if (s == "told") Store.Log("told: " + toastText.Text + " " + toast.Opacity.ToString("0.0"));
-                else if (s.StartsWith("say:")) Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s.Substring(4), Brief = true, Seen = true, Game = s.EndsWith("resumed") ? runner.Current : null });
+                else if (s.StartsWith("say:")) Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s.Substring(4), Brief = true, Game = s.EndsWith("resumed") ? runner.Current : null });
                 else if (s.StartsWith("nshot:")) { await Task.Delay(250); var v = Notices.View; if (v == null) Store.Log("no card"); else { v.UpdateLayout(); var r = new RenderTargetBitmap(1000, 190, 96, 96, PixelFormats.Pbgra32); r.Render(v); var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) enc.Save(f); } }
                 else if (s.StartsWith("choose:")) menu.Pick(s.Substring(7));
                 else if (s.StartsWith("note:")) Store.Log(s.Substring(5) + ": " + string.Join(", ", All.GroupBy(g => g.Platform).Select(x => x.Key + " " + x.Count())));

@@ -18,7 +18,7 @@ using Windows.UI.Notifications.Management;
 namespace Lounge
 {
     enum Alert { Medal, Message, App, Pad, Time, Lounge }
-    class Notice { public Alert Kind; public string Title = "", Text = "", Icon = "\uE7E7", Picture, Badge, To = "", From = ""; public Game Game; public int Tier; public DateTime When = DateTime.Now; public bool Seen, Brief; }      // To: where choosing it leads. From: the program it came from. Brief: only matters at that moment, so it is not kept
+    class Notice { public Alert Kind; public string Title = "", Text = "", Icon = "\uE7E7", Picture, Badge, To = "", From = ""; public Game Game; public int Tier; public DateTime When = DateTime.Now; public bool Seen, Brief; }      // To: where choosing it leads. From: the program it came from. Brief: only matters at that moment, so it is a card and nothing more
 
     // Everything Lounge has to tell: shown one at a time as a card at the top of the screen, over a game too, and kept in a list, also after Lounge closes.
     static class Notices
@@ -29,7 +29,7 @@ namespace Lounge
 
         public static void Post(Notice n, bool show = true)
         {
-            All.Insert(0, n); if (All.Count > Most) All.RemoveAt(Most); Tell(); if (!show || !Store.Settings.Notices) return;
+            if (!n.Brief && n.Kind != Alert.Pad && n.Kind != Alert.Time) { All.Insert(0, n); if (All.Count > Most) All.RemoveAt(Most); Tell(); } if (!show || !Store.Settings.Notices) return;
             wait.Add(n); if (!busy) Next();
         }
         // ---- the list on disk. What others wrote is left out of it unless that is wanted: then only who it came from is kept.
@@ -46,7 +46,7 @@ namespace Lounge
         }
         public static void Save()
         {
-            due = false; bool words = Store.Settings.NewsText; Store.Write("notices.json", All.Where(n => !n.Brief && n.Kind != Alert.Pad && n.Kind != Alert.Time).Select(n =>
+            due = false; bool words = Store.Settings.NewsText; Store.Write("notices.json", All.Select(n =>
             {
                 bool other = !words && (n.Kind == Alert.Message || n.Kind == Alert.App); return new Line { Kind = (int)n.Kind, Tier = n.Tier, Title = other && n.Kind == Alert.App ? n.From == "" ? "A program" : n.From : n.Title, Text = !other ? n.Text : n.Kind == Alert.App ? "Notification" : "Message on Discord", Icon = n.Icon, Picture = n.Picture, Badge = n.Badge, To = n.To, From = n.From, When = new DateTimeOffset(n.When).ToUnixTimeSeconds(), Seen = n.Seen };
             }).ToList());

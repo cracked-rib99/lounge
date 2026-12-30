@@ -240,7 +240,7 @@ namespace Lounge
             if (n.Kind == 100) { Toast("RetroAchievements wants you to sign in again"); return; } if (n.Kind == 17) { Toast("RetroAchievements is not there. What you earn is sent as soon as it is back"); return; } if (n.Kind == 18) { Toast("RetroAchievements is back, everything is sent"); return; }
             Task.Run(() => Retro.Fetch(new[] { n.Badge })).ContinueWith(t => Post(() =>
             {
-                if (n.Kind == 102) Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE7C1", Title = n.Title, Text = n.Got + " of " + n.Most + " achievements unlocked", To = page, Brief = true, Seen = true }, cards);
+                if (n.Kind == 102) Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE7C1", Title = n.Title, Text = n.Got + " of " + n.Most + " achievements unlocked", To = page, Brief = true }, cards);
                 else if (n.Kind == 15) Notices.Post(new Notice { Kind = Alert.Medal, Tier = 4, Icon = "\uE7C1", Title = "Every achievement earned", Text = n.Title + ", all " + n.Most, To = page }, cards);
                 else if (told.Add("ra:" + n.Id)) { Notices.Post(new Notice { Kind = Alert.Medal, Icon = "\uE7C1", Badge = n.Badge, Title = n.Title, Text = n.Text == "" ? n.Got + " of " + n.Most : n.Text, To = page }, cards); if (Retro.Ready && n.Game > 0) RetroWork(() => Retro.Detail((int)n.Game), () => { if (tab == 6) page6(); }, true); }
             }));
