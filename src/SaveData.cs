@@ -32,20 +32,31 @@ namespace Lounge
         static string Root { get { return System ?? Player.SystemDir; } }
         static string Singles { get { return Path.Combine(Store.DataDir, "saves", "single"); } }
         static readonly object gate = new object();
-        static readonly string[] Endings = { ".srm", ".sav", ".dsv", ".mcr", ".mcd", ".bkr", ".brm", ".eep", ".fla", ".sra" };
+        public static string Disk { get { return Path.Combine(Root, @"xemu\xbox_hdd.qcow2"); } }
+        public static readonly string[] Endings = { ".srm", ".sav", ".dsv", ".mcr", ".mcd", ".bkr", ".brm", ".eep", ".fla", ".sra" };
 
         public static string Card(int n) { return Path.Combine(Root, @"pcsx2\memcards\Mcd00" + n + ".ps2"); }
         static Func<SaveIcon> Pic(BitmapSource b, bool dots) { return b == null ? null : (Func<SaveIcon>)(() => new SaveIcon { Picture = b, Dots = dots }); }
         static T Try<T>(string what, Func<T> f, T or) { try { return f(); } catch (Exception e) { Store.Log("Saves, " + what + ": " + e.Message); return or; } }
 
         // All saves, states and kept copies of every console. Slow the first time, so off the screen's thread. The library is handed in, as it belongs to that thread.
-        public static List<SaveData> All(List<Game> games)
+        public static List<SaveData> All(List<Game> games, Game one = null)
         {
             lock (gate)
             {
-                var l = new List<SaveData>(); foreach (var k in Consoles.All) { string name = k.Name; var own = games.Where(g => g.Platform == name).ToList(); l.AddRange(Try(name, () => Console(name, own), new List<SaveData>())); }
-                l.AddRange(Try("copies", () => Copies(games), new List<SaveData>())); return l;
+                if (one != null) games = games.Where(g => g.Platform == one.Platform).ToList(); var l = new List<SaveData>(); foreach (var k in Consoles.All.Where(k => one == null || k.Name == one.Platform)) { string name = k.Name; var own = games.Where(g => g.Platform == name).ToList(); l.AddRange(Try(name, () => Console(name, own), new List<SaveData>())); }
+                l.AddRange(Try("copies", () => Copies(games), new List<SaveData>())); if (one != null) { var mine = Of(one); l = l.Where(mine).ToList(); } return l;
             }
+        }
+        // Which saves are those of one game: by its number where the console saves for all games in one place, else by its file.
+        static Func<SaveData, bool> Of(Game g)
+        {
+            Func<string, string> bare = s => (s ?? "").Replace("-", "").ToUpperInvariant(); Func<SaveData, bool> named = null; string id = null; Func<string, string> read = null;
+            if (g.Platform == "Xbox") { read = XboxRegion.Title; named = s => s.Name != null && s.Name.StartsWith(id + "\\", StringComparison.OrdinalIgnoreCase); }
+            if (g.Platform == "PlayStation 2") { read = r => g.Serial; named = s => bare(s.Name).Contains(bare(id)); }
+            if (g.Platform == "PSP") { read = r => GameSettings.Psp(r) ?? g.Serial; named = s => bare(s.Name).StartsWith(bare(id)); }
+            if (g.Platform == "GameCube") { read = Backups.GameCube; named = s => s.Name != null && s.Name.IndexOf("-" + id + "-", StringComparison.OrdinalIgnoreCase) >= 0; }
+            if (read != null) id = g.Rom == null ? null : Try("number of " + g.Title, () => read(g.Rom), null); return s => s.Game != null ? s.Game == g : named != null && !string.IsNullOrEmpty(id) && s.Kind != SaveData.Of.State && s.Old == null && named(s);
         }
         static Game GameOf(List<Game> l, string file) { return l.FirstOrDefault(g => g.Rom != null && Path.GetFileNameWithoutExtension(g.Rom).Equals(file, StringComparison.OrdinalIgnoreCase)); }
         static string Tidy(string file) { return Regex.Replace(file, @"\s*[\(\[].*?[\)\]]", "").Trim(); }
@@ -54,7 +65,7 @@ namespace Lounge
         {
             var l = new List<SaveData>(); string dir = Player.Folder(name);
             if (name == "PlayStation 2") for (int i = 1; i < 3; i++) { int n = i; if (File.Exists(Card(n))) l.AddRange(Try("memory card " + n, () => Ps2(n, games), new List<SaveData>())); }
-            if (name == "Xbox") { string disk = Path.Combine(Root, @"xemu\xbox_hdd.qcow2"); if (File.Exists(disk)) l.AddRange(Try("Xbox hard disk", () => { using (var x = new XboxDisk(disk)) return x.Saves().Select(s => new SaveData { Console = name, Title = s.Title, Line = s.Name, Size = s.Size, When = s.When, File = disk, Name = s.Id, Draw = Pic(s.Icon, false) }).ToList(); }, new List<SaveData>())); }
+            if (name == "Xbox") { string disk = Disk; if (File.Exists(disk)) l.AddRange(Try("Xbox hard disk", () => { using (var x = new XboxDisk(disk)) return x.Saves().Select(s => new SaveData { Console = name, Title = s.Title, Line = s.Name, Size = s.Size, When = s.When, File = disk, Name = s.Id, Draw = Pic(s.Icon, false) }).ToList(); }, new List<SaveData>())); }
             if (!Directory.Exists(dir)) return l;
             if (name == "GameCube") { string gc = Path.Combine(dir, @"User\GC"); if (Directory.Exists(gc)) foreach (string f in Directory.GetFiles(gc, "*.gci", SearchOption.AllDirectories)) { var s = Try(Path.GetFileName(f), () => Gci(f, games), null); if (s != null) l.Add(s); } }
             if (name == "PSP") { string psp = Path.Combine(dir, @"PSP\SAVEDATA"); if (Directory.Exists(psp)) foreach (string d in Directory.GetDirectories(psp)) { var s = Try(Path.GetFileName(d), () => Psp(d), null); if (s != null) l.Add(s); } }

@@ -88,7 +88,7 @@ namespace Lounge
                 uint c = 0; for (int i = 0; i + 4 <= elf.Length; i += 4) c ^= BitConverter.ToUInt32(elf, i); Crc = c; return true;
             }
         }
-        static string Psp(string rom)
+        public static string Psp(string rom)
         {
             string id = null; if (rom.EndsWith(".pbp", StringComparison.OrdinalIgnoreCase)) id = Disc.Read(rom).Serial; else using (var s = Image(rom)) { var file = Files(s, 1 << 20); var sfo = file == null ? null : file(@"PSP_GAME\PARAM.SFO"); if (sfo != null) { var d = new DiscInfo(); Disc.Sfo(sfo, d); id = d.Serial; } } return id == null ? null : id.Replace("-", "");
         }

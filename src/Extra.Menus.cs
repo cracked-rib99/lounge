@@ -63,7 +63,7 @@ namespace Lounge
                 if (Backups.Known(g)) m.Add(I("Copy them now", () => { if (runner.Current == g) { Toast("Quit the game first"); return; } Task.Run(() => Backups.Make(g, DateTime.MinValue)).ContinueWith(t => Post(() => Toast(t.Result ?? "Copied"))); }));
                 foreach (var c in Backups.Of(g)) m.Add(I(c.When.ToString("d MMMM") + ", " + c.When.ToString("t"), () => Confirm("Put this copy back?", c.When.ToString("f") + (Backups.Shared(g) ? "\nThis is the whole memory card, so it also takes other games back to that day." : "") + "\nThe saves there now are copied first.", "Put it back", () => { if (runner.Current != null) { Toast("Quit the game first"); return; } Task.Run(() => Backups.Restore(g, c)).ContinueWith(t => Post(() => Toast(t.Result ?? "The copy is back in place"))); }), Size(c.Size), true));
                 if (pc) { m.Add(I("Where it saves", () => Browse("Where does " + g.Title + " save?", null, null, d => { g.State.SaveDir = d; Store.SaveStates(); menu.CloseAll(); Toast("Saves will be copied after you play"); }), string.IsNullOrEmpty(g.State.SaveDir) ? "Not chosen" : System.IO.Path.GetFileName(g.State.SaveDir.TrimEnd('\\')), true)); if (!string.IsNullOrEmpty(g.State.SaveDir)) m.Add(I("Stop copying", () => { g.State.SaveDir = null; Store.SaveStates(); Toast("Its saves are no longer copied. Copies already made stay."); })); }
-                if (m.Count == 0) m.Add(I("Lounge does not know where this console saves", () => menu.Back(), null, true)); return m;
+                if (m.Count == 0) m.Add(I("Lounge cannot copy the saves of this emulator", () => menu.Back(), null, true)); return m;
             });
         }
         void KeepSaves(Game g, long started)

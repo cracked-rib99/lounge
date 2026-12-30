@@ -390,7 +390,7 @@ namespace Lounge
         void EndStarting() { if (starting.Visibility != Visibility.Visible) return; if (stage.Holding) stage.LetGo(false); starting.Visibility = Visibility.Collapsed; pages.Visibility = hints.Visibility = Visibility.Visible; Wear(Own); PlaceOrb(); HoldSign(); Hear(); page[tab].Arrive(); }
 
         public bool GameOn { get { return runner.Current != null || Player.Now != null; } }
-        public void OpenSaves(string console) { ((SavesPage)page[7]).Want = console; Go(7); }
+        public void OpenSaves(string console, Game g = null) { var p = (SavesPage)page[7]; p.Want = g == null ? console : g.Platform; p.Only = g; if (tab != 7) p.From = tab; Go(7); }
         public Game Playing { get { return runner != null && runner.Seen ? runner.Current : null; } }      // the game that runs, also while Lounge is in front
         void Status()
         {
@@ -489,7 +489,7 @@ namespace Lounge
                 m.Add(I("Set cover", () => CoverMenu(g), MyArt.Has(g, false) || MyArt.Has(g, true) ? "Yours" : null, true));
                 if (Player.Can(g)) m.Add(I("Settings for this game", () => OneGame(g), Player.Of(g.Platform).Name, true));
                 if (GameSettings.Can(g)) m.Add(I("Settings for this game", () => GameSettingsMenu(g), EmuSettings.Title(Emulator.Name(g.Target)), true));
-                m.Add(I("Collections", () => GameShelves(g), string.Join(", ", Shelves.All.Where(s => s.Games.Contains(g.Id)).Select(s => s.Name)), true)); m.Add(I("Game music", () => MusicMenu(g), Tunes.Of(g) == null ? null : "On", true)); m.Add(I("Saved games", () => SavesMenu(g), null, true));
+                m.Add(I("Collections", () => GameShelves(g), string.Join(", ", Shelves.All.Where(s => s.Games.Contains(g.Id)).Select(s => s.Name)), true)); m.Add(I("Game music", () => MusicMenu(g), Tunes.Of(g) == null ? null : "On", true)); m.Add(Player.Can(g) ? I("Saved games", () => OpenSaves(null, g)) : I("Saved games", () => SavesMenu(g), null, true));
                 var medals = SteamMedals.Of(g); if (medals != null) m.Add(I("Achievements", () => ShowMedals(g.SteamId), medals.Got + " of " + medals.Medals.Count)); else if (Retro.Ready && Retro.Covers(g)) { var r = Retro.Of(g); m.Add(I("Achievements", () => OpenRetro(g), r == null ? null : r.Got + " of " + r.Medals.Count)); }
                 MineItems(g, m);
                 string dir = g.Rom != null ? Path.GetDirectoryName(g.Rom) : g.Dirs.Select(d => d.EndsWith(".exe") ? Path.GetDirectoryName(d) : d).FirstOrDefault(Directory.Exists);
@@ -812,6 +812,7 @@ namespace Lounge
                 else if (s.StartsWith("note:")) Store.Log(s.Substring(5) + ": " + string.Join(", ", All.GroupBy(g => g.Platform).Select(x => x.Key + " " + x.Count())));
                 else if (s == "keyboard") { var k = OwnedWindows.Count + Application.Current.Windows.Count; Store.Log("windows " + k + ", naming " + naming.Open); }
                 else if (s.StartsWith("list:")) OpenList(s.Substring(5));
+                else if (s.StartsWith("gamesaves:")) OpenSaves(null, All.First(g => Player.Can(g) && g.Rom.IndexOf(s.Substring(10), StringComparison.OrdinalIgnoreCase) >= 0));
                 else if (s.StartsWith("saves:")) OpenSaves(s.Length > 6 ? s.Substring(6) : null);
                 else if (s.StartsWith("pick:")) { menu.CloseAll(); Picked(s.Substring(5)); }
                 else if (s.StartsWith("press:")) { var c = pads.Catch; if (c == null) throw new ArgumentException("nothing waits for a button"); pads.Catch = null; c(s.Substring(6)); }

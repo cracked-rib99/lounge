@@ -46,9 +46,9 @@ namespace Lounge
         static uint U(byte[] b, long at) { return at >= 0 && at + 4 <= b.Length ? BitConverter.ToUInt32(b, (int)at) : 0; }
         static byte[] At(FileStream s, long at, int n) { s.Position = at; var b = new byte[n]; int o = 0, k; while (o < n && (k = s.Read(b, o, n - o)) > 0) o += k; return b; }
         // The regions (1 America, 2 Japan, 4 the rest) from the game's program; false when it cannot be read.
-        static bool Disc(string rom, out uint regions)
+        static bool Disc(string rom, out uint regions, out uint title)
         {
-            regions = 0;
+            regions = title = 0;
             using (var s = File.OpenRead(rom)) foreach (long start in new[] { 0L, 0x18300000L })
             {
                 var h = At(s, start + 0x10000, 28); if (System.Text.Encoding.ASCII.GetString(h, 0, 20) != "MICROSOFT*XBOX*MEDIA") continue;
@@ -57,7 +57,7 @@ namespace Lounge
                 long at = 0; for (int steps = 0; steps < 64 && at + 14 <= dir.Length; steps++)
                 {
                     int n = dir[at + 13]; if (at + 14 + n > dir.Length) return false; int way = string.CompareOrdinal("DEFAULT.XBE", System.Text.Encoding.ASCII.GetString(dir, (int)at + 14, n).ToUpperInvariant());
-                    if (way == 0) { long x = start + U(dir, at + 4) * 2048L; var head = At(s, x, 0x120); if (U(head, 0) != 0x48454258) return false; long cert = (long)U(head, 0x118) - U(head, 0x104); if (cert < 0 || cert > 1 << 20) return false; regions = U(At(s, x + cert, 0xA4), 0xA0) & 7; return true; }
+                    if (way == 0) { long x = start + U(dir, at + 4) * 2048L; var head = At(s, x, 0x120); if (U(head, 0) != 0x48454258) return false; long cert = (long)U(head, 0x118) - U(head, 0x104); if (cert < 0 || cert > 1 << 20) return false; var c = At(s, x + cert, 0xA4); regions = U(c, 0xA0) & 7; title = U(c, 8); return true; }
                     int next = BitConverter.ToUInt16(dir, (int)at + (way < 0 ? 0 : 2)); if (next == 0 || next == 0xFFFF) return false; at = next * 4L;
                 }
                 return false;
@@ -65,12 +65,14 @@ namespace Lounge
             return false;
         }
         static uint Sum(byte[] b, int from, int to) { ulong all = 0; uint low = 0; for (int i = from; i < to; i += 4) { uint v = U(b, i); all += v; low += v; } return ~((uint)(all >> 32) + low); }
+        // The number of the game, the name of its folder on the hard disk. Null when it cannot be read.
+        public static string Title(string rom) { try { uint r, t; return Disc(rom, out r, out t) && t != 0 ? t.ToString("x8") : null; } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; Store.Log("Xbox: " + e.Message); return null; } }
         // Which file the core shall take, or null for the usual one.
         public static string For(string rom)
         {
             try
             {
-                uint regions; if (!Disc(rom, out regions) || regions == 0) return null;
+                uint regions, title; if (!Disc(rom, out regions, out title) || regions == 0) return null;
                 string dir = Path.Combine(Player.SystemDir, "xemu"), own = Path.Combine(dir, "xbox_eeprom.bin"); if (!File.Exists(own)) return null;
                 var b = File.ReadAllBytes(own); if (b.Length != 256 || Sum(b, 0x34, 0x60) != U(b, 0x30) || Sum(b, 0x64, 0xC0) != U(b, 0x60)) return null;
                 if (Kinds.Any(k => k.Item2 == U(b, 0x58) && (regions & k.Item1) != 0)) return null; var kind = Kinds.First(k => (regions & k.Item1) != 0);

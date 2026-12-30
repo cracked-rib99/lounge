@@ -30,6 +30,7 @@ namespace Lounge
         readonly TextBlock head = Ui.Head("Save data", 50, white), under = Ui.T("", 24, pale), title = Ui.T("", 42, gold), line = Ui.T("", 27, white), about = Ui.T("", 23, pale), none = Ui.T("", 30, pale), more = Ui.T("", 22, pale); readonly StackPanel tabs = new StackPanel { Orientation = Orientation.Horizontal }, words = new StackPanel(), sheet = new StackPanel { Width = 760 }, acts = new StackPanel { Margin = new Thickness(0, 34, 0, 0) };
         readonly System.Windows.Shapes.Ellipse glow = new System.Windows.Shapes.Ellipse { Width = 330, Height = 330, IsHitTestVisible = false }; readonly List<Tile> tiles = new List<Tile>(); readonly Beat beat; double spin; bool odd, loading, working; int asked;
         List<SaveData> all; List<string> consoles = new List<string>(); List<Shelf> shelves = new List<Shelf>(); string console; int level, card, shelf, index, top, choice; List<KeyValuePair<string, Action>> choices = new List<KeyValuePair<string, Action>>();
+        public Game Only; public int From;       // the saves of one game, and the page it was opened from
         public string Want;             // opens this console's card at once
 
         public SavesPage(MainWindow h) : base(h)
@@ -61,8 +62,8 @@ namespace Lounge
         // Reads everything anew, beside the screen. The place on the screen stays.
         async void Read(Action then = null)
         {
-            int mine = ++asked; loading = true; var games = Host.All.ToList(); var l = await Task.Run(() => SaveShelf.All(games)); if (mine != asked) return; loading = false; if (!IsVisible && !Ui.NoAnim) return;
-            all = l; var order = Consoles.All.Select(k => k.Name).ToList(); consoles = all.Select(s => s.Console).Distinct().OrderBy(c => order.IndexOf(c)).ToList(); card = Math.Max(0, Math.Min(card, consoles.Count - 1));
+            int mine = ++asked; loading = true; var games = Host.All.ToList(); var one = Only; var l = await Task.Run(() => SaveShelf.All(games, one)); if (mine != asked) return; loading = false; if (!IsVisible && !Ui.NoAnim) return;
+            all = l; var order = Consoles.All.Select(k => k.Name).ToList(); consoles = all.Select(s => s.Console).Distinct().OrderBy(c => order.IndexOf(c)).ToList(); if (one != null) consoles = new List<string> { one.Platform }; card = Math.Max(0, Math.Min(card, consoles.Count - 1));
             if (Want != null) { int i = consoles.IndexOf(Want); Want = null; if (i >= 0) { card = i; Enter(); if (then != null) then(); return; } }
             if (level > 0) { if (!consoles.Contains(console)) level = 0; else { string was = Now.Name; Sort(); shelf = Math.Max(0, shelves.FindIndex(s => s.Name == was)); index = Math.Max(0, Math.Min(index, Now.Items.Count - 1)); if (level == 2) level = 1; } } Show(); if (then != null) then();
         }
@@ -84,10 +85,10 @@ namespace Lounge
         }
         void Show()
         {
-            head.Text = (level == 0 ? "Save data" : console).ToUpperInvariant(); tabs.Children.Clear(); tabs.Visibility = level > 0 ? Visibility.Visible : Visibility.Collapsed; under.Text = level == 0 && all != null && all.Count > 0 ? Say(all.Sum(s => s.Size)) + " on " + consoles.Count + (consoles.Count == 1 ? " console" : " consoles") : "";
+            head.Text = (Only != null ? Only.Title : level == 0 ? "Save data" : console).ToUpperInvariant(); head.FontSize = head.Text.Length > 22 ? 36 : 50; head.MaxWidth = 960; words.MaxWidth = Only != null ? 600 : 860; title.TextTrimming = line.TextTrimming = TextTrimming.CharacterEllipsis; head.TextTrimming = TextTrimming.CharacterEllipsis; if (Only != null && level == 0) { none.Text = "Reading the saves"; Build(); Host.ShowHints(); tabs.Visibility = sheet.Visibility = Visibility.Collapsed; under.Text = ""; return; } tabs.Children.Clear(); tabs.Visibility = level > 0 ? Visibility.Visible : Visibility.Collapsed; under.Text = level == 0 && all != null && all.Count > 0 ? Say(all.Sum(s => s.Size)) + " on " + consoles.Count + (consoles.Count == 1 ? " console" : " consoles") : "";
             if (level > 0) for (int i = 0; i < shelves.Count; i++) { int at = i; var t = Ui.T(shelves[i].Name, 25, i == shelf ? gold : pale); t.Margin = new Thickness(0, 0, 34, 0); t.Cursor = Cursors.Hand; t.MouseLeftButtonUp += (s, e) => { if (level == 1 && shelf != at) { shelf = at; index = top = 0; Sound.Move(); Show(); } }; tabs.Children.Add(t); }
             sheet.Visibility = level == 2 ? Visibility.Visible : Visibility.Collapsed; words.Visibility = level == 2 ? Visibility.Collapsed : Visibility.Visible;
-            none.Text = Count > 0 ? "" : level == 0 ? loading ? "Reading the memory cards" : "There is no save data yet. It appears here once you have saved in a console game." : "There is no data here."; Build(); Host.ShowHints();
+            none.Text = Count > 0 ? "" : level == 0 ? loading ? "Reading the memory cards" : "There is no save data yet. It appears here once you have saved in a console game." : Only != null && all.Count == 0 ? "Nothing is saved for this game yet. It appears here once you have saved in it." : "There is no data here."; Build(); Host.ShowHints();
         }
         void Build()
         {
@@ -110,7 +111,7 @@ namespace Lounge
             {
                 var l = all.Where(s => s.Console == consoles[card]).ToList(); title.Text = consoles[card]; var say = new List<string>(); Action<SaveData.Of, string, string> n = (k, one, many) => { int c = l.Count(s => s.Kind == k); if (c > 0) say.Add(c + " " + (c == 1 ? one : many)); }; n(SaveData.Of.Save, "save", "saves"); n(SaveData.Of.State, "save state", "save states"); n(SaveData.Of.Copy, "kept copy", "kept copies"); line.Text = string.Join(", ", say); about.Text = Say(l.Sum(s => s.Size)); more.Text = ""; return;
             }
-            var d = Now.Items[index]; title.Text = d.Title; line.Text = d.Line; about.Text = Say(d.Size) + ", " + Day(d.When); Free();
+            var d = Now.Items[index]; bool same = Only != null && d.Line != "" && d.Title.Equals(Only.Title, StringComparison.OrdinalIgnoreCase); title.Text = same ? d.Line : d.Title; line.Text = same ? "" : d.Line; about.Text = Say(d.Size) + ", " + Day(d.When); Free();
         }
         int freeAt = -1; void Free()
         {
@@ -195,7 +196,7 @@ namespace Lounge
             {
                 if ((a == Act.Up || a == Act.Down) && choices.Count > 1) { choice = (choice + (a == Act.Up ? choices.Count - 1 : 1)) % choices.Count; Sound.Move(); Mark(); } else if (a == Act.Accept && choices.Count > 0) { Sound.Ok(); choices[choice].Value(); } else if (a == Act.Back) { Sound.Back(); level = 1; Show(); Fly(700); } return;
             }
-            if (a == Act.Back) { Sound.Back(); if (level == 0) Host.Go(0); else { level = 0; top = 0; Show(); Fly(700); } return; }
+            if (a == Act.Back) { Sound.Back(); if (level == 0 || Only != null) Host.Go(level == 0 && Only == null ? 0 : From); else { level = 0; top = 0; Show(); Fly(700); } return; }
             if (level == 1 && shelves.Count > 1 && (a == Act.PrevFilter || a == Act.NextFilter || a == Act.PrevTab || a == Act.NextTab)) { shelf = (shelf + (a == Act.NextFilter || a == Act.NextTab ? 1 : shelves.Count - 1)) % shelves.Count; index = top = 0; Sound.Move(); Show(); Fly(-700); return; }
             if (Count == 0) return; if (a == Act.Accept) { Sound.Ok(); if (level == 0) Enter(); else Open(); return; }
             int k = At; if (a == Act.Left) k--; else if (a == Act.Right) k++; else if (a == Act.Up) k -= Cols; else if (a == Act.Down) k = k / Cols < (Count - 1) / Cols ? Math.Min(Count - 1, k + Cols) : k; if (k != At && k >= 0 && k < Count) Move(k);

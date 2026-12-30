@@ -69,7 +69,15 @@ namespace Lounge
         static string Root(Game g) { return Path.Combine(Store.DataDir, "saves", Shots.Folder(g.Id)); }
         public static bool Shared(Game g) { return Kind(g) == "pcsx2" || Kind(g) == "lounge" && g.Platform == "PlayStation 2"; }                // one memory card for every game
         static string Kind(Game g) { return Player.Can(g) ? "lounge" : Consoles.Of(g.Platform) == null ? null : Emulator.Name(Emulator.Exe(Store.Console(g.Platform))); }
-        public static bool Known(Game g) { return g.Platform == "Xbox" && string.IsNullOrEmpty(g.State.SaveDir) ? false : !string.IsNullOrEmpty(g.State.SaveDir) || new[] { "pcsx2", "mednafen", "dolphin", "duckstation", "ppsspp", "rmg", "lounge" }.Contains(Kind(g)); }
+        public static bool Known(Game g) { return g.Platform == "Xbox" && string.IsNullOrEmpty(g.State.SaveDir) ? OnDisk(g) : !string.IsNullOrEmpty(g.State.SaveDir) || new[] { "pcsx2", "mednafen", "dolphin", "duckstation", "ppsspp", "rmg", "lounge" }.Contains(Kind(g)); }
+
+        // Xbox games save on the hard disk of the console, each save in a folder. A copy is a zip file of one, and is known by its name there.
+        const string Hard = "xbox:"; static bool OnDisk(Game g) { return g.Platform == "Xbox" && string.IsNullOrEmpty(g.State.SaveDir) && Kind(g) == "lounge"; }
+        static Dictionary<string, string> Zips(Game g, string to)
+        {
+            var r = new Dictionary<string, string>(); string id = g.Rom == null || !File.Exists(SaveShelf.Disk) ? null : XboxRegion.Title(g.Rom); if (id == null) return r; List<string> names; using (var x = new XboxDisk(SaveShelf.Disk)) names = x.Saves().Select(s => s.Id).Where(n => n.StartsWith(id + "\\", StringComparison.OrdinalIgnoreCase)).OrderBy(n => n).ToList();
+            if (names.Count > 0) Directory.CreateDirectory(to); foreach (var n in names) { string f = Path.Combine(to, r.Count.ToString("0000") + ".zip"); File.WriteAllBytes(f, XboxDisk.Export(SaveShelf.Disk, n)); r[f] = Hard + n; } return r;
+        }
 
         // The files to keep. since: for emulators whose files do not say which game they are for, only what changed while playing.
         static IEnumerable<string> Files(Game g, DateTime since)
@@ -81,7 +89,7 @@ namespace Lounge
                 string dir = Player.Folder(g.Platform); if (g.Platform == "PlayStation 2") return new[] { 1, 2 }.Select(i => Path.Combine(Player.SystemDir, @"pcsx2\memcards\Mcd00" + i + ".ps2")).Where(File.Exists);
                 if (g.Platform == "PSP") return deep(Path.Combine(dir, @"PSP\SAVEDATA")).Where(f => File.GetLastWriteTimeUtc(f) >= since).Select(Path.GetDirectoryName).Distinct().SelectMany(d => Directory.GetFiles(d));
                 if (g.Platform == "GameCube") { string id = GameCube(g.Rom); return id == null ? new string[0] : deep(Path.Combine(dir, @"User\GC")).Where(f => f.EndsWith(".gci", StringComparison.OrdinalIgnoreCase) && Path.GetFileName(f).IndexOf("-" + id + "-", StringComparison.OrdinalIgnoreCase) >= 0); }
-                return new[] { Path.Combine(dir, Path.GetFileNameWithoutExtension(g.Rom) + ".srm") }.Where(File.Exists);
+                return SaveShelf.Endings.Select(x => Path.Combine(dir, Path.GetFileNameWithoutExtension(g.Rom) + x)).Where(File.Exists);
             }
             string exe = Emulator.Exe(Store.Console(g.Platform)), home = Emulator.Home(exe), rom = Path.GetFileNameWithoutExtension(g.Rom); Func<string, IEnumerable<string>> recent = d => deep(d).Where(f => File.GetLastWriteTimeUtc(f) >= since);
             switch (kind)
@@ -98,7 +106,7 @@ namespace Lounge
                 default: return new string[0];
             }
         }
-        static string GameCube(string rom)
+        public static string GameCube(string rom)
         {
             string e = Path.GetExtension(rom).ToLowerInvariant(); int at = e == ".iso" || e == ".gcm" ? 0 : e == ".rvz" || e == ".wia" ? 0x58 : e == ".ciso" ? 0x8000 : -1; if (at < 0) return null;
             var b = new byte[4]; using (var s = File.OpenRead(rom)) { s.Position = at; if (s.Read(b, 0, 4) < 4) return null; } return b.All(c => c > 47 && c < 91) ? System.Text.Encoding.ASCII.GetString(b) : null;
@@ -114,18 +122,19 @@ namespace Lounge
         // Null when a copy was made, else why not.
         public static string Make(Game g, DateTime since)
         {
-            lock (gate)
+            string fresh = Path.Combine(Root(g), "fresh"); lock (gate)
                 try
                 {
-                    var files = Files(g, since).ToList(); if (files.Count == 0) return "No saved games were found"; if (files.Sum(f => new FileInfo(f).Length) > Most) return "That folder is over 1 GB";
+                    if (Directory.Exists(fresh)) Directory.Delete(fresh, true); var zips = OnDisk(g) ? Zips(g, fresh) : null; var files = zips != null ? zips.Keys.ToList() : Files(g, since).ToList(); if (files.Count == 0) return "No saved games were found"; if (files.Sum(f => new FileInfo(f).Length) > Most) return "That folder is over 1 GB";
                     var old = Of(g); if (old.Count > 0 && Print(files) == Print(Items(old[0]).Select(i => Path.Combine(old[0].Dir, i.Stored)))) return "Nothing has changed since the last copy";
                     string dir = Path.Combine(Root(g), DateTime.Now.ToString("yyyyMMdd-HHmmss")); for (int i = 2; Directory.Exists(dir); i++) dir = Path.Combine(Root(g), DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + i);
                     string part = Path.Combine(Root(g), "part"); if (Directory.Exists(part)) Directory.Delete(part, true); Directory.CreateDirectory(part); var items = new List<Item>();
-                    foreach (var f in files) { var i = new Item { Stored = items.Count.ToString("0000") + Path.GetExtension(f), From = f }; using (var s = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (var t = File.Create(Path.Combine(part, i.Stored))) s.CopyTo(t); items.Add(i); }
+                    foreach (var f in files) { var i = new Item { Stored = items.Count.ToString("0000") + Path.GetExtension(f), From = zips != null ? zips[f] : f }; using (var s = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (var t = File.Create(Path.Combine(part, i.Stored))) s.CopyTo(t); items.Add(i); }
                     File.WriteAllText(Path.Combine(part, "from.json"), new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(items)); Directory.Move(part, dir);
                     foreach (var x in Of(g).Skip(Keep)) Directory.Delete(x.Dir, true); return null;
                 }
                 catch (Exception e) { Store.Log("Saves of " + g.Title + ": " + e.Message); return "The copy failed. See data\\log.txt"; }
+                finally { try { if (Directory.Exists(fresh)) Directory.Delete(fresh, true); } catch (IOException) { } }
         }
         static List<Item> Items(SaveCopy c) { return Store.ReadFile<List<Item>>(Path.Combine(c.Dir, "from.json")) ?? new List<Item>(); }
         // Puts a copy back. What is there now is kept as a copy first.
@@ -137,9 +146,9 @@ namespace Lounge
                 {
                     var items = Items(c); if (items.Count == 0) return "That copy cannot be read"; if (Directory.Exists(held)) Directory.Delete(held, true); Directory.CreateDirectory(held); foreach (var i in items) File.Copy(Path.Combine(c.Dir, i.Stored), Path.Combine(held, i.Stored));
                     e = Make(g, DateTime.MinValue); if (e != null && e.StartsWith("The copy failed")) return "The saves there now could not be kept, so nothing was changed";
-                    foreach (var i in items) { Directory.CreateDirectory(Path.GetDirectoryName(i.From)); File.Copy(Path.Combine(held, i.Stored), i.From, true); } return null;
+                    foreach (var i in items) { if (i.From.StartsWith(Hard)) { XboxDisk.Change(SaveShelf.Disk, i.From.Substring(Hard.Length), File.ReadAllBytes(Path.Combine(held, i.Stored))); continue; } Directory.CreateDirectory(Path.GetDirectoryName(i.From)); File.Copy(Path.Combine(held, i.Stored), i.From, true); } return null;
                 }
-                catch (Exception x) { Store.Log("Saves of " + g.Title + ": " + x.Message); return "It could not be put back. See data\\log.txt"; }
+                catch (Exception x) { Store.Log("Saves of " + g.Title + ": " + x.Message); return x is IOException && OnDisk(g) ? x.Message : "It could not be put back. See data\\log.txt"; }
                 finally { try { if (Directory.Exists(held)) Directory.Delete(held, true); } catch (IOException) { } }
         }
     }
