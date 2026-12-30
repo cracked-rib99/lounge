@@ -475,7 +475,7 @@ namespace Lounge
                 Toast(runner.Current.Title + " is still running. Quit it from the menu first."); Sound.Back(); return;
             }
             if (Cores.Busy && (Player.Can(g) || NoCore(g))) { Toast("The cores are being updated. Try again in a moment"); Sound.Back(); return; }
-            if (NoCore(g)) { OfferCore(g); return; }
+            if (NoCore(g)) { OfferCore(g); return; } if (Protected.Missing(g)) { Sound.Ok(); ProtectMenu(g); return; }
             if (!runner.DryRun) { var need = Emulator.Needs(g.Platform); if (need == "Needs a BIOS") { Sound.Ok(); BiosMenu(); return; } if (need == "Needs Xbox files") { Sound.Ok(); XboxMenu(); return; } }
             Sound.Ok(); if (other) { Switch(g); return; }
             try { began = DateTime.UtcNow; runner.Launch(g); if (!runner.DryRun && !Player.Can(g)) stage.Begin(g); } catch (Exception e) { Store.Log("Launch " + g.Title + ": " + e.Message); Toast("Could not start " + g.Title + ": " + e.Message); return; }
@@ -506,6 +506,7 @@ namespace Lounge
                 if (GamesDb.Ready && !GamesDb.Busy) m.Add(I("Look up on TheGamesDB", () => DbPick(g)));
                 m.Add(I("Set cover", () => CoverMenu(g), MyArt.Has(g, false) || MyArt.Has(g, true) ? "Yours" : null, true));
                 if (Player.Can(g)) m.Add(I("Settings for this game", () => OneGame(g), Player.Of(g.Platform).Name, true));
+                var keys = Protected.Discs(g); if (keys.Count > 0) m.Add(I("Protection file", () => ProtectMenu(g), keys.All(Protected.Has) ? "In place" : "Missing", true));
                 if (GameSettings.Can(g)) m.Add(I("Settings for this game", () => GameSettingsMenu(g), EmuSettings.Title(Emulator.Name(g.Target)), true));
                 m.Add(I("Collections", () => GameShelves(g), string.Join(", ", Shelves.All.Where(s => s.Games.Contains(g.Id)).Select(s => s.Name)), true)); m.Add(I("Game music", () => MusicMenu(g), Tunes.Of(g) == null ? null : "On", true)); m.Add(Player.Can(g) ? I("Saved games", () => OpenSaves(null, g)) : I("Saved games", () => SavesMenu(g), null, true));
                 var medals = SteamMedals.Of(g); if (medals != null) m.Add(I("Achievements", () => ShowMedals(g.SteamId), medals.Got + " of " + medals.Medals.Count)); else if (Retro.Ready && Retro.Covers(g) && !Retro.Bare(g)) { var r = Retro.Of(g); m.Add(I("Achievements", () => OpenRetro(g), r != null ? r.Got + " of " + r.Medals.Count : looking ? "Looking" : failed ? null : "None found")); }
@@ -831,6 +832,8 @@ namespace Lounge
                 else if (s.StartsWith("rakey:")) fakeKey = s.Substring(6);
                 else if (s == "ranews") { playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 600; retroPolled = 0; retroRest = DateTime.MinValue; RetroNews(runner.Current, true); while (retroAsking) await Task.Delay(20); }
                 else if (s == "raload") { RetroStart(runner.Current); while (retroLoads > 0) await Task.Delay(20); }
+                else if (s.StartsWith("gm:")) GameMenu(All.First(g => g.Rom != null && g.Rom.IndexOf(s.Substring(3), StringComparison.OrdinalIgnoreCase) >= 0));
+                else if (s.StartsWith("sbi:")) { var v = s.Split('|'); var g = All.First(x => x.Rom != null && x.Rom.IndexOf(v[1], StringComparison.OrdinalIgnoreCase) >= 0); ProtectWith(g, Protected.Discs(g)[0], v[0].Substring(4)); }
                 else if (s == "raidle") { while (retroBusy || retroLoads > 0) await Task.Delay(20); }
                 else if (s.StartsWith("steamwatch:")) for (int i = int.Parse(s.Substring(11)); i > 0; i--) { SteamNews(runner.Current); await Task.Delay(1000); }
                 else if (s.StartsWith("padnews:")) { var v = s.Split(':'); PadNews(v[1] == "1", int.Parse(v[2])); }
