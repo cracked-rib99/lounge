@@ -305,7 +305,7 @@ namespace Lounge
 
             runner.Started = () => { var g = runner.Current; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Post(() => { if (Player.Now != null) GameIn(Player.Now); else if (!stage.Holding) EndStarting(); Status(); ((HubPage)page[0]).Playing(); Claim(true); if (g != null && runner.Current == g) { Discord.Show(g, playingSince); RetroStart(g); Images.Forget(); Look.Trim(); Press.Made(); } }); };
             runner.NotDetected = () => Post(() => { stage.End(); EndStarting(); Status(); });
-            runner.Ended = g => Post(() => { ShowGame(false); stage.End(); GiveBack(); Claim(false); KeepSaves(g, playingSince); LastNews(g); CheckMedals(); reminded = 0; stirred = DateTime.UtcNow; over.Dismiss(); Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (Player.Left == g) Toast("Your place in " + g.Title + " is saved"); Player.Left = null; if (!test) Native.Focus(handle); var next = afresh; afresh = null; if (next == g) Play(g); });
+            runner.Ended = g => Post(() => { ShowGame(false); stage.End(); GiveBack(); Claim(false); KeepSaves(g, playingSince); LastNews(g); CheckMedals(); reminded = 0; stirred = DateTime.UtcNow; over.Dismiss(); Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (Player.Left == g) Toast("Your place in " + g.Title + " is saved"); Player.Left = null; if (!test) Native.Focus(handle); var next = afresh; afresh = null; if (next == g) Play(g); else if (after != null) { next = after; after = null; Play(next); } });
             over = new Overlay(runner) { Left = Left, Top = Top, Width = Width, Height = Height, Quiet = test && !OnScreen, Scale = () => Scale, Glyph = Glyph, PadMode = () => PadMode, Battery = () => battery.Text, Mode = SetMode, Lounge = () => { if (InGame) { Pause.Freeze(runner.Current); ShowGame(false); } Native.Focus(handle); }, Gone = () => Wear(Own) }; Mixer.Pretend = test; if (test) Shots.Root = Path.Combine(Store.DataDir, "pictures"); Pause.Pretend = test && !OnScreen; Closed += (s, e) => { runner.Finish(); Pause.Wake(); stage.Release(); stage.Close(); };
             stage.Post = Post; stage.Busy = () => over.Open || panel.Open; stage.Trace = s => Store.Log("Stage: " + s); stage.Dpi = () => PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11; stage.Hint = () => { var t = Ui.T("Overlay", 22, Brushes.White); t.Margin = new Thickness(6, 0, 0, 0); t.VerticalAlignment = VerticalAlignment.Center; return new UIElement[] { KeyCap(PadMode ? "Home" : "Ctrl + Shift + L"), t }; };
             over.Listen = f => pads.Catch = f == null ? null : (Action<string>)(got => Post(() => f(got))); over.Again = Again; over.Flip = g => { if (Player.Now == null) return stage.Turn(g); Stage.Frame(g.Platform, !Stage.Framed(g.Platform)); Arrange(Player.Now); return false; }; over.Crop = () => Player.Now != null ? GamePicture() : stage.Picture; SetUpPlayer(); Core.Silent = test; stage.Ready = GameReady; SourceInitialized += (s, e) => { stage.Lounge = handle; Stage.ScreenW = Native.ScreenWidth; Stage.ScreenH = Native.ScreenHeight; };
@@ -460,18 +460,27 @@ namespace Lounge
         public void Play(Game g)
         {
             if (g == null) return; if (g.Target == null && !Player.Can(g) && !NoCore(g)) { ConsoleMenu(Consoles.Of(g.Platform), "Lounge does not know which program plays " + g.Platform + " games on this PC yet."); return; }
-            if (runner.Current != null && runner.Seen)
+            bool other = runner.Current != null && runner.Seen;
+            if (other && runner.Current == g) { runner.Resume(); return; } if (after != null) { after = g; return; }
+            if (other && !(Store.Settings.KeepPlace && Player.Now != null))
             {
-                if (runner.Current == g) { runner.Resume(); return; }
                 Toast(runner.Current.Title + " is still running. Quit it from the menu first."); Sound.Back(); return;
             }
             if (Cores.Busy && (Player.Can(g) || NoCore(g))) { Toast("The cores are being updated. Try again in a moment"); Sound.Back(); return; }
             if (NoCore(g)) { OfferCore(g); return; }
             if (!runner.DryRun) { var need = Emulator.Needs(g.Platform); if (need == "Needs a BIOS") { Sound.Ok(); BiosMenu(); return; } if (need == "Needs Xbox files") { Sound.Ok(); XboxMenu(); return; } }
-            Sound.Ok();
+            Sound.Ok(); if (other) { Switch(g); return; }
             try { began = DateTime.UtcNow; runner.Launch(g); if (!runner.DryRun && !Player.Can(g)) stage.Begin(g); } catch (Exception e) { Store.Log("Launch " + g.Title + ": " + e.Message); Toast("Could not start " + g.Title + ": " + e.Message); return; }
             toastTimer.Stop(); Ui.To(toast, OpacityProperty, 0, 80); startText.Text = g.Title.ToUpperInvariant(); startNote.Text = PadMode ? "Starting. Press B to go back. In the game, press the Home button, or hold View + Menu, for the overlay." : "Starting. Press Esc to go back. In the game, press Ctrl + Shift + L for the overlay.";
             starting.Visibility = Visibility.Visible; pages.Visibility = hints.Visibility = Visibility.Hidden; Wear(Look.For(g.Platform)); HoldSign(); Hear(); Orb.Kick(true); MoveOrb(Mid, 430, 500, 620); if (Store.Settings.Stings) { badge.Pop(); var late = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(340) }; late.Tick += (o, e) => { late.Stop(); if (starting.Visibility == Visibility.Visible) burst.Fire(Look.For(g.Platform), Consoles.Of(g.Platform), Mid, 430); }; late.Start(); Chimes.Console(Look.For(g.Platform)); } Ui.SlideIn(startText, 0, 400, 200); Ui.SlideIn(startNote, 0, 400, 420);
+        }
+        // Another game is started while one runs: that one keeps its place and ends, then the new one starts.
+        Game after;
+        void Switch(Game g)
+        {
+            Action go = () => { if (runner.Current == null) { Play(g); return; } after = g; if (!runner.Quit(false)) after = null; };
+            if (Player.KeepsPlace && Player.KeepPlace()) { Toast("Saving your place in " + runner.Current.Title); go(); return; }
+            Confirm("Quit " + runner.Current.Title + "?", "Your place in it cannot be saved this time. Anything not saved in the game will be lost.", "Quit and start " + g.Title, go);
         }
         public void ToggleFav(Game g)
         {
