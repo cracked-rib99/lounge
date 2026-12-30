@@ -82,7 +82,7 @@ namespace Lounge
         }
         static bool Mark(Game g, Catalog c, out int id) { Print p; id = 0; return c.Hashes != null && Kept.Prints.TryGetValue(g.Id, out p) && !string.IsNullOrEmpty(p.Hash) && c.Hashes.TryGetValue(p.Hash, out id) && id > 0; }
         // The site has the game but not this copy of it, so nothing is earned with it.
-        public static bool Strange(Game g) { lock (gate) { Print p; Catalog c; int id; return Covers(g) && !Kept.Map.ContainsKey(g.Id) && Kept.Lists.TryGetValue(ids[g.Platform].ToString(), out c) && c.Hashes != null && Kept.Prints.TryGetValue(g.Id, out p) && !string.IsNullOrEmpty(p.Hash) && !c.Hashes.TryGetValue(p.Hash, out id); } }
+        public static bool Strange(Game g) { lock (gate) { Print p; Catalog c; int id; return Covers(g) && !Kept.Map.ContainsKey(g.Id) && Kept.Lists.TryGetValue(ids[g.Platform].ToString(), out c) && c.Hashes != null && Kept.Prints.TryGetValue(g.Id, out p) && (string.IsNullOrEmpty(p.Hash) ? (p.File ?? "").EndsWith(".pbp", StringComparison.OrdinalIgnoreCase) : !c.Hashes.TryGetValue(p.Hash, out id)); } }       // a .pbp has no fingerprint, so the site never knows it
         // Consoles the site has not one game with achievements for; asked again after a month.
         public static bool Bare(Game g) { lock (gate) { Catalog c; return Kept.Lists.TryGetValue(ids[g.Platform].ToString(), out c) && c.Titles.Count == 0 && Now - c.Checked < 30 * 86400; } }
         public static void Opened(int id) { lock (gate) { Set s; if (!Kept.Games.TryGetValue(id.ToString(), out s) || !s.Peek) return; s.Peek = false; } Save(); }
@@ -167,12 +167,13 @@ namespace Lounge
         static readonly Dictionary<string, string> theirs = new Dictionary<string, string> { { "Genesis/Mega Drive", "Sega Genesis" }, { "SNES/Super Famicom", "Super Nintendo" }, { "NES/Famicom", "NES" }, { "PlayStation Portable", "PSP" } };       // what the site calls them
         public static List<SteamGame> Known(List<Game> games)
         {
-            var l = new List<SteamGame>(); if (!Ready) return l; var seen = new HashSet<string>();
+            var l = new List<SteamGame>(); if (!Ready) return l; var seen = new HashSet<string>(); var good = new HashSet<string>();       // good: at least one copy or disc of it can earn them
             foreach (var g in games)
             {
-                int id = Find(g); if (id <= 0 || !seen.Add("ra:" + id)) continue; SteamGame s = null; lock (gate) { Set have; if (Kept.Games.TryGetValue(id.ToString(), out have) && have.Max > 0) s = Show(have); else { Catalog c; int most = 0; if (Kept.Lists.TryGetValue(ids[g.Platform].ToString(), out c) && c.Most != null) c.Most.TryGetValue(id.ToString(), out most); if (have == null || most > 0) s = new SteamGame { App = "ra:" + id, Most = most }; } }
+                int id = Find(g); if (id > 0 && !Strange(g)) good.Add("ra:" + id); if (id <= 0 || !seen.Add("ra:" + id)) continue; SteamGame s = null; lock (gate) { Set have; if (Kept.Games.TryGetValue(id.ToString(), out have) && have.Max > 0) s = Show(have); else { Catalog c; int most = 0; if (Kept.Lists.TryGetValue(ids[g.Platform].ToString(), out c) && c.Most != null) c.Most.TryGetValue(id.ToString(), out most); if (have == null || most > 0) s = new SteamGame { App = "ra:" + id, Most = most }; } }
                 if (s == null) continue; s.Name = Regex.Replace(g.Title, @"[\s\-(]*\bDis[ck] \d.*$", "", RegexOptions.IgnoreCase); s.Console = g.Platform; l.Add(s);
             }
+            foreach (var s in l) s.Stuck = !good.Contains(s.App) && (s.Most == 0 || s.Have < s.Most);
             foreach (var s in Games().Where(s => !seen.Contains(s.App))) { string own; if (theirs.TryGetValue(s.Console ?? "", out own)) s.Console = own; l.Add(s); } return l;
         }
         public static List<Unlock> Recent(int minutes)

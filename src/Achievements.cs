@@ -19,7 +19,8 @@ namespace Lounge
         public string Date { get { return !Got ? "" : When == 0 ? "Unlocked" : DateTimeOffset.FromUnixTimeSeconds(When).LocalDateTime.ToString("d MMM yyyy"); } }
     }
 
-    class SteamGame { public string App, Name, Console; public int Have, Most; public long Seen; public List<Medal> Medals = new List<Medal>(); public int Got { get { return Medals.Count(m => m.Got); } } public long Last { get { return Medals.Count == 0 ? 0 : Medals.Max(m => m.When); } } }
+    class SteamGame { public string App, Name, Console; public bool Stuck;       // Stuck: the copy here cannot earn them
+        public int Have, Most; public long Seen; public List<Medal> Medals = new List<Medal>(); public int Got { get { return Medals.Count(m => m.Got); } } public long Last { get { return Medals.Count == 0 ? 0 : Medals.Max(m => m.When); } } }
 
     // Steam's achievements, from the files Steam keeps on this PC. Read only; nothing is asked of Steam or the network.
     static class SteamMedals
@@ -133,7 +134,8 @@ namespace Lounge
     // The achievements of every Steam game and of the old games on RetroAchievements.
     class AchievementsPage : Page
     {
-        class Source { public string Name, Value; public List<Medal> Medals; public string App, Console; public int Retro; public long Last; }
+        class Source { public string Name, Value; public List<Medal> Medals; public string App, Console; public int Retro; public long Last; public bool Stuck; }
+        const string No = "\u2298";       // the mark of a copy that cannot earn any
         const int Lines = 12, Cards = 7; readonly TextBlock head = Ui.Head("Achievements", 50), place = Ui.T("", 24, Ui.Dim), about = Ui.T("", 24, Ui.Body); readonly Grid one, two, lefts = new Grid { ClipToBounds = true, Margin = new Thickness(5) }, rights = new Grid { ClipToBounds = true, Margin = new Thickness(5) }; StackPanel right; readonly StackPanel[] decks = new StackPanel[2]; readonly List<Capsule>[] sets = { new List<Capsule>(), new List<Capsule>() }; int deck; List<Capsule> rows { get { return sets[deck]; } }
         static readonly string[] Groups = { "PC games", "Console games" }; int group; string only;       // only: the one console that is shown, null for all
         List<KeyValuePair<string, int>> consoles = new List<KeyValuePair<string, int>>(); readonly TabLine line = new TabLine(Groups); readonly string[] spots = new string[2]; List<SteamGame> played, owned;       // spots: where each tab was left; the games of both tabs, until something changes
@@ -173,8 +175,8 @@ namespace Lounge
             string keep = index < all.Count ? all[index].App ?? "" : ""; if (group == 1 && owned == null) owned = Retro.Known(Host.Shown()); var old = group == 1 ? owned : new List<SteamGame>(); if (group == 1) consoles = Consoles.All.Select(k => k.Name).Where(k => old.Any(g => g.Console == k)).Select(k => new KeyValuePair<string, int>(k, old.Count(g => g.Console == k))).ToList(); if (only != null) old = old.Where(g => g.Console == only).ToList(); if (group == 0 && played == null) played = SteamMedals.All(Host.All); var steam = group == 0 ? played : new List<SteamGame>();
             Func<IEnumerable<Medal>, List<Medal>> sort = l => l.OrderByDescending(m => m.Got).ThenByDescending(m => m.When).ThenByDescending(m => m.Got ? 0 : (double)m.Have / m.Need).ToList();
             all = new List<Source>(); Func<int, int, string> count = (a, b) => b == 0 ? "" : a >= b ? "All " + a : a + " of " + b;
-            all.AddRange((group == 0 ? steam.Select(g => new Source { Name = g.Name, App = g.App, Value = count(g.Got, g.Medals.Count), Medals = sort(g.Medals), Last = g.Last }) : old.Select(g => new Source { Name = g.Name, App = g.App, Value = count(g.Have, g.Most), Medals = sort(g.Medals), Last = g.Seen, Console = g.Console, Retro = int.Parse(g.App.Substring(3)) })).OrderByDescending(s => s.Last).ThenBy(s => s.Name));
-            index = Math.Max(0, all.FindIndex(s => (s.App ?? "") == keep)); if (all.Count == 0 || all[index].Medals.Count == 0) inside = false; int won = group == 0 ? steam.Count(g => g.Got > 0) : old.Count(g => g.Have > 0), got = group == 0 ? steam.Sum(g => g.Got) : old.Sum(g => g.Have); line.Set(group, group == 1 && consoles.Count > 1 ? only ?? "All consoles" : null, all.Count == 0 ? "" : got.ToString("N0") + " earned in " + won + " of " + all.Count + (all.Count == 1 ? " game" : " games") + (group == 1 && Host.Survey != "" ? ", " + Host.Survey : ""), glide);
+            all.AddRange((group == 0 ? steam.Select(g => new Source { Name = g.Name, App = g.App, Value = count(g.Got, g.Medals.Count), Medals = sort(g.Medals), Last = g.Last }) : old.Select(g => new Source { Name = g.Name, App = g.App, Stuck = g.Stuck, Value = (g.Stuck ? No + "  " : "") + count(g.Have, g.Most), Medals = sort(g.Medals), Last = g.Seen, Console = g.Console, Retro = int.Parse(g.App.Substring(3)) })).OrderByDescending(s => s.Last).ThenBy(s => s.Name));
+            index = Math.Max(0, all.FindIndex(s => (s.App ?? "") == keep)); if (all.Count == 0 || all[index].Medals.Count == 0) inside = false; int won = group == 0 ? steam.Count(g => g.Got > 0) : old.Count(g => g.Have > 0), got = group == 0 ? steam.Sum(g => g.Got) : old.Sum(g => g.Have); line.Set(group, group == 1 && consoles.Count > 1 ? only ?? "All consoles" : null, all.Count == 0 ? "" : got.ToString("N0") + " earned in " + won + " of " + all.Count + (all.Count == 1 ? " game" : " games") + (all.Any(s => s.Stuck) ? ".  " + No + " " + all.Count(s => s.Stuck) + " can\u2019t be earned with your copy" : "") + (group == 1 && Host.Survey != "" ? ", " + Host.Survey : ""), glide);
         }
         void Choose() { Sound.Ok(); Host.PickOne("Show", new[] { new KeyValuePair<string, int>("All consoles", consoles.Sum(k => k.Value)) }.Concat(consoles).ToList(), only ?? "All consoles", s => Only(s == "All consoles" ? null : s)); }
         void Only(string console)
@@ -190,9 +192,9 @@ namespace Lounge
                 foreach (var c in rows) c.Visibility = Visibility.Hidden; right.Children.Clear(); place.Text = ""; dwell.Stop(); var none = Ui.T(group == 0 ? "No achievements yet. Steam games you have played show up here." : Retro.Ready ? "None of your console games is known to have achievements yet." : "Console games show up here once RetroAchievements is set up under Settings, Accounts.", 26, Ui.Dim); none.TextWrapping = TextWrapping.Wrap; none.Margin = new Thickness(24, 24, 24, 0); right.Children.Add(none); Host.ShowHints(); return;
             }
             top = Math.Max(0, Math.Min(top, all.Count - Lines)); if (index < top) top = index; if (index >= top + Lines) top = index - Lines + 1;
-            for (int i = 0; i < Lines; i++) { var c = rows[i]; c.Visibility = top + i < all.Count ? Visibility.Visible : Visibility.Hidden; if (top + i >= all.Count) continue; c.Corners(); c.Set(all[top + i].Name, all[top + i].Value); c.Light(top + i == index); c.Opacity = inside && top + i == index ? .6 : 1; }
+            for (int i = 0; i < Lines; i++) { var c = rows[i]; c.Visibility = top + i < all.Count ? Visibility.Visible : Visibility.Hidden; if (top + i >= all.Count) continue; c.Corners(); c.Set(all[top + i].Name, all[top + i].Value); c.Light(top + i == index); c.Opacity = inside && top + i == index ? .6 : all[top + i].Stuck && top + i != index ? .55 : 1; }
             var l = all[index].Medals; at = Math.Max(0, Math.Min(at, l.Count - 1)); if (at < first) first = at; if (at >= first + Cards) first = at - Cards + 1; right.Children.Clear();
-            for (int i = first; i < Math.Min(l.Count, first + Cards); i++) right.Children.Add(Card(l[i], inside && i == at, i)); place.Text = inside ? at + 1 + " of " + l.Count : index + 1 + " of " + all.Count + (all[index].Console == null ? "" : ", " + all[index].Console);
+            for (int i = first; i < Math.Min(l.Count, first + Cards); i++) right.Children.Add(Card(l[i], inside && i == at, i)); place.Text = inside ? at + 1 + " of " + l.Count : index + 1 + " of " + all.Count + (all[index].Console == null ? "" : ", " + all[index].Console) + (all[index].Stuck ? "    " + No + " Your copy can\u2019t earn these" : "");
             if (l.Count == 0) { var t = Ui.T(failed.Contains(all[index].Retro) ? "RetroAchievements did not answer. Try again later." : "Asking RetroAchievements", 26, Ui.Dim); t.Margin = new Thickness(24, 24, 0, 0); right.Children.Add(t); } dwell.Stop(); dwell.Start(); Host.ShowHints();
         }
         // What is missing for the game that is looked at is fetched once the list has come to rest.
