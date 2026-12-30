@@ -18,7 +18,7 @@ A fullscreen, controller-first game launcher for this PC, styled after the origi
 
 28 consoles are known, from the Atari 2600 to the Switch. **Add games** takes one file, or a folder for a console; **Settings > Game library and cores > Cores and emulators > Consoles** sets which program plays each. Common emulators are started full screen; any other is given the file. A console without an emulator still lists its games, and asks for one when you start a game. Lounge never moves or deletes game files.
 
-Each platform has its own colours, backdrop, lettering, badge and box shape while it is open.
+Each platform has its own colours, backdrop, lettering, badge and box shape while it is open. The title is the console's own logo; Arcade, the PC and its shops, and your collections are lettered instead.
 
 Covers come from Steam's local files and your Playnite library (read only, copied to `data\art`).
 For the rest, **Settings > Game library and cores > Find missing covers** looks online: GOG games by ID, others by title in the Steam store.
@@ -180,6 +180,7 @@ Your games then appear on the achievements page, in a game's own menu, and in th
 - **Settings > Accounts > Discord** (optional): shows the game you started from Lounge on your Discord profile, with its platform, cover and time. Needs an application ID from discord.com/developers. Hidden games are never shown. **Open Discord** (or View / F5) shows your own Discord app in a panel inside Lounge: left stick moves the pointer, A clicks, X right-clicks, right stick scrolls, LB / RB change channel, LT / RT change server, Y opens a keyboard, B closes. Its window goes back to where it was afterwards.
 - `native\`: the part between Lounge and the cores, in C, with RetroAchievements' [rcheevos](https://github.com/RetroAchievements/rcheevos) 12.5.0 (MIT licence, `native\rcheevos\LICENSE`). Built by `native\build.ps1` into `native\inside.dll`, which `build.ps1` puts inside `Lounge.exe`.
 - `model\`: the network for **AI HUD**, realesr-general-x4v3 from [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (BSD 3-Clause licence, `model\LICENSE.txt`), in a simple format of Lounge's own; `build.ps1` puts it inside `Lounge.exe`. `src\Neural.cs` runs it, and `native\hud.c` tells what is flat.
+- `src\logos.txt`: the consoles' logos as outlines, one a line, made from files on Wikimedia Commons that are listed there as public domain. The names and logos are trademarks of their makers, who have nothing to do with Lounge.
 - `build.ps1`: rebuilds `Lounge.exe` from `src\` using Visual Studio Build Tools, then signs it with a self-made certificate kept in your Windows account (`CN=Lounge (personal build)`). Windows does not trust that certificate, so the signature shows the file is unaltered but does not stop Defender from flagging a build. A bought certificate can be set with `$thumb` in the script.
 
 `Lounge.exe --test "pad,Right,shot:home" --out <folder>` drives the interface off screen and saves pictures. No game is started unless the script includes `real`.

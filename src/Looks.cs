@@ -11,7 +11,7 @@ using System.Windows.Threading;
 
 namespace Lounge
 {
-    // How the screen looks while a platform is open: colours, corners, lettering, sounds, a backdrop and a badge. All drawn here; no maker's logos.
+    // How the screen looks while a platform is open: colours, corners, lettering, sounds, a backdrop and a badge, all drawn here.
     class Look
     {
         public string Name; public Color Bright, Body, Dim, Ink, Glass1, Glass2, Lit1, Lit2, Edge1, Edge2, Glow, Rim, Cap, Hair, Shade, Sheet1, Sheet2;
@@ -233,16 +233,51 @@ namespace Lounge
         }
     }
 
-    // The title over a list, lettered for the platform. Old consoles get square pixels.
+    // The consoles' own logos, as outlines 100 high, for the title over a list. From Wikimedia Commons, where they are in the public domain; the marks are their makers'.
+    static class Logos
+    {
+        static Dictionary<string, string> lines; static readonly Dictionary<string, Geometry> made = new Dictionary<string, Geometry>(); static readonly Dictionary<string, BitmapSource> shades = new Dictionary<string, BitmapSource>();
+        public const double Soft = 16;       // room around a logo for its shadow
+        public static Geometry Of(string name)
+        {
+            Geometry g; if (made.TryGetValue(name, out g)) return g;
+            try
+            {
+                if (lines == null) using (var r = new System.IO.StreamReader(System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("logos.txt"))) lines = r.ReadToEnd().Split('\n').Where(l => l.Contains("|")).ToDictionary(l => l.Substring(0, l.IndexOf('|')), l => l.Substring(l.IndexOf('|') + 1).Trim());
+                string d; if (lines.TryGetValue(name, out d)) { g = Geometry.Parse(d); g.Freeze(); }
+            }
+            catch (Exception e) { Store.Log("Logo of " + name + ": " + e.Message); }
+            return made[name] = g;
+        }
+        // Wide logos are lower and square ones taller, so that all of them carry the same weight.
+        public static Size Fit(Geometry g) { double a = g.Bounds.Width / g.Bounds.Height, h = Math.Min(86, Math.Sqrt(25000 / a)); if (h * a > 760) h = 760 / a; return new Size(h * a, h); }
+        // A faint shadow, drawn once and kept. On the pale screens it is a light glow.
+        public static BitmapSource Shade(string name, Geometry g, Size s, bool light)
+        {
+            BitmapSource b; string key = name + light; if (shades.TryGetValue(key, out b)) return b;
+            var v = new DrawingVisual { Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 9, RenderingBias = System.Windows.Media.Effects.RenderingBias.Quality } }; double k = s.Height / g.Bounds.Height;
+            using (var c = v.RenderOpen()) { c.PushTransform(new MatrixTransform(k, 0, 0, k, Soft, Soft)); c.DrawGeometry(light ? Brushes.White : Brushes.Black, null, g); c.Pop(); }
+            var r = new RenderTargetBitmap((int)Math.Ceiling(s.Width + 2 * Soft), (int)Math.Ceiling(s.Height + 2 * Soft), 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze(); return shades[key] = r;
+        }
+    }
+
+    // The title over a list: the console's logo, or its name lettered for the platform. Old consoles get square pixels.
     class Wordmark : Grid
     {
         public const string Keys = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", Bits = "3E5149453E 00427F4000 4261514946 2141454B31 1814127F10 2745454539 3C4A494930 0171090503 3649494936 064949291E 7E1111117E 7F49494936 3E41414122 7F4141221C 7F49494941 7F09090901 3E4149497A 7F0808087F 00417F4100 2040413F01 7F08142241 7F40404040 7F020C027F 7F0408107F 3E4141413E 7F09090906 3E4151215E 7F09192946 4649494931 01017F0101 3F4040403F 1F2040201F 3F4038403F 6314081463 0708700807 6151494543";
         readonly TextBlock text = Ui.Head("", 50); readonly Path dots = new Path { Fill = Ui.Bright, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
-        public Wordmark() { Height = 64; text.VerticalAlignment = VerticalAlignment.Center; Children.Add(text); Children.Add(dots); }
+        readonly Path logo = new Path { Fill = Ui.Bright, Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center }; readonly Image shade = new Image { Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false }; readonly Canvas mark = new Canvas { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+        public Wordmark() { Height = 64; mark.Children.Add(shade); mark.Children.Add(logo); Children.Add(mark); text.VerticalAlignment = VerticalAlignment.Center; Children.Add(text); Children.Add(dots); }
         public void Set(string s, Look l)
         {
+            var own = Logos.Of(s); mark.Visibility = own == null ? Visibility.Collapsed : Visibility.Visible;
+            if (own != null)
+            {
+                text.Visibility = dots.Visibility = Visibility.Collapsed; var z = Logos.Fit(own); logo.Data = own; logo.Width = z.Width; logo.Height = z.Height; double top = Math.Min(-z.Height / 2, 35 - z.Height); Canvas.SetTop(logo, top);       // tall ones stay clear of the bar below
+                shade.Source = Logos.Shade(s, own, z, l.Light); shade.Width = shade.Source.Width; shade.Height = shade.Source.Height; shade.Opacity = l.Light ? .7 : .5; Canvas.SetLeft(shade, -Logos.Soft); Canvas.SetTop(shade, top - Logos.Soft + 2); return;
+            }
             s = s.ToUpperInvariant(); text.Text = s; text.Visibility = l.Pixel ? Visibility.Collapsed : Visibility.Visible; dots.Visibility = l.Pixel ? Visibility.Visible : Visibility.Collapsed;
-            if (!l.Pixel) { text.FontFamily = new FontFamily(l.Font); bool own = l.Font == "Bahnschrift", heavy = l.Font.StartsWith("Arial Black") || l.Font.StartsWith("Impact"); text.FontWeight = own ? FontWeights.Bold : l.Font.StartsWith("Segoe UI Var") ? FontWeights.Light : FontWeights.Normal; text.FontSize = heavy ? 46 : own ? 50 : 52; var t = new TransformGroup(); t.Children.Add(new ScaleTransform(own ? 1.2 : 1.06, 1)); if (l.Slant) t.Children.Add(new SkewTransform(-12, 0)); text.LayoutTransform = t; return; }
+            if (!l.Pixel) { text.FontFamily = new FontFamily(l.Font); bool wide = l.Font == "Bahnschrift", heavy = l.Font.StartsWith("Arial Black") || l.Font.StartsWith("Impact"); text.FontWeight = wide ? FontWeights.Bold : l.Font.StartsWith("Segoe UI Var") ? FontWeights.Light : FontWeights.Normal; text.FontSize = heavy ? 46 : wide ? 50 : 52; var t = new TransformGroup(); t.Children.Add(new ScaleTransform(wide ? 1.2 : 1.06, 1)); if (l.Slant) t.Children.Add(new SkewTransform(-12, 0)); text.LayoutTransform = t; return; }
             const double p = 5.4; var g = new StreamGeometry(); var bits = Bits.Split(' '); double x = 0;
             using (var o = g.Open()) foreach (char c in s)
                 {
