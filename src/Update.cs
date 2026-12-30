@@ -23,10 +23,10 @@ namespace Lounge
     {
         public class Failure : Exception { public Failure(string m) : base(m) { } }
         public class Release { public Version Number; public string Name, Url, Sum, News; public long Size; }
-        public static string Server = "https://api.github.com/repos/cracked-rib99/lounge/releases/latest", From = "https://github.com/cracked-rib99/lounge/releases/download/";
+        public static string Server = "https://github.com/cracked-rib99/lounge/releases/";
         // Who may sign: the certificate of build.ps1. A release that changes it must come with the new one listed here and still be signed by the old one.
         static readonly string[] signers = { "78B3D80B41A72F5B773FB1B4E8BC9F24122933E2" };
-        public static volatile bool Busy; public static volatile string Step; public static volatile Release Found;
+        public static volatile bool Busy, Stop; public static volatile string Step; public static volatile Release Found;
         public static readonly Version Mine = Short(Assembly.GetExecutingAssembly().GetName().Version);
         static Version Short(Version v) { return new Version(v.Major, v.Minor, Math.Max(0, v.Build)); }
         public static string Say(Version v) { return v.Build > 0 ? v.ToString(3) : v.ToString(2); }
@@ -35,25 +35,27 @@ namespace Lounge
 
         static HttpWebRequest Ask(string url) { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; var r = (HttpWebRequest)WebRequest.Create(url); r.UserAgent = "Lounge"; r.Timeout = r.ReadWriteTimeout = 20000; return r; }
 
-        // Null when there is nothing newer.
+        // Null when there is nothing newer. Asks the release page itself: GitHub's interface for programs only answers 60 times an hour for everyone behind one connection.
+        // The page leads on to the newest release, whose update.json (made by release.ps1) says what to fetch.
         public static Release Look()
         {
-            string text; var q = Ask(Server); q.Accept = "application/vnd.github+json";
-            try { using (var a = q.GetResponse()) using (var s = new StreamReader(a.GetResponseStream(), Encoding.UTF8)) text = s.ReadToEnd(); }
-            catch (WebException e) { Store.Log("Update: " + e.Message); throw new Failure("Could not reach GitHub. Try again later"); }
-            var d = new JavaScriptSerializer { MaxJsonLength = 1 << 24 }.Deserialize<Dictionary<string, object>>(text); Func<Dictionary<string, object>, string, string> get = (x, k) => { object o; return x.TryGetValue(k, out o) && o != null ? o.ToString() : ""; };
-            Version v; if (!Version.TryParse(get(d, "tag_name").TrimStart('v'), out v)) throw new Failure("GitHub's answer makes no sense"); v = Short(v); if (v <= Mine) { Found = null; return null; }
-            object files; d.TryGetValue("assets", out files); var f = ((files as System.Collections.IEnumerable) ?? new object[0]).OfType<Dictionary<string, object>>().FirstOrDefault(x => Regex.IsMatch(get(x, "name"), @"^Lounge-v[\d.]+\.zip$")); long size;
-            if (f == null || !long.TryParse(get(f, "size"), out size)) throw new Failure("Version " + Say(v) + " has no download yet");
-            var r = new Release { Number = v, Name = Say(v), Url = get(f, "browser_download_url"), Sum = get(f, "digest"), Size = size, News = News(get(d, "body")) };
-            if (!r.Url.StartsWith(From) || !Regex.IsMatch(r.Sum, "^sha256:[0-9a-f]{64}$") || size < 1000 || size > 300000000) throw new Failure("GitHub's answer makes no sense"); return Found = r;
+            Step = "Looking"; string tag, text;
+            try
+            {
+                var q = Ask(Server + "latest"); q.Method = "HEAD"; q.AllowAutoRedirect = false; using (var a = q.GetResponse()) tag = Regex.Match(a.Headers["Location"] ?? "", @"/releases/tag/v(\d+\.\d+(\.\d+)?)$").Groups[1].Value;
+                if (tag == "") throw new Failure("GitHub's answer makes no sense"); var v = Short(new Version(tag)); if (v <= Mine) { Found = null; return null; }
+                using (var a = Ask(Server + "download/v" + tag + "/update.json").GetResponse()) using (var s = new StreamReader(a.GetResponseStream(), Encoding.UTF8)) { var b = new char[20000]; text = new string(b, 0, s.ReadBlock(b, 0, b.Length)); }
+                Sheet d; try { d = new JavaScriptSerializer().Deserialize<Sheet>(text); } catch (Exception e) { Store.Log("Update: " + e.Message); d = null; }
+                if (d == null || d.Version != tag || !Regex.IsMatch(d.File ?? "", @"^[\w.-]+\.zip$") || !Regex.IsMatch(d.Sha256 ?? "", "^[0-9a-f]{64}$") || d.Size < 1000 || d.Size > 300000000) throw new Failure("GitHub's answer makes no sense");
+                return Found = new Release { Number = v, Name = Say(v), Url = Server + "download/v" + tag + "/" + d.File, Sum = d.Sha256, Size = d.Size, News = d.New == null || d.New.Length == 0 ? "" : "New: " + string.Join("; ", d.New.Take(6)) + "." };
+            }
+            catch (WebException e)
+            {
+                Store.Log("Update: " + e.Message); var h = e.Response as HttpWebResponse; if (h == null) throw new Failure("Could not reach GitHub. Check your internet connection");
+                throw new Failure(h.StatusCode == HttpStatusCode.NotFound ? "The newest version has no download yet. Try again later" : "GitHub is busy. Try again later");
+            }
         }
-        // The headings of the points under "New".
-        static string News(string body)
-        {
-            var l = Regex.Matches(body, @"^\s*[-*] \*\*(.+?)\*\*", RegexOptions.Multiline).Cast<Match>().Select(m => m.Groups[1].Value.Replace("`", "").Trim(' ', ':', '.')).Take(6).ToList();
-            return l.Count > 0 ? "New: " + string.Join("; ", l) + "." : "";
-        }
+        class Sheet { public string Version, File, Sha256; public long Size; public string[] New; }
 
         // Fetches, checks and puts the new version in place. Afterwards only a restart is missing.
         public static void Install(Release r)
@@ -77,11 +79,11 @@ namespace Lounge
             Step = "Downloading 0%"; long n = 0;
             try
             {
-                using (var a = Ask(r.Url).GetResponse()) using (var s = a.GetResponseStream()) using (var f = File.Create(to)) { if (a.ResponseUri.Scheme != new Uri(From).Scheme) throw new Failure("The download was sent somewhere unsafe"); var b = new byte[1 << 16]; int k; while (n <= r.Size && (k = s.Read(b, 0, b.Length)) > 0) { f.Write(b, 0, k); n += k; Step = "Downloading " + Math.Min(100, n * 100 / r.Size) + "%"; } }
+                using (var a = Ask(r.Url).GetResponse()) using (var s = a.GetResponseStream()) using (var f = File.Create(to)) { if (a.ResponseUri.Scheme != new Uri(Server).Scheme) throw new Failure("The download was sent somewhere unsafe"); var b = new byte[1 << 16]; int k; while (!Stop && n <= r.Size && (k = s.Read(b, 0, b.Length)) > 0) { f.Write(b, 0, k); n += k; Step = "Downloading " + Math.Min(100, n * 100 / r.Size) + "%"; } }
             }
             catch (WebException e) { Store.Log("Update: " + e.Message); throw new Failure("The download broke off. Nothing was changed"); }
             catch (IOException e) { Store.Log("Update: " + e.Message); throw new Failure("The download broke off. Nothing was changed"); }
-            if (n != r.Size) throw new Failure("The download broke off. Nothing was changed"); string sum; using (var f = File.OpenRead(to)) using (var h = SHA256.Create()) sum = "sha256:" + BitConverter.ToString(h.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+            if (Stop) throw new Failure("Update cancelled. Nothing was changed"); if (n != r.Size) throw new Failure("The download broke off. Nothing was changed"); string sum; using (var f = File.OpenRead(to)) using (var h = SHA256.Create()) sum = BitConverter.ToString(h.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
             if (sum != r.Sum) throw new Failure("The download is damaged. Nothing was changed");
         }
         // What belongs to the player is never touched, whatever the zip holds.
@@ -151,28 +153,27 @@ namespace Lounge
         string Newer { get { var f = Renew.Found; return f == null ? null : f.Name; } }
         void UpdateMenu()
         {
-            menu.Show("Update Lounge", "You have version " + Renew.Say(Renew.Mine) + ". New versions come from Lounge's page on GitHub. Your games, saves, covers and settings stay as they are.", () =>
-            {
-                if (Renew.Busy) return new List<MenuItemDef> { I("Working", () => { }, Renew.Step, true) };
-                return new List<MenuItemDef> { Newer != null ? I("Update to " + Newer, OfferUpdate, Mb(Renew.Found), true) : I("Look for a new version", () => Renewing(() => Renew.Look() == null ? "You have the newest version" : "Lounge " + Newer + " is ready"), null, true),
-                    I("Look by itself", () => { Store.Settings.Updates = !Store.Settings.Updates; Store.SaveSettings(); }, Store.Settings.Updates ? "Once a day" : "Off", true) };
-            });
+            // The rows stay where they are while it looks: only the word on the right changes.
+            string said = null; menu.Show("Update Lounge", "You have version " + Renew.Say(Renew.Mine) + ". New versions come from Lounge's page on GitHub. Your games, saves, covers and settings stay as they are.", () => new List<MenuItemDef> {
+                Newer != null ? I("Update to " + Newer, OfferUpdate, Renew.Busy ? Renew.Step : Mb(Renew.Found), true) : I("Look for a new version", () => { said = null; Renewing(() => { var w = Stopwatch.StartNew(); try { return Renew.Look() == null ? said = "You have the newest" : ""; } finally { global::System.Threading.Thread.Sleep((int)Math.Max(0, 700 - w.ElapsedMilliseconds)); } }); }, Renew.Busy ? Renew.Step : said, true),
+                I("Look by itself", () => { Store.Settings.Updates = !Store.Settings.Updates; Store.SaveSettings(); }, Store.Settings.Updates ? "Once a day" : "Off", true) });
         }
         static string Mb(Renew.Release r) { return Math.Ceiling(r.Size / 1e6) + " MB"; }
         void OfferUpdate()
         {
             var r = Renew.Found; if (r == null) return;
-            menu.Show("Lounge " + r.Name, (r.News + " Lounge downloads " + Mb(r) + ", checks it and restarts.").Trim(), () => Renew.Busy ? new List<MenuItemDef> { I("Working", () => { }, Renew.Step, true) } : new List<MenuItemDef> {
-                I("Update and restart", () => { if (Player.Now != null || runner.Current != null) { Toast("Quit the game first"); return; } if (Cores.Busy) { Toast("The cores are being updated. Try again in a moment"); return; } Renewing(() => { Renew.Install(r); return null; }, () => { Store.Settings.UpdateMade = r.Name; Store.SaveSettings(); Renew.Restart(); Leave(); }); }, null, true), I("Not now", () => menu.Back(), null, true) });
+            menu.Show("Lounge " + r.Name, (r.News + " Lounge downloads " + Mb(r) + ", checks it and restarts.").Trim(), () => new List<MenuItemDef> {
+                I("Update and restart", () => { if (Renew.Busy) return; if (Player.Now != null || runner.Current != null) { Toast("Quit the game first"); return; } if (Cores.Busy) { Toast("The cores are being updated. Try again in a moment"); return; } Renewing(() => { Renew.Install(r); return null; }, () => { Store.Settings.UpdateMade = r.Name; Store.SaveSettings(); if (Player.Now != null || runner.Current != null) { Renew.Busy = false; Renew.Found = null; menu.Refresh(); Toast("Lounge " + r.Name + " is in place and comes with the next start"); return; } Renew.Restart(); Leave(); }); }, Renew.Busy ? Renew.Step : null, true),
+                Renew.Busy ? I("Cancel", () => { Renew.Stop = true; }, null, true) : I("Not now", () => menu.Back(), null, true) });
         }
         void Renewing(Func<string> run, Action then = null)
         {
-            if (Renew.Busy) return; Renew.Busy = true; Renew.Step = "Asking GitHub"; menu.Refresh();
+            if (Renew.Busy) return; Renew.Busy = true; Renew.Stop = false; Renew.Step = Renew.Found == null ? "Looking" : "Starting"; menu.Refresh();
             var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) }; string shown = null; t.Tick += (s, e) => { if (shown != Renew.Step) { shown = Renew.Step; menu.Refresh(); } }; t.Start(); bool good = false;
             Task.Run(() => { try { var m = run(); good = true; return m; } catch (Renew.Failure e) { return e.Message; } catch (Exception e) { Store.Log("Update: " + e); return "That did not work. See data\\log.txt"; } }).ContinueWith(r => Post(() =>
             {
                 t.Stop(); if (good && then != null) try { then(); return; } catch (Exception e) { Store.Log("Update: " + e); Toast("The new version is in place. Close Lounge and start it again"); Renew.Busy = false; menu.Refresh(); return; }
-                Renew.Busy = false; menu.Refresh(); if (r.Result != null) Toast(r.Result);
+                Renew.Busy = false; menu.Refresh(); if (!good) Toast(r.Result);      // what went well can be read in the row
             }));
         }
         // After the start: says that an update worked, and looks for the next one, at most once a day.

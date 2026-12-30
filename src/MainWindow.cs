@@ -881,7 +881,7 @@ namespace Lounge
             if (arg("--test") != null) DiscordPanel.App = arg("--discordapp");
             if (arg("--test") != null) Discord.Pipe = arg("--discord");             // a test never touches the real Discord
             if (arg("--cores") != null && arg("--cores").StartsWith("http://localhost:")) Cores.Server = arg("--cores");   // tests only
-            if (arg("--updates") != null && arg("--updates").StartsWith("http://localhost:")) { Renew.Server = arg("--updates") + "latest"; Renew.From = arg("--updates") + "get/"; }   // tests only
+            if (arg("--updates") != null && arg("--updates").StartsWith("http://localhost:")) Renew.Server = arg("--updates");   // tests only
             if (arg("--retro") != null && arg("--retro").StartsWith("http://localhost:")) Retro.Server = Retro.Media = arg("--retro");   // tests only
             if (arg("--test") != null && arg("--config") != null) Store.ConfigFile = arg("--config");
             if (arg("--steam") != null) SteamMedals.Root = arg("--steam");           // tests only

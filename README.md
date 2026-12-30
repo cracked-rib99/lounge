@@ -178,7 +178,7 @@ Your games then appear on the achievements page, in a game's own menu, and in th
 
 - **Settings > Update Lounge** shows the version you have, looks for a newer release on this page, and installs it: Lounge downloads it, checks it and restarts. Quit your game first.
 - Lounge also looks by itself when it starts, at most once a day, and tells you once about each new version. It only asks GitHub for the newest version number and never installs anything unasked. **Look by itself** turns this off.
-- A download is only used if it matches GitHub's checksum, is signed with the certificate of Lounge's own releases, and starts on your PC. Otherwise nothing is changed.
+- A download is only used if it matches the checksum published with the release, is signed with the certificate of Lounge's own releases, and starts on your PC. Otherwise nothing is changed.
 - `config.json`, `data` and `cores` are left alone. The version from before is kept in `data\update\before`; to go back, close Lounge and copy those files over the new ones.
 - A copy you built yourself is replaced by the release if you choose to update. In a folder with a `.git` in it, only `Lounge.exe` is replaced.
 - Versions up to 2.1 cannot do this yet: replace their `Lounge.exe` by hand once.
@@ -194,6 +194,7 @@ Your games then appear on the achievements page, in a game's own menu, and in th
 - `native\`: the part between Lounge and the cores, in C, with RetroAchievements' [rcheevos](https://github.com/RetroAchievements/rcheevos) 12.5.0 (MIT licence, `native\rcheevos\LICENSE`). Built by `native\build.ps1` into `native\inside.dll`, which `build.ps1` puts inside `Lounge.exe`.
 - `model\`: the network for **AI HUD**, realesr-general-x4v3 from [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) (BSD 3-Clause licence, `model\LICENSE.txt`), in a simple format of Lounge's own; `build.ps1` puts it inside `Lounge.exe`. `src\Neural.cs` runs it, and `native\hud.c` tells what is flat.
 - `src\logos.txt`: the logos of the consoles and PC shops as outlines, one a line, and the Xbox's X in its own colours, made from files on Wikimedia Commons that are listed there as public domain. The names and logos are trademarks of their makers, who have nothing to do with Lounge.
+- `release.ps1`: packs a build for a release, as `Lounge-vX.zip` and the `update.json` that running copies read. Both files go on the release, under the tag `vX`.
 - `build.ps1`: rebuilds `Lounge.exe` from `src\` using Visual Studio Build Tools, then signs it with a self-made certificate kept in your Windows account (`CN=Lounge (personal build)`). Windows does not trust that certificate, so the signature shows the file is unaltered but does not stop Defender from flagging a build. A bought certificate can be set with `$thumb` in the script.
 
 `Lounge.exe --test "pad,Right,shot:home" --out <folder>` drives the interface off screen and saves pictures. No game is started unless the script includes `real`.
