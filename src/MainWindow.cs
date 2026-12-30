@@ -448,7 +448,7 @@ namespace Lounge
         {
             bool search = tab == 2 && !center.Open;
             string s = PadMode
-                ? new Dictionary<Act, string> { { Act.Accept, "A" }, { Act.Back, "B" }, { Act.Fav, "X" }, { Act.Options, "Y" }, { Act.Menu, "\uE700" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "L" }, { Act.NextFilter, "R" }, { Act.PrevTab, "LB" }, { Act.NextTab, "RB" }, { Act.Spin, "RS" }, { Act.Discord, "View" }, { Act.News, "LS" } }[a]
+                ? new Dictionary<Act, string> { { Act.Accept, "A" }, { Act.Back, "B" }, { Act.Fav, "X" }, { Act.Options, "Y" }, { Act.Menu, "\uE700" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "LT" }, { Act.NextFilter, "RT" }, { Act.PrevTab, "LB" }, { Act.NextTab, "RB" }, { Act.Spin, "RS" }, { Act.Discord, "View" }, { Act.News, "LS" } }[a]
                 : new Dictionary<Act, string> { { Act.Accept, "Enter" }, { Act.Back, "Esc" }, { Act.Fav, search ? "F2" : "F" }, { Act.Options, search ? "F3" : "O" }, { Act.Menu, "F1" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "[" }, { Act.NextFilter, "]" }, { Act.Search, "S" }, { Act.Shot, "P" }, { Act.Discord, "F5" }, { Act.News, "N" } }[a];
             if (!PadMode && a == Act.Fav && search && !((SearchPage)page[2]).InList) s = "Backspace";
             bool jewel = PadMode && a >= Act.Accept && a <= Act.Fav; var t = Ui.T(s, jewel ? 19 : 17, jewel ? Brushes.White : Ui.Bright, true); if (s[0] > 0xE000) t.FontFamily = Ui.Icons;
@@ -834,7 +834,7 @@ namespace Lounge
                 else if (s == "raload") { RetroStart(runner.Current); while (retroLoads > 0) await Task.Delay(20); }
                 else if (s.StartsWith("gm:")) GameMenu(All.First(g => g.Rom != null && g.Rom.IndexOf(s.Substring(3), StringComparison.OrdinalIgnoreCase) >= 0));
                 else if (s.StartsWith("sbi:")) { var v = s.Split('|'); var g = All.First(x => x.Rom != null && x.Rom.IndexOf(v[1], StringComparison.OrdinalIgnoreCase) >= 0); ProtectWith(g, Protected.Discs(g)[0], v[0].Substring(4)); }
-                else if (s == "raidle") { while (retroBusy || retroLoads > 0) await Task.Delay(20); }
+                else if (s == "raidle") { while (retroBusy || surveying || retroLoads > 0) await Task.Delay(20); }
                 else if (s.StartsWith("steamwatch:")) for (int i = int.Parse(s.Substring(11)); i > 0; i--) { SteamNews(runner.Current); await Task.Delay(1000); }
                 else if (s.StartsWith("padnews:")) { var v = s.Split(':'); PadNews(v[1] == "1", int.Parse(v[2])); }
                 else if (s.StartsWith("toast:")) { var v = s.Split(':'); Heard(new Toasts.Item { Key = v[1], App = v[2], Title = v[3], Text = v[4] }); }

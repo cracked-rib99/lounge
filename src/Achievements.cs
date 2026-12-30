@@ -115,15 +115,15 @@ namespace Lounge
         }
         public override string[] Hints { get { return inside ? new[] { "Left|Games", "Back|Back" } : all.Count == 0 ? new[] { "PrevFilter+NextFilter|PC or consoles", "Back|Back" } : new[] { "Right|Look closer", "PrevFilter+NextFilter|PC or consoles", "Back|Back" }; } }
         public override void Reload() { if (IsVisible) { Gather(); Fill(); } }
-        public override void Entered() { inside = false; at = first = 0; failed.Clear(); if (Want != null) group = Want.StartsWith("ra:") ? 1 : 0; Gather(); if (all.Count == 0 && Want == null) { group = 1 - group; Gather(); if (all.Count == 0) { group = 0; Gather(); } } Host.RetroSync(); if (Want != null) { index = Math.Max(0, all.FindIndex(s => s.App == Want)); Want = null; } Fill(); }
+        public override void Entered() { inside = false; at = first = 0; failed.Clear(); if (Want != null) group = Want.StartsWith("ra:") ? 1 : 0; Gather(); if (all.Count == 0 && Want == null) { group = 1 - group; Gather(); if (all.Count == 0) { group = 0; Gather(); } } Host.RetroSync(); Host.RetroSurvey(); if (Want != null) { index = Math.Max(0, all.FindIndex(s => s.App == Want)); Want = null; } Fill(); }
         public override void Arrive() { Ui.SlideIn(head, -80, 320, 120); Ui.SlideIn(tabs, -80, 320, 160); Ui.SlideIn(sub, -80, 320, 190); Ui.Unfold(one, 300, 100); Ui.Unfold(two, 300, 190); }
         void Gather()
         {
-            string keep = index < all.Count ? all[index].App ?? "" : ""; var old = Retro.Games(); var steam = SteamMedals.All(Host.All).OrderByDescending(g => g.Last).ThenBy(g => g.Name).ToList();
+            string keep = index < all.Count ? all[index].App ?? "" : ""; var old = group == 1 ? Retro.Known(Host.Shown()) : new List<SteamGame>(); var steam = group == 0 ? SteamMedals.All(Host.All) : new List<SteamGame>();
             Func<IEnumerable<Medal>, List<Medal>> sort = l => l.OrderByDescending(m => m.Got).ThenByDescending(m => m.When).ThenByDescending(m => m.Got ? 0 : (double)m.Have / m.Need).ToList();
-            all = new List<Source>(); Func<int, int, string> count = (a, b) => a >= b ? "All " + a : a + " of " + b;
+            all = new List<Source>(); Func<int, int, string> count = (a, b) => b == 0 ? "" : a >= b ? "All " + a : a + " of " + b;
             all.AddRange((group == 0 ? steam.Select(g => new Source { Name = g.Name, App = g.App, Value = count(g.Got, g.Medals.Count), Medals = sort(g.Medals), Last = g.Last }) : old.Select(g => new Source { Name = g.Name, App = g.App, Value = count(g.Have, g.Most), Medals = sort(g.Medals), Last = g.Seen, Console = g.Console, Retro = int.Parse(g.App.Substring(3)) })).OrderByDescending(s => s.Last).ThenBy(s => s.Name));
-            index = Math.Max(0, all.FindIndex(s => (s.App ?? "") == keep)); if (all.Count == 0 || all[index].Medals.Count == 0) inside = false; int won = group == 0 ? steam.Count(g => g.Got > 0) : old.Count(g => g.Have > 0), got = group == 0 ? steam.Sum(g => g.Got) : old.Sum(g => g.Have); sub.Text = all.Count == 0 ? "" : got.ToString("N0") + " earned in " + won + (won == 1 ? " game" : " games"); Tabs();
+            index = Math.Max(0, all.FindIndex(s => (s.App ?? "") == keep)); if (all.Count == 0 || all[index].Medals.Count == 0) inside = false; int won = group == 0 ? steam.Count(g => g.Got > 0) : old.Count(g => g.Have > 0), got = group == 0 ? steam.Sum(g => g.Got) : old.Sum(g => g.Have); sub.Text = all.Count == 0 ? "" : got.ToString("N0") + " earned in " + won + " of " + all.Count + (all.Count == 1 ? " game" : " games") + (group == 1 && Host.Survey != "" ? ", " + Host.Survey : ""); Tabs();
         }
         void Tabs()
         {
@@ -134,7 +134,7 @@ namespace Lounge
         {
             if (all.Count == 0)
             {
-                foreach (var c in rows) c.Visibility = Visibility.Hidden; right.Children.Clear(); place.Text = ""; dwell.Stop(); var none = Ui.T(group == 0 ? "No achievements yet. Steam games you have played show up here." : Retro.Ready ? "No achievements yet. Console games show up here once you play them." : "Console games show up here once RetroAchievements is set up under Settings, Accounts.", 26, Ui.Dim); none.TextWrapping = TextWrapping.Wrap; none.Margin = new Thickness(24, 24, 24, 0); right.Children.Add(none); Host.ShowHints(); return;
+                foreach (var c in rows) c.Visibility = Visibility.Hidden; right.Children.Clear(); place.Text = ""; dwell.Stop(); var none = Ui.T(group == 0 ? "No achievements yet. Steam games you have played show up here." : Retro.Ready ? "None of your console games is known to have achievements yet." : "Console games show up here once RetroAchievements is set up under Settings, Accounts.", 26, Ui.Dim); none.TextWrapping = TextWrapping.Wrap; none.Margin = new Thickness(24, 24, 24, 0); right.Children.Add(none); Host.ShowHints(); return;
             }
             top = Math.Max(0, Math.Min(top, all.Count - Lines)); if (index < top) top = index; if (index >= top + Lines) top = index - Lines + 1;
             for (int i = 0; i < Lines; i++) { var c = rows[i]; c.Visibility = top + i < all.Count ? Visibility.Visible : Visibility.Hidden; if (top + i >= all.Count) continue; c.Corners(); c.Set(all[top + i].Name, all[top + i].Value); c.Light(top + i == index); c.Opacity = inside && top + i == index ? .6 : 1; }

@@ -21,7 +21,8 @@ namespace Lounge
         public class Set { public int Id, Got, Max; public string Title, Console; public long Last, Checked; public List<One> All; public bool Peek; }        // All: null until looked at; Peek: only seen in a game's menu, neither played nor opened
         public class Shelf { public string User; public int Points; public long Checked; public Dictionary<string, Set> Games = new Dictionary<string, Set>(); public Dictionary<string, Catalog> Lists = new Dictionary<string, Catalog>(); public Dictionary<string, int> Map = new Dictionary<string, int>(); public Dictionary<string, Print> Prints = new Dictionary<string, Print>(); }
         public class Print { public string File, Hash; public long Size, When; }        // what the site knows a disc by; Hash is empty when it cannot be made
-        public class Catalog { public long Checked; public Dictionary<string, int> Titles = new Dictionary<string, int>(), Hashes; }
+        public class Catalog { public long Checked; public Dictionary<string, int> Titles = new Dictionary<string, int>(), Hashes, Most;       // Most: how many achievements each game has
+            Dictionary<string, int> plain; public int Named(string want) { if (plain == null) { plain = new Dictionary<string, int>(); foreach (var t in Titles) foreach (string n in Names(t.Key)) if (!plain.ContainsKey(n)) plain[n] = t.Value; } int id; return plain.TryGetValue(want, out id) ? id : 0; } }
         public class Unlock { public int Id, Game; public string Name, Text, Badge, Title; public long When; }
         public class Failure : Exception { public Failure(string m) : base(m) { } }
 
@@ -77,7 +78,7 @@ namespace Lounge
         // The site's number for a game: chosen or learnt before, else the one its disc belongs to, else the one with the same name on the same console. 0: none, -1: the console's list is not here yet.
         public static int Find(Game g)
         {
-            lock (gate) { int id; if (Kept.Map.TryGetValue(g.Id, out id)) return id; Catalog c; if (!Covers(g)) return 0; if (!Kept.Lists.TryGetValue(ids[g.Platform].ToString(), out c)) return -1; if (Mark(g, c, out id)) return id; string want = Plain(Regex.Replace(g.Title, @"[\s\-(]*\bDis[ck] \d.*$", "", RegexOptions.IgnoreCase)); foreach (var t in c.Titles) if (Names(t.Key).Contains(want)) return t.Value; return 0; }
+            lock (gate) { int id; if (Kept.Map.TryGetValue(g.Id, out id)) return id; Catalog c; if (!Covers(g)) return 0; if (!Kept.Lists.TryGetValue(ids[g.Platform].ToString(), out c)) return -1; if (Mark(g, c, out id)) return id; string want = Plain(Regex.Replace(g.Title, @"[\s\-(]*\bDis[ck] \d.*$", "", RegexOptions.IgnoreCase)); return c.Named(want); }
         }
         static bool Mark(Game g, Catalog c, out int id) { Print p; id = 0; return c.Hashes != null && Kept.Prints.TryGetValue(g.Id, out p) && !string.IsNullOrEmpty(p.Hash) && c.Hashes.TryGetValue(p.Hash, out id) && id > 0; }
         // The site has the game but not this copy of it, so nothing is earned with it.
@@ -85,11 +86,11 @@ namespace Lounge
         // Consoles the site has not one game with achievements for; asked again after a month.
         public static bool Bare(Game g) { lock (gate) { Catalog c; return Kept.Lists.TryGetValue(ids[g.Platform].ToString(), out c) && c.Titles.Count == 0 && Now - c.Checked < 30 * 86400; } }
         public static void Opened(int id) { lock (gate) { Set s; if (!Kept.Games.TryGetValue(id.ToString(), out s) || !s.Peek) return; s.Peek = false; } Save(); }
-        static void Read(Game g)
+        static bool Read(Game g, bool save = true)
         {
-            if (g.Rom == null) return; var f = new FileInfo(g.Rom); if (!f.Exists) return; Print p; lock (gate) if (Kept.Prints.TryGetValue(g.Id, out p) && p.File == g.Rom && p.Size == f.Length && p.When == f.LastWriteTimeUtc.Ticks) return;
+            if (g.Rom == null) return false; var f = new FileInfo(g.Rom); if (!f.Exists) return false; Print p; lock (gate) if (Kept.Prints.TryGetValue(g.Id, out p) && p.File == g.Rom && p.Size == f.Length && p.When == f.LastWriteTimeUtc.Ticks) return false;
             string h = null; try { h = Goals.Hash(g.Platform, g.Rom); } catch (Exception e) { Store.Log("RetroAchievements: " + f.Name + " could not be read, " + e.GetType().Name); }
-            lock (gate) Kept.Prints[g.Id] = new Print { File = g.Rom, Hash = (h ?? "").ToLowerInvariant(), Size = f.Length, When = f.LastWriteTimeUtc.Ticks }; Save();
+            lock (gate) Kept.Prints[g.Id] = new Print { File = g.Rom, Hash = (h ?? "").ToLowerInvariant(), Size = f.Length, When = f.LastWriteTimeUtc.Ticks }; if (save) Save(); return true;
         }
         public static void Choose(Game g, int id) { lock (gate) Kept.Map[g.Id] = id; Save(); }
         // Names that share words with this one, the closest first.
@@ -133,14 +134,43 @@ namespace Lounge
         static readonly object loading = new object();
         static int Fetch(Game g, bool peek)
         {
-            if (!Covers(g)) return 0; string con = ids[g.Platform].ToString(); bool old; lock (gate) { Catalog c; old = !Kept.Map.ContainsKey(g.Id) && (!Kept.Lists.TryGetValue(con, out c) || c.Hashes == null || Now - c.Checked > 30 * 86400); }
+            if (!Covers(g)) return 0; bool set; lock (gate) set = Kept.Map.ContainsKey(g.Id); if (!set) List(g.Platform);
+            if (Bare(g)) return 0; Read(g); int id = Find(g); if (id > 0) { bool fresh; lock (gate) fresh = !Kept.Games.ContainsKey(id.ToString()); if (Stale(id)) Detail(id); if (peek && fresh) { lock (gate) Slot(id).Peek = true; Save(); } else if (!peek) Opened(id); } return Math.Max(0, id);
+        }
+        // The games of a console that have achievements, asked for once a month.
+        static void List(string platform)
+        {
+            string con = ids[platform].ToString(); bool old; lock (gate) { Catalog c; old = !Kept.Lists.TryGetValue(con, out c) || c.Hashes == null || c.Most == null || Now - c.Checked > 30 * 86400; }
             if (old)
             {
-                var list = Ask(Key(), "API_GetGameList.php", "i", con, "f", "1", "h", "1") as IEnumerable; if (list == null) throw Odd(); var c = new Catalog { Checked = Now, Hashes = new Dictionary<string, int>() };
-                foreach (var d in list.OfType<Dictionary<string, object>>()) { string t = Str(d, "Title"); if (t == "" || t[0] == '~') continue; { bool part = t.Contains("[Subset"); int n = part ? 0 : Num(d, "ID"), had; object o; if (!part) c.Titles[t] = n; if (d.TryGetValue("Hashes", out o) && o is IEnumerable && !(o is string)) foreach (string h in ((IEnumerable)o).OfType<string>()) if (!part || !c.Hashes.TryGetValue(h.ToLowerInvariant(), out had)) c.Hashes[h.ToLowerInvariant()] = n; }        // a subset's disc is known, but the game itself goes by its name
+                var list = Ask(Key(), "API_GetGameList.php", "i", con, "f", "1", "h", "1") as IEnumerable; if (list == null) throw Odd(); var c = new Catalog { Checked = Now, Hashes = new Dictionary<string, int>(), Most = new Dictionary<string, int>() };
+                foreach (var d in list.OfType<Dictionary<string, object>>()) { string t = Str(d, "Title"); if (t == "" || t[0] == '~') continue; { bool part = t.Contains("[Subset"); int n = part ? 0 : Num(d, "ID"), had; object o; if (!part) { c.Titles[t] = n; c.Most[n.ToString()] = Num(d, "NumAchievements"); } if (d.TryGetValue("Hashes", out o) && o is IEnumerable && !(o is string)) foreach (string h in ((IEnumerable)o).OfType<string>()) if (!part || !c.Hashes.TryGetValue(h.ToLowerInvariant(), out had)) c.Hashes[h.ToLowerInvariant()] = n; }        // a subset's disc is known, but the game itself goes by its name
                 } lock (gate) Kept.Lists[con] = c; Save();
             }
-            if (Bare(g)) return 0; Read(g); int id = Find(g); if (id > 0) { bool fresh; lock (gate) fresh = !Kept.Games.ContainsKey(id.ToString()); if (Stale(id)) Detail(id); if (peek && fresh) { lock (gate) Slot(id).Peek = true; Save(); } else if (!peek) Opened(id); } return Math.Max(0, id);
+        }
+        // Goes through all games once, so that each is known by its disc. Stops when a game starts, and goes on from there the next time.
+        public static void Survey(List<Game> games, Func<bool> halt, Action<int, int> step)
+        {
+            int n = 0, read = 0; try
+            {
+                foreach (var con in games.GroupBy(g => g.Platform))
+                {
+                    if (halt()) return; lock (loading) List(con.Key); if (Bare(con.First())) { n += con.Count(); continue; } step(n, games.Count);
+                    foreach (var g in con) { if (halt()) return; bool was; lock (loading) was = Read(g, false); n++; if (was && ++read % 20 == 0) step(n, games.Count); }
+                }
+            }
+            finally { if (read > 0) Save(); }
+        }
+        // Every game here that has achievements, played or not, with the ones the site remembers from elsewhere.
+        public static List<SteamGame> Known(List<Game> games)
+        {
+            var l = new List<SteamGame>(); if (!Ready) return l; var seen = new HashSet<string>();
+            foreach (var g in games)
+            {
+                int id = Find(g); if (id <= 0 || !seen.Add("ra:" + id)) continue; SteamGame s = null; lock (gate) { Set have; if (Kept.Games.TryGetValue(id.ToString(), out have) && have.Max > 0) s = Show(have); else { Catalog c; int most = 0; if (Kept.Lists.TryGetValue(ids[g.Platform].ToString(), out c) && c.Most != null) c.Most.TryGetValue(id.ToString(), out most); if (have == null || most > 0) s = new SteamGame { App = "ra:" + id, Most = most }; } }
+                if (s == null) continue; s.Name = Regex.Replace(g.Title, @"[\s\-(]*\bDis[ck] \d.*$", "", RegexOptions.IgnoreCase); s.Console = g.Platform; l.Add(s);
+            }
+            l.AddRange(Games().Where(s => !seen.Contains(s.App))); return l;
         }
         public static List<Unlock> Recent(int minutes)
         {
@@ -228,6 +258,13 @@ namespace Lounge
                 if (l.Count > 0 && tab == 6) page[6].Reload();
             }));
         }
+        bool surveying; public string Survey = "";
+        public void RetroSurvey()
+        {
+            if (surveying || !Retro.Ready || runner.Current != null) return; surveying = true; var l = Shown().Where(g => g.Rom != null).ToList(); Action<string> say = s => { Survey = s; if (tab == 6) page[6].Reload(); };
+            Task.Run(() => Retro.Survey(l, () => runner.Current != null || !Retro.Ready, (n, all) => Post(() => say("looked at " + n + " of " + all + " so far")))).ContinueWith(t => Post(() => { surveying = false; if (t.IsFaulted) { var e = t.Exception.GetBaseException(); Store.Log("RetroAchievements: " + (e is Retro.Failure ? e.Message : e.GetType().Name + ": " + e.Message)); } say(""); }));
+        }
+        public List<Game> Shown() { return All.Where(g => Retro.Covers(g) && (!g.State.Hidden || Store.Settings.ShowHidden)).ToList(); }
         void RetroStart(Game g) { retroPolled = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); if (Retro.Ready && Retro.Covers(g)) RetroLoad(g, false, ok => over.Renew(g)); }
         // Beside everything else, so that it is never dropped because Lounge is just asking the site something.
         int retroLoads;
