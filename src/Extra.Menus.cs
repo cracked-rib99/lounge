@@ -100,7 +100,7 @@ namespace Lounge
             menu.Show("Game library and cores", Visible.Count + " games", () => { int bare = All.Count(g => g.Cover == null && Consoles.Of(g.Platform) == null); var m = new List<MenuItemDef> {
                 I("Add games", AddMenu, null, true), I("Cores and emulators", PlayersMenu, Cores.Busy ? "Working" : null, true), I("Ready to play", ReadyMenu, Unready() == 0 ? "All ready" : Unready() + " games cannot start", true),
                 I("Rescan library", () => { Toast("Looking for games"); Rescan(true); }), I("Sort by", () => ((ListPage)page[1]).NextSort(), Store.Settings.Sort, true), I("Hidden games", () => { Store.Settings.ShowHidden = !Store.Settings.ShowHidden; Store.SaveSettings(); Changed(); }, Store.Settings.ShowHidden ? "Shown" : "Not shown", true),
-                I("Copy saves after playing", () => { Store.Settings.Backups = !Store.Settings.Backups; Store.SaveSettings(); }, Store.Settings.Backups ? "On" : "Off", true) };
+                I("Save when quitting", () => { Player.TurnKeep(); if (Store.Settings.KeepPlace) Toast(KeepNote); }, Store.Settings.KeepPlace ? "On" : "Off", true), I("Copy saves after playing", () => { Store.Settings.Backups = !Store.Settings.Backups; Store.SaveSettings(); }, Store.Settings.Backups ? "On" : "Off", true) };
                 if (bare > 0) m.Insert(4, I("Find missing covers", () => Confirm("Find " + bare + " missing covers?", "This looks them up online: GOG games by their ID on GOG, the rest by title in the Steam store search.", "Search online", FindCovers), bare.ToString(), true)); return m; });
         }
         void StartMenu()

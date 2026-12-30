@@ -305,7 +305,7 @@ namespace Lounge
 
             runner.Started = () => { var g = runner.Current; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Post(() => { if (Player.Now != null) GameIn(Player.Now); else if (!stage.Holding) EndStarting(); Status(); ((HubPage)page[0]).Playing(); Claim(true); if (g != null && runner.Current == g) { Discord.Show(g, playingSince); RetroStart(g); Images.Forget(); Look.Trim(); Press.Made(); } }); };
             runner.NotDetected = () => Post(() => { stage.End(); EndStarting(); Status(); });
-            runner.Ended = g => Post(() => { ShowGame(false); stage.End(); GiveBack(); Claim(false); KeepSaves(g, playingSince); LastNews(g); CheckMedals(); reminded = 0; stirred = DateTime.UtcNow; over.Dismiss(); Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (!test) Native.Focus(handle); var next = afresh; afresh = null; if (next == g) Play(g); });
+            runner.Ended = g => Post(() => { ShowGame(false); stage.End(); GiveBack(); Claim(false); KeepSaves(g, playingSince); LastNews(g); CheckMedals(); reminded = 0; stirred = DateTime.UtcNow; over.Dismiss(); Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (Player.Left == g) Toast("Your place in " + g.Title + " is saved"); Player.Left = null; if (!test) Native.Focus(handle); var next = afresh; afresh = null; if (next == g) Play(g); });
             over = new Overlay(runner) { Left = Left, Top = Top, Width = Width, Height = Height, Quiet = test && !OnScreen, Scale = () => Scale, Glyph = Glyph, PadMode = () => PadMode, Battery = () => battery.Text, Mode = SetMode, Lounge = () => { if (InGame) { Pause.Freeze(runner.Current); ShowGame(false); } Native.Focus(handle); }, Gone = () => Wear(Own) }; Mixer.Pretend = test; if (test) Shots.Root = Path.Combine(Store.DataDir, "pictures"); Pause.Pretend = test && !OnScreen; Closed += (s, e) => { runner.Finish(); Pause.Wake(); stage.Release(); stage.Close(); };
             stage.Post = Post; stage.Busy = () => over.Open || panel.Open; stage.Trace = s => Store.Log("Stage: " + s); stage.Dpi = () => PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11; stage.Hint = () => { var t = Ui.T("Overlay", 22, Brushes.White); t.Margin = new Thickness(6, 0, 0, 0); t.VerticalAlignment = VerticalAlignment.Center; return new UIElement[] { KeyCap(PadMode ? "Home" : "Ctrl + Shift + L"), t }; };
             over.Listen = f => pads.Catch = f == null ? null : (Action<string>)(got => Post(() => f(got))); over.Again = Again; over.Flip = g => { if (Player.Now == null) return stage.Turn(g); Stage.Frame(g.Platform, !Stage.Framed(g.Platform)); Arrange(Player.Now); return false; }; over.Crop = () => Player.Now != null ? GamePicture() : stage.Picture; SetUpPlayer(); Core.Silent = test; stage.Ready = GameReady; SourceInitialized += (s, e) => { stage.Lounge = handle; Stage.ScreenW = Native.ScreenWidth; Stage.ScreenH = Native.ScreenHeight; };
@@ -483,8 +483,9 @@ namespace Lounge
             if (g == null) return; Sound.Ok();
             menu.Show(g.Title, g.Platform, () =>
             {
-                var m = new List<MenuItemDef> { I("Play", () => Play(g)), I(g.State.Fav ? "Remove from favourites" : "Add to favourites", () => ToggleFav(g)),
+                var m = new List<MenuItemDef> { I("Play", () => Play(g), Player.HasPlace(g) && runner.Current != g ? "From where you left off" : null), I(g.State.Fav ? "Remove from favourites" : "Add to favourites", () => ToggleFav(g)),
                     I(g.State.Hidden ? "Unhide" : "Hide", () => { g.State.Hidden = !g.State.Hidden; Store.SaveStates(); Changed(); Toast(g.State.Hidden ? "Hidden. The menu can show hidden games." : "Visible again"); }) };
+                if (Player.HasPlace(g) && runner.Current == null) m.Insert(1, I("Start from the beginning", () => Confirm("Start from the beginning?", "The place Lounge kept when you quit is dropped. Saves made in the game and your save states stay.", "Start", () => { if (Player.DropPlace(g)) Play(g); else Toast("The kept place could not be dropped"); }), null, true));
                 if (GamesDb.Ready && !GamesDb.Busy) m.Add(I("Look up on TheGamesDB", () => DbPick(g)));
                 m.Add(I("Set cover", () => CoverMenu(g), MyArt.Has(g, false) || MyArt.Has(g, true) ? "Yours" : null, true));
                 if (Player.Can(g)) m.Add(I("Settings for this game", () => OneGame(g), Player.Of(g.Platform).Name, true));
@@ -551,7 +552,7 @@ namespace Lounge
                 var m = new List<MenuItemDef>();
                 if (runner.Current != null && runner.Seen)
                 {
-                    m.Add(I("Return to game", () => runner.Resume(), null)); m.Add(I("Quit game", () => { var name = runner.Current.Title; Toast(runner.Quit(false) ? "Asked " + name + " to close" : name + " has no window to close. Try Force quit."); }));
+                    m.Add(I("Return to game", () => runner.Resume(), null)); m.Add(I("Quit game", () => { if (Player.KeepsPlace && !Player.KeepPlace()) { Confirm("Quit anyway?", "Your place could not be saved. Anything not saved in the game will be lost.", "Quit", () => runner.Quit(false)); return; } var name = runner.Current.Title; bool kept = Player.Left != null; Toast(runner.Quit(false) ? kept ? "Saving your place in " + name : "Asked " + name + " to close" : name + " has no window to close. Try Force quit."); }, Player.KeepsPlace ? "Saves your place" : null));
                     m.Add(I("Force quit", () => Confirm("Force quit " + runner.Current.Title + "?", "Anything not saved will be lost.", "Force quit", () => runner.Quit(true)), null, true));
                 }
                 m.Add(I("Game library and cores", LibraryMenu, Cores.Busy ? "Working" : Visible.Count + " games", true));
@@ -570,6 +571,7 @@ namespace Lounge
                 I("Exit to desktop", Leave), I("Sleep", () => { if (!test) Native.SetSuspendState(false, false, false); }),
                 I("Restart", () => Confirm("Restart the PC?", "", "Restart", () => Shutdown("/r")), null, true), I("Shut down", () => Confirm("Shut down the PC?", "", "Shut down", () => Shutdown("/s")), null, true) });
         }
+        public const string KeepNote = "Quit game no longer asks. The next start goes on from the same place.";
         void PlayersMenu()
         {
             menu.Show("Cores and emulators", "What plays the games of old consoles.", () => new List<MenuItemDef> {

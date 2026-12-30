@@ -107,6 +107,16 @@ namespace Lounge
         static void Note(Core.Choice c) { var n = Now; if (n != null && Waits(c) && n.core.Choices.Any(x => x.Key == c.Key) && !n.until.ContainsKey(c.Key)) n.until[c.Key] = Value(c.Key) ?? c.Values[0]; }
         public static void PutBack(Unit u, List<Core.Choice> l) { foreach (var c in l) { Note(c); Store.Settings.CoreOptions.Remove(c.Key); } if (Wide(u.Platform)) Widen(u.Platform); Store.SaveSettings(); var n = Now; if (n != null && n.unit == u) n.core.Changed = true; }
         // What still waits for the game to start again, as one text; empty when nothing does. Refused: what the player already said "not now" to.
+        // Quitting without a question: the place in the game is kept, as when Lounge closes, and the next start goes on from there. Not when a changed setting would make that state useless.
+        public static bool KeepsPlace { get { var n = Now; return Store.Settings.KeepPlace && n != null && (n.unit.Platform == "Xbox" ? Waiting == "" : CanGoOn); } }
+        public static Game Left;                                      // quit just now, with its place kept
+        public static bool KeepPlace() { var n = Now; if (n == null || !n.core.Keep(-1)) return false; Left = n.Game; return true; }
+        public static void TurnKeep() { Store.Settings.KeepPlace = !Store.Settings.KeepPlace; Store.SaveSettings(); }
+        static string PlaceFile(Game g) { return g.Rom == null ? null : Path.Combine(Folder(g.Platform), Path.GetFileNameWithoutExtension(g.Rom) + ".auto"); }
+        public static bool HasPlace(Game g) { string f = Can(g) ? PlaceFile(g) : null; return f != null && File.Exists(f); }
+        static void Aside(string f) { string old = f + ".unread"; if (File.Exists(old)) File.Delete(old); File.Move(f, old); }
+        // The place is put aside, not deleted, until the next one.
+        public static bool DropPlace(Game g) { try { if (HasPlace(g)) Aside(PlaceFile(g)); return true; } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; Store.Log("State: " + e.Message); return false; } }
         public static string Waiting { get { var n = Now; if (n == null) return ""; var l = n.core.Choices.Where(c => Wait(c) != "").Select(c => c.Key + "=" + Value(c.Key)).ToList(); if (Late(n)) l.Add("shape"); return string.Join("|", l); } }
         public static string Refused = ""; public static bool AskAgain { get { string w = Waiting; if (w == "") Refused = ""; return w != "" && w != Refused; } }
         // A state brings the console's memory along, so what a game or the console only looks at while starting would stay as it was.
@@ -227,7 +237,9 @@ namespace Lounge
         // Lounge closes in the middle of a game: where it was is kept for the next time.
         public void Close() { core.Keep(-1); core.Ended = null; core.Stop(3000); if (Now == this) Now = null; }
         // True when the game went on from there.
-        public bool GoOn() { string f = core.StateFile(-1); if (!File.Exists(f)) return false; bool ok = core.Fetch(-1); try { if (ok) File.Delete(f); else { string old = f + ".unread"; if (File.Exists(old)) File.Delete(old); File.Move(f, old); } } catch (IOException e) { Store.Log("State: " + e.Message); } return ok; }
+        public bool Missed;                                           // there was a place, but the core did not take it
+        public bool GoOn() { string f = core.StateFile(-1); if (!File.Exists(f)) return false; bool ok = false; if (unit.File == "xemu") for (int n = 0; n < 10 && !ok && Now == this; n++) { core.RunFor(n == 0 ? 3500 : 700); ok = core.Fetch(-1); if (ok) core.RunFor(1); } else ok = core.Fetch(-1); Missed = !ok;      // the Xbox first has to be on for a while: in its first second the core crashes on a state, then it refuses one for a moment
+            try { if (ok) File.Delete(f); else Aside(f); } catch (IOException e) { Store.Log("State: " + e.Message); } return ok; }
 
         // What the overlay offers.
         public static Emulator.Kit KitFor(string platform)
@@ -287,7 +299,7 @@ namespace Lounge
         async void GameIn(Player p)
         {
             bool on = await Task.Run(() => p.GoOn()); int left = 1300 - (int)(DateTime.UtcNow - began).TotalMilliseconds; if (left > 0 && !Ui.NoAnim) await Task.Delay(left); if (Player.Now != p) return;
-            if (starting.Visibility == Visibility.Visible) { Fade(0, 1, 220); await Task.Delay(Ui.NoAnim ? 1 : 240); if (Player.Now != p) { Fade(1, 0, 1); return; } if (starting.Visibility == Visibility.Visible) ShowGame(true); Fade(1, 0, 320); Ui.From(screen, OpacityProperty, 0, 1, Display.Rise); } if (!InGame) Pause.Freeze(p.Game); if (on) Toast("Going on where you left off"); else if (same) Toast("The game could not go on from there and started from the beginning"); same = false;
+            if (starting.Visibility == Visibility.Visible) { Fade(0, 1, 220); await Task.Delay(Ui.NoAnim ? 1 : 240); if (Player.Now != p) { Fade(1, 0, 1); return; } if (starting.Visibility == Visibility.Visible) ShowGame(true); Fade(1, 0, 320); Ui.From(screen, OpacityProperty, 0, 1, Display.Rise); } if (!InGame) Pause.Freeze(p.Game); if (on) Toast("Going on where you left off"); else if (same || p.Missed) Toast("The game could not go on from there and started from the beginning"); same = false;
         }
         Rect GamePicture() { if (!InGame || !Stage.Framed(runner.Current.Platform)) return Rect.Empty; double k = Scale * PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11; return new Rect(Math.Round(place.X * k), Math.Round(place.Y * k), Math.Floor(place.Width * k), Math.Floor(place.Height * k)); }
         void SetUpPlayer()

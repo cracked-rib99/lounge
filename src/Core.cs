@@ -226,6 +226,8 @@ namespace Lounge
         public string StateFile(int slot) { return At(slot < 0 ? ".auto" : ".state" + (slot + 1)); }
         // Cores that use the graphics card have nothing to save, and cannot take a state, before they have run for a moment.
         void Warm() { if (heavy) while (Frames < 30 && !stop) Frame(); }
+        // Lets the console run for a while before anybody sees it, at about its usual pace. Its sound is thrown away.
+        public void RunFor(int ms) { Do(() => { var w = System.Diagnostics.Stopwatch.StartNew(); while (w.ElapsedMilliseconds < ms && !stop) { Frame(); IntPtr p; Inside.co_sound(out p); Thread.Sleep(10); } }); }
         public bool Keep(int slot)
         {
             bool ok = false; return Do(() => { Warm(); int n = (int)F<SizeCall>("retro_serialize_size")(); if (n == 0) return; var b = new byte[n]; var pin = GCHandle.Alloc(b, GCHandleType.Pinned); try { for (int again = 0; again < 6; again++) { ok = F<KeepCall>("retro_serialize")(pin.AddrOfPinnedObject(), (UIntPtr)n); if (!ok || Quiet == null || Quiet(b)) break; for (int i = 0; i < 6 && !stop; i++) Frame(); } } finally { pin.Free(); } if (!ok) return; Write(StateFile(slot), b); var more = Aside == null ? null : Aside(); if (more != null) Write(StateFile(slot) + ".goals", more); else if (File.Exists(StateFile(slot) + ".goals")) File.Delete(StateFile(slot) + ".goals"); }) && ok;

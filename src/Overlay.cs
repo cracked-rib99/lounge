@@ -170,7 +170,7 @@ namespace Lounge
                     new Row { Text = Loud, Value = () => loud < 0 ? "No sound yet" : still ? "Muted" : "◄  " + loud + "%  ►", Run = () => Play(loud, !still), Turn = d => Play(Math.Max(0, Math.Min(100, (int)Math.Round(loud / 5.0) * 5 + d * 5)), false) },
                     new Row { Text = Set, Run = () => Ask(3) },
                     new Row { Text = "Go to Lounge", Value = () => Pause.On ? "Game stays paused" : "Game keeps running", Run = ToLounge },
-                    new Row { Text = "Quit game", Run = () => Ask(1) } };
+                    new Row { Text = "Quit game", Value = () => Player.KeepsPlace ? "Saves your place" : null, Run = Out } };
             if (page == 0)
             {
                 if (talks) rows.Insert(2, new Row { Text = "Discord volume", Value = () => voice < 0 ? "No sound yet" : hush ? "Muted" : "◄  " + voice + "%  ►", Run = () => Speak(voice, !hush), Turn = d => Speak(Math.Max(0, Math.Min(100, (int)Math.Round(voice / 5.0) * 5 + d * 5)), false) });
@@ -203,6 +203,7 @@ namespace Lounge
         {
             if (Stage.Can(game) || Player.Can(game)) yield return new Row { Text = "Picture", Value = () => Stage.Say(game.Platform), Run = Turn };
             yield return new Row { Text = "Pause in this menu", Value = () => game.State.NoPause ? "Off" : Pause.Why ?? "On", Run = () => { game.State.NoPause = !game.State.NoPause; Store.SaveStates(); if (game.State.NoPause) Pause.Wake(); else Pause.Freeze(game); Fill(); Tick(); } };
+            if (Player.Can(game)) yield return new Row { Text = "Save when quitting", Value = () => Store.Settings.KeepPlace ? "On" : "Off", Run = () => { Player.TurnKeep(); Fill(); Say(Store.Settings.KeepPlace ? MainWindow.KeepNote : ""); } };
         }
 
         // ---- the volume of the game alone. Lounge makes the sound of the games it plays itself; any other game has a slider in Windows' mixer.
@@ -240,6 +241,7 @@ namespace Lounge
         {
             var u = Unit; if (page < 7 || u == null) return; var b = page == 8 ? press : u.Buttons.FirstOrDefault(x => x.Id == rows[at].Mark); pad.Show(u, b, page == 8 ? null : b == null ? "" : MainWindow.PadName(Player.Button(u, player, b)));
         }
+        void Out() { if (!Player.KeepsPlace) { Ask(1); return; } if (Player.KeepPlace()) Quit(); else { Ask(1); Say("Your place could not be saved. Quit anyway?"); } }
         void Quit()
         {
             // The game may ask about saving, so it is brought forward to be answered.
