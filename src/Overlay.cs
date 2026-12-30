@@ -23,7 +23,7 @@ namespace Lounge
         readonly Grid root = new Grid(); readonly Border shade = new Border(); readonly Grid box; readonly TranslateTransform slide = new TranslateTransform();
         readonly Image cover = new Image { MaxWidth = 150, MaxHeight = 196, Margin = new Thickness(0, 0, 28, 0), VerticalAlignment = VerticalAlignment.Center }; const double Tall = 880, Line = 56; readonly ScrollViewer view = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false, Margin = new Thickness(-28, 24, -28, 0) }; readonly StackPanel list = new StackPanel { Margin = new Thickness(28, 4, 28, 4) }, hints = new StackPanel { Orientation = Orientation.Horizontal };
         readonly TextBlock title = Ui.T("", 34, null, true), platform = Ui.T("", 23, Ui.Dim), played = Ui.T("", 23, Ui.Body), note = Ui.T("", 22, Ui.Body), battery = new TextBlock { FontFamily = Ui.Icons, FontSize = 25, Foreground = Ui.Body, Margin = new Thickness(0, 0, 24, 0), VerticalAlignment = VerticalAlignment.Center };
-        readonly Clock clock = new Clock(); readonly DiscordPanel panel = new DiscordPanel(); readonly Runner runner; readonly DispatcherTimer watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        readonly NoticePanel center = new NoticePanel(); public Action<Notice> Follow = n => { }; readonly Clock clock = new Clock(); readonly DiscordPanel panel = new DiscordPanel(); readonly Runner runner; readonly DispatcherTimer watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         readonly List<Capsule> caps = new List<Capsule>(); List<Row> rows = new List<Row>(); int at; bool asking; string told; DateTime opened; Point mouse = new Point(-1, -1);
         // The console's own backdrop: whole behind the menu, thinning out towards the game.
         readonly Grid wash = new Grid { IsHitTestVisible = false, ClipToBounds = true, OpacityMask = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(250, 0, 0, 0), 0), new GradientStop(Color.FromArgb(240, 0, 0, 0), .4), new GradientStop(Color.FromArgb(120, 0, 0, 0), .58), new GradientStop(Color.FromArgb(0, 0, 0, 0), .84) }, new Point(0, 0), new Point(1, 0)) };
@@ -52,8 +52,9 @@ namespace Lounge
 
             root.Children.Add(Ui.Place(pad, 830, 0, 90, 0, HorizontalAlignment.Stretch, VerticalAlignment.Center));
 
-            var right = new StackPanel { Orientation = Orientation.Horizontal, Height = 144 }; right.Children.Add(battery); right.Children.Add(clock); root.Children.Add(Ui.Place(right, 0, 0, 90, 0, HorizontalAlignment.Right));
-            root.Children.Add(Ui.Place(hints, 0, 0, 90, Ui.HintsUp, HorizontalAlignment.Right, VerticalAlignment.Bottom)); root.Children.Add(panel); Content = root;
+            var right = new StackPanel { Orientation = Orientation.Horizontal, Height = 144 }; right.Children.Add(new NoticeBell(OpenCenter)); right.Children.Add(battery); right.Children.Add(clock); root.Children.Add(Ui.Place(right, 0, 0, 90, 0, HorizontalAlignment.Right));
+            root.Children.Add(Ui.Place(hints, 0, 0, 90, Ui.HintsUp, HorizontalAlignment.Right, VerticalAlignment.Bottom)); root.Children.Add(center); Panel.SetZIndex(hints, 1); Panel.SetZIndex(panel, 2); root.Children.Add(panel); Content = root;
+            center.Hinted = () => { if (open) Hint(); }; center.PadMode = () => PadMode(); center.Follow = n => { if (n.To == "discord") { OpenDiscord(); return; } ToLounge(); Follow(n); };
 
             panel.Scale = () => Scale(); panel.Glyph = a => Glyph(a); panel.PadMode = () => PadMode(); panel.Say = Say; panel.Cover = on => { hints.Visibility = box.Visibility = on ? Visibility.Hidden : Visibility.Visible; pad.Opacity = on ? 0 : 1; };
             panel.Restored = w => Native.Under(w, behind); panel.ToFront = () => { if (open) { Native.Float(me); Native.Focus(me); } };
@@ -84,7 +85,7 @@ namespace Lounge
         // Every way out. The focus moves first: hiding the window that has it would let Windows pick the next one.
         void Leave(Action to, bool fade = true)
         {
-            if (!open) return; open = false; watch.Stop(); Listen(null); panel.Close(); if (to != null && !Quiet) to();
+            if (!open) return; open = false; watch.Stop(); Listen(null); panel.Close(); center.Close(false); if (to != null && !Quiet) to();
             Action gone = () => { if (open) return; Hide(); clock.Run(false); cover.Source = far.Source = near.Source = null; Gone(); };
             if (!fade || Ui.NoAnim) { gone(); return; }
             Ui.To(slide, TranslateTransform.XProperty, -760, 200); var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(170)); a.Completed += (s, e) => gone(); root.BeginAnimation(OpacityProperty, a);
@@ -247,6 +248,7 @@ namespace Lounge
             // The game may ask about saving, so it is brought forward to be answered.
             if (runner.Quit(false)) Leave(ToGame); else Say(game.Title + " has no window to close. Try Force quit.");
         }
+        void OpenCenter() { if (page != 8 && !panel.Open) center.Show(); }
         void OpenDiscord() { if (page == 8) return; Say(""); if (Quiet && DiscordPanel.App == null) return; panel.Show(me); }
         void Fill() { for (int i = 0; i < rows.Count; i++) caps[i].Set((pixel ? i == at ? "► " : "    " : "") + rows[i].Text, rows[i].Value == null ? null : rows[i].Value()); }
         void Light() { if (pixel) Fill(); for (int i = 0; i < caps.Count; i++) caps[i].Light(i == at); See(); Draw(); }
@@ -264,7 +266,7 @@ namespace Lounge
 
         public void Do(Act a)
         {
-            if (!open) return; if (panel.Open) { panel.Do(a); return; }
+            if (!open) return; if (panel.Open) { panel.Do(a); return; } if (a == Act.Discord) center.Close(); if (center.Open) { center.Do(a); return; } if (a == Act.News) { OpenCenter(); return; }
             if (a == Act.Up || a == Act.Down) { at = (at + (a == Act.Up ? rows.Count - 1 : 1)) % rows.Count; Sound.Move(); Light(); }
             else if (a == Act.Left || a == Act.Right) { var turn = rows[at].Turn != null ? rows[at] : rows.FirstOrDefault(r => r.Text == Loud); if (turn != null) { turn.Turn(a == Act.Left ? -1 : 1); Sound.Move(); } }     // the lit line, else the volume of the game
             else if (a == Act.Accept) Choose();
@@ -276,11 +278,11 @@ namespace Lounge
         public void Hint()
         {
             if (panel.Open) panel.Hint(); if (caps.Count > 0) Fill(); hints.Children.Clear();
-            foreach (var h in page == 0 ? new[] { "Accept|Select", "Left+Right|Volume", (PadMode() ? "Fav" : "Shot") + "|Take a picture", "Discord|Discord", "Back|Resume" } : new[] { "Accept|Select", "Back|Back" })
+            foreach (var h in center.Open ? center.Hints : page == 0 ? new[] { "Accept|Select", "Left+Right|Volume", (PadMode() ? "Fav" : "Shot") + "|Picture", "News|Notifications", "Discord|Discord", "Back|Resume" } : new[] { "Accept|Select", "Back|Back" })
             {
                 var p = h.Split('|'); foreach (var a in p[0].Split('+')) hints.Children.Add(Glyph((Act)Enum.Parse(typeof(Act), a)));
                 var t = Ui.T(p[1], 22, Brushes.White); t.Margin = new Thickness(6, 0, 30, 0); t.VerticalAlignment = VerticalAlignment.Center; hints.Children.Add(t);
-                if (p[0] == "Discord" || p[1] == "Take a picture") { var act = (Act)Enum.Parse(typeof(Act), p[0]); t.Cursor = Cursors.Hand; t.MouseLeftButtonUp += (s, e) => { e.Handled = true; Do(act); }; }
+                if (center.Open || p[0] == "Discord" || p[0] == "News" || p[1] == "Picture") { var act = (Act)Enum.Parse(typeof(Act), p[0]); t.Cursor = Cursors.Hand; t.MouseLeftButtonUp += (s, e) => { e.Handled = true; Do(act); }; }
             }
         }
         bool Moved(MouseEventArgs e) { var p = e.GetPosition(this); bool did = mouse.X >= 0 && (p - mouse).Length > 1; mouse = p; if (did) Mode(false); return did; }
@@ -289,7 +291,7 @@ namespace Lounge
             Act a; switch (e.Key)
             {
                 case Key.Up: a = Act.Up; break; case Key.Down: a = Act.Down; break; case Key.Left: a = Act.Left; break; case Key.Right: a = Act.Right; break;
-                case Key.Enter: a = Act.Accept; break; case Key.Escape: case Key.Back: a = Act.Back; break; case Key.F1: a = Act.Menu; break; case Key.F5: a = Act.Discord; break; case Key.P: a = Act.Shot; break; default: return;
+                case Key.Enter: a = Act.Accept; break; case Key.Escape: case Key.Back: a = Act.Back; break; case Key.F1: a = Act.Menu; break; case Key.F5: a = Act.Discord; break; case Key.P: a = Act.Shot; break; case Key.N: a = Act.News; break; case Key.Delete: case Key.F: if (!center.Open) return; a = Act.Fav; break; case Key.O: if (!center.Open) return; a = Act.Options; break; default: return;
             }
             e.Handled = true; if (e.IsRepeat && a > Act.Right) return; Mode(false); Do(a);
         }

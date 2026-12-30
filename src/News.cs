@@ -16,7 +16,7 @@ namespace Lounge
 
         void StartNews()
         {
-            Notices.Test = test; Notices.Scale = () => Scale; Notices.Worn = () => runner.Current != null && runner.Seen && (!front || InGame) ? Look.For(runner.Current.Platform) : Look.Now; Notices.Changed = () => { if (Loaded_) page[0].Reload(); };
+            Notices.Test = test; Notices.Scale = () => Scale; Notices.Worn = () => runner.Current != null && runner.Seen && (!front || InGame) ? Look.For(runner.Current.Platform) : Look.Now; Notices.Changed += () => { if (Loaded_) page[0].Reload(); }; Notices.Load();
             Toasts.Came = t => Post(() => Heard(t)); over.Trophies = Trophies; if (test) return;
             medalTimer.Tick += (s, e) => { CheckMedals(); Remind(); }; steamTimer.Tick += (s, e) => { if (runner.Seen) { SteamNews(runner.Current); RetroNews(runner.Current); } }; medalTimer.Start(); steamTimer.Start(); Toasts.Start();
         }
@@ -32,16 +32,16 @@ namespace Lounge
             Task.Run(() => Medals.Check(games, now)).ContinueWith(t => Post(() =>
             {
                 counting = false; if (t.IsFaulted) { Store.Log("Achievements: " + t.Exception.GetBaseException()); medalTimer.Stop(); return; } var l = t.Result; if (l.Count == 0) return; if (tab == 6) page[6].Reload();
-                if (fresh && l.Count > 1) { foreach (var m in l) Notices.Post(Card(m), false); Notices.Unseen -= l.Count; Notices.Post(new Notice { Kind = Alert.Medal, Icon = "\uE7C1", Tier = 3, Title = l.Count + " achievements unlocked", Text = "For what you have already done. See them under Extras.", Open = () => Go(6) }, Store.Settings.MedalNews); return; }
+                if (fresh && l.Count > 1) { foreach (var m in l) { var c = Card(m); c.Seen = true; Notices.Post(c, false); } Notices.Post(new Notice { Kind = Alert.Medal, Icon = "\uE7C1", Tier = 3, Title = l.Count + " achievements unlocked", Text = "For what you have already done. See them under Extras.", To = "medals" }, Store.Settings.MedalNews); return; }
                 foreach (var m in l) Notices.Post(Card(m), Store.Settings.MedalNews);
             }));
         }
-        Notice Card(Medal m) { return new Notice { Kind = Alert.Medal, Icon = m.Icon, Picture = m.Picture, Tier = m.Tier, Title = m.Name, Text = "Achievement unlocked, " + m.Points + " points", Open = () => Go(6) }; }
+        Notice Card(Medal m) { return new Notice { Kind = Alert.Medal, Icon = m.Icon, Picture = m.Picture, Tier = m.Tier, Title = m.Name, Text = "Achievement unlocked, " + m.Points + " points", To = "medals" }; }
         // Steam writes an achievement to its files as it is unlocked; only ones from this sitting are news.
         void SteamNews(Game g)
         {
             if (g == null || g.SteamId == null) return; long since = playingSince - 120;
-            Task.Run(() => SteamMedals.Of(g)).ContinueWith(t => Post(() => { if (t.IsFaulted || t.Result == null) return; foreach (var m in t.Result.Medals.Where(m => m.Got && m.When >= since && told.Add(m.Id)).OrderBy(m => m.When)) Notices.Post(new Notice { Kind = Alert.Medal, Icon = m.Icon, Title = m.Name, Text = m.Text == "" ? "Steam achievement unlocked" : m.Text, Open = () => ShowMedals(g.SteamId) }, Store.Settings.MedalNews); }));
+            Task.Run(() => SteamMedals.Of(g)).ContinueWith(t => Post(() => { if (t.IsFaulted || t.Result == null) return; foreach (var m in t.Result.Medals.Where(m => m.Got && m.When >= since && told.Add(m.Id)).OrderBy(m => m.When)) Notices.Post(new Notice { Kind = Alert.Medal, Icon = m.Icon, Title = m.Name, Text = m.Text == "" ? "Steam achievement unlocked" : m.Text, To = "medals:" + g.SteamId }, Store.Settings.MedalNews); }));
         }
         void LastNews(Game g) { if (g.SteamId == null && !Retro.Covers(g)) return; var d = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) }; d.Tick += (s, e) => { d.Stop(); SteamNews(g); RetroNews(g, true); }; d.Start(); }       // some games hand them over as they close
         public void ShowMedals(string app) { ((AchievementsPage)page[6]).Want = app; Go(6); }
@@ -71,7 +71,7 @@ namespace Lounge
         {
             if (t.Discord ? Store.Settings.DiscordNews == 0 : !Store.Settings.AppNews) return;
             if (t.Discord && !test && System.IO.Path.GetFileName(Native.PathOf(Native.PidOf(Native.GetForegroundWindow()))).StartsWith("Discord", StringComparison.OrdinalIgnoreCase)) return;       // it is being read there already
-            Notices.Post(new Notice { Kind = t.Discord ? Alert.Message : Alert.App, Icon = t.Discord ? "\uE8BD" : "\uE7E7", Title = t.Title, Text = t.Discord && Store.Settings.DiscordNews == 1 ? "New message on Discord" : t.Discord || t.App == "" ? t.Text : t.Text == "" ? t.App : t.App + ": " + t.Text, Open = t.Discord ? OpenDiscord : (Action)null }, Watching);
+            Notices.Post(new Notice { Kind = t.Discord ? Alert.Message : Alert.App, Icon = t.Discord ? "\uE8BD" : "\uE7E7", Title = t.Title, Text = t.Discord && Store.Settings.DiscordNews == 1 ? "New message on Discord" : t.Discord || t.App == "" ? t.Text : t.Text == "" ? t.App : t.App + ": " + t.Text, To = t.Discord ? "discord" : "", From = t.App }, Watching);
         }
 
         // ---- menus
@@ -84,17 +84,16 @@ namespace Lounge
                     I("Show notifications", () => set(() => o.Notices = !o.Notices), o.Notices ? "On" : "Off", true), I("Achievements", () => set(() => o.MedalNews = !o.MedalNews), o.MedalNews ? "On" : "Off", true),
                     I("Discord messages", () => set(() => o.DiscordNews = (o.DiscordNews + 1) % 3), new[] { "Off", "Sender only", "Sender and message" }[Math.Max(0, Math.Min(2, o.DiscordNews))], true), I("Other programs", () => set(() => o.AppNews = !o.AppNews), o.AppNews ? "On" : "Off", true),
                     I("Controller", () => set(() => o.PadNews = !o.PadNews), o.PadNews ? "On" : "Off", true), I("Play time reminder", () => set(() => { o.Remind = (o.Remind + 1) % 4; reminded = Now() == null || o.Remind == 0 ? 0 : Now().Seconds / 3600 / o.Remind; }), o.Remind == 0 ? "Off" : o.Remind == 1 ? "Every hour" : "Every " + o.Remind + " hours", true),
-                    I("Notification sounds", () => set(() => o.NoticeSound = !o.NoticeSound), o.NoticeSound ? "On" : "Off", true), I("Show an example", () => Notices.Post(new Notice { Kind = Alert.Medal, Icon = "\uE735", Tier = 3, Title = "This is an example", Text = "Achievements and messages look like this" }), null, true) };
+                    I("Keep message texts", () => set(() => { o.NewsText = !o.NewsText; Notices.Rewrite(); }), o.NewsText ? "On" : "Off, only who wrote", true), I("Notification sounds", () => set(() => o.NoticeSound = !o.NoticeSound), o.NoticeSound ? "On" : "Off", true), I("Show an example", () => Notices.Post(new Notice { Kind = Alert.Medal, Icon = "\uE735", Tier = 3, Title = "This is an example", Text = "Achievements and messages look like this", Brief = true, Seen = true }), null, true) };
                 if (Toasts.Wanted && Toasts.State == "Windows does not allow it") m.Add(I("Allow it in Windows", () => { if (!test) Process.Start("ms-settings:privacy-notifications"); }, "Blocked now", true)); return m;
             });
         }
-        void NoticeList()
+        // ---- the notification center
+        readonly NoticePanel center = new NoticePanel(); NoticeBell bell;
+        void OpenCenter() { if (!Loaded_ || naming.Open || starting.Visibility == Visibility.Visible) return; panel.Close(); center.Show(); }
+        void Follow(Notice n)
         {
-            Notices.Unseen = 0; page[0].Reload(); menu.Show("Recent notifications", Notices.All.Count == 0 ? "Nothing yet. They are kept here until Lounge closes. Choose which ones you get under Settings, Notification settings." : "Kept here until Lounge closes. Choose which ones you get under Settings, Notification settings.", () =>
-            {
-                var m = Notices.All.Select(n => I(n.Text == "" ? n.Title : n.Title + ": " + n.Text, () => { if (n.Open != null) { menu.CloseAll(); n.Open(); } }, Notices.Ago(n.When), true)).ToList();
-                m.Add(m.Count > 0 ? I("Clear the list", () => Notices.All.Clear(), null, true) : I("Back", () => menu.Back(), null, true)); return m;
-            });
+            if (n.To == "medals") { Go(6); ((AchievementsPage)page[6]).Want = null; } else if (n.To.StartsWith("medals:")) ShowMedals(n.To.Substring(7)); else if (n.To == "pictures") Go(4); else if (n.To == "discord") OpenDiscord(); else if (n.To == "update") { menu.CloseAll(); UpdateMenu(); }
         }
     }
 }

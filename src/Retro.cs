@@ -207,7 +207,7 @@ namespace Lounge
             }).ContinueWith(t => Post(() =>
             {
                 retroAsking = false; if (t.IsFaulted) { retroRest = DateTime.UtcNow.AddMinutes(5); Store.Log("RetroAchievements: " + (t.Exception.GetBaseException() is Retro.Failure ? t.Exception.GetBaseException().Message : t.Exception.GetBaseException().GetType().Name)); } if (l == null) return;
-                foreach (var u in l) if (told.Add("ra:" + u.Id)) { string id = "ra:" + u.Game; Notices.Post(new Notice { Kind = Alert.Medal, Icon = "\uE7C1", Badge = u.Badge, Title = u.Name, Text = u.Text == "" ? "Unlocked in " + u.Title : u.Text, Open = () => ShowMedals(id) }, Store.Settings.MedalNews && Store.Settings.RetroCards); }
+                foreach (var u in l) if (told.Add("ra:" + u.Id)) { string id = "ra:" + u.Game; Notices.Post(new Notice { Kind = Alert.Medal, Icon = "\uE7C1", Badge = u.Badge, Title = u.Name, Text = u.Text == "" ? "Unlocked in " + u.Title : u.Text, To = "medals:" + id }, Store.Settings.MedalNews && Store.Settings.RetroCards); }
                 if (l.Count > 0 && tab == 6) page[6].Reload();
             }));
         }
@@ -236,13 +236,13 @@ namespace Lounge
         bool goalsLive { get { var p = Player.Now; return p != null && p.Goals != null && p.Goals.Live; } }
         void Earned(Goals.News n)
         {
-            string page = "ra:" + n.Game; Action open = () => ShowMedals(page); bool cards = Store.Settings.MedalNews;
+            string page = "medals:ra:" + n.Game; bool cards = Store.Settings.MedalNews;
             if (n.Kind == 100) { Toast("RetroAchievements wants you to sign in again"); return; } if (n.Kind == 17) { Toast("RetroAchievements is not there. What you earn is sent as soon as it is back"); return; } if (n.Kind == 18) { Toast("RetroAchievements is back, everything is sent"); return; }
             Task.Run(() => Retro.Fetch(new[] { n.Badge })).ContinueWith(t => Post(() =>
             {
-                if (n.Kind == 102) Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE7C1", Title = n.Title, Text = n.Got + " of " + n.Most + " achievements unlocked", Open = open }, cards);
-                else if (n.Kind == 15) Notices.Post(new Notice { Kind = Alert.Medal, Tier = 4, Icon = "\uE7C1", Title = "Every achievement earned", Text = n.Title + ", all " + n.Most, Open = open }, cards);
-                else if (told.Add("ra:" + n.Id)) { Notices.Post(new Notice { Kind = Alert.Medal, Icon = "\uE7C1", Badge = n.Badge, Title = n.Title, Text = n.Text == "" ? n.Got + " of " + n.Most : n.Text, Open = open }, cards); if (Retro.Ready && n.Game > 0) RetroWork(() => Retro.Detail((int)n.Game), () => { if (tab == 6) page6(); }, true); }
+                if (n.Kind == 102) Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE7C1", Title = n.Title, Text = n.Got + " of " + n.Most + " achievements unlocked", To = page, Brief = true, Seen = true }, cards);
+                else if (n.Kind == 15) Notices.Post(new Notice { Kind = Alert.Medal, Tier = 4, Icon = "\uE7C1", Title = "Every achievement earned", Text = n.Title + ", all " + n.Most, To = page }, cards);
+                else if (told.Add("ra:" + n.Id)) { Notices.Post(new Notice { Kind = Alert.Medal, Icon = "\uE7C1", Badge = n.Badge, Title = n.Title, Text = n.Text == "" ? n.Got + " of " + n.Most : n.Text, To = page }, cards); if (Retro.Ready && n.Game > 0) RetroWork(() => Retro.Detail((int)n.Game), () => { if (tab == 6) page6(); }, true); }
             }));
         }
         void page6() { page[6].Reload(); }

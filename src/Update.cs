@@ -184,7 +184,7 @@ namespace Lounge
             Task.Run(() => { try { return Renew.Look(); } catch (Renew.Failure) { return null; } catch (Exception e) { Store.Log("Update: " + e.Message); return null; } }).ContinueWith(t => Post(() =>
             {
                 o.UpdateAsked = time; var r = t.Result; bool fresh = r != null && o.UpdateTold != r.Name; if (fresh) o.UpdateTold = r.Name; Store.SaveSettings();
-                if (fresh) Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE896", Title = "Lounge " + r.Name + " is ready", Text = "Settings, then Update Lounge", Open = UpdateMenu });
+                if (fresh) Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE896", Title = "Lounge " + r.Name + " is ready", Text = "Settings, then Update Lounge", To = "update", From = r.Name });
             }));
         }
     }

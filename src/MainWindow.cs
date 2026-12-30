@@ -70,7 +70,7 @@ namespace Lounge
             two.ColumnDefinitions[0].Width = new GridLength(s == null ? 0 : 1, GridUnitType.Star); line.Visibility = s == null ? Visibility.Collapsed : Visibility.Visible;
             times.Width = w; times.Margin = new Thickness(CX - w / 2, 892, 0, 0); times.Visibility = Visibility.Visible; Ui.Unfold(times, 320);
         }
-        public override string[] Hints { get { return new[] { "Accept|Select", "Search|Search game library", "Discord|Discord" }; } }
+        public override string[] Hints { get { return new[] { "Accept|Select", "Search|Search game library", "News|Notifications", "Discord|Discord" }; } }
         public override void Reload()
         {
             string keep = index < items.Count ? items[index].Text : null; var v = Host.Visible; items = new List<Item>();
@@ -281,13 +281,13 @@ namespace Lounge
 
             var right = new StackPanel { Orientation = Orientation.Horizontal, Height = 144, RenderTransform = corner };
             running.Margin = new Thickness(0, 0, 32, 0); running.MaxWidth = 560; running.VerticalAlignment = VerticalAlignment.Center; running.Cursor = Cursors.Hand; running.MouseLeftButtonUp += (s, e) => SystemMenu();
-            right.Children.Add(running); right.Children.Add(battery); right.Children.Add(clock); root.Children.Add(Ui.Place(right, 0, 0, 90, 0, HorizontalAlignment.Right));
+            right.Children.Add(running); right.Children.Add(bell = new NoticeBell(() => { if (!Blocked) OpenCenter(); })); right.Children.Add(battery); right.Children.Add(clock); root.Children.Add(Ui.Place(right, 0, 0, 90, 0, HorizontalAlignment.Right));
             root.Children.Add(Ui.Place(hints, 0, 0, 90, Ui.HintsUp, HorizontalAlignment.Right, VerticalAlignment.Bottom));
 
             toastText.Margin = new Thickness(38, 16, 38, 18); toast = Ui.Panel(toastText, 32); toast.Opacity = 0; toast.IsHitTestVisible = false; root.Children.Add(game); Panel.SetZIndex(toast, 5); root.Children.Add(Ui.Place(toast, 0, 0, 0, 150, HorizontalAlignment.Center, VerticalAlignment.Bottom));
             var st = new StackPanel(); startText.MaxWidth = 900; startText.TextWrapping = TextWrapping.Wrap; startText.TextAlignment = TextAlignment.Center; startText.HorizontalAlignment = startNote.HorizontalAlignment = HorizontalAlignment.Center; startNote.Margin = new Thickness(0, 16, 0, 0); st.Children.Add(startText); st.Children.Add(startNote); starting.Children.Add(Ui.Place(st, 0, 0, 0, 90, HorizontalAlignment.Center, VerticalAlignment.Bottom));
-            starting.MouseLeftButtonUp += (s, e) => EndStarting(); root.Children.Add(starting); root.Children.Add(menu); root.Children.Add(naming); root.Children.Add(panel); naming.Scale = () => Scale; naming.PadMode = () => PadMode; naming.Front = () => Native.GetForegroundWindow() == handle; naming.Closed = () => { if (IsActive) Keyboard.Focus(this); };
-            panel.Scale = () => Scale; panel.Cover = on => { hints.Opacity = on ? 0 : 1; hints.BeginAnimation(OpacityProperty, null); }; panel.Glyph = Glyph; panel.PadMode = () => PadMode; panel.Say = Toast; panel.ToFront = () => Native.Focus(handle); panel.Quiet = test && !OnScreen; Closing += (s, e) => panel.Close();
+            starting.MouseLeftButtonUp += (s, e) => EndStarting(); root.Children.Add(starting); root.Children.Add(menu); root.Children.Add(center); center.Hinted = () => { Panel.SetZIndex(hints, center.Open ? 3 : 0); ShowHints(); }; center.PadMode = () => PadMode; center.Follow = Follow; root.Children.Add(naming); root.Children.Add(panel); naming.Scale = () => Scale; naming.PadMode = () => PadMode; naming.Front = () => Native.GetForegroundWindow() == handle; naming.Closed = () => { if (IsActive) Keyboard.Focus(this); };
+            panel.Scale = () => Scale; panel.Cover = on => { hints.Opacity = on ? 0 : 1; hints.BeginAnimation(OpacityProperty, null); }; panel.Glyph = Glyph; panel.PadMode = () => PadMode; panel.Say = Toast; panel.ToFront = () => Native.Focus(handle); panel.Quiet = test && !OnScreen; Closing += (s, e) => { panel.Close(); Notices.Flush(); };
             root.Children.Add(Ui.Place(splash, 0, 0, 0, 90, HorizontalAlignment.Center, VerticalAlignment.Bottom));
             root.Children.Add(saver); saver.Games = () => Visible; saver.Changed = on => { Orb.Run(!on && front && Look.Now == Look.Xbox); scenery.Run(!on && front); clock.Run(!on && front); stirred = DateTime.UtcNow; };
             root.Children.Add(black); root.Children.Add(Pulse.Dot); Content = root;
@@ -306,7 +306,7 @@ namespace Lounge
             runner.Started = () => { var g = runner.Current; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Post(() => { if (Player.Now != null) GameIn(Player.Now); else if (!stage.Holding) EndStarting(); Status(); ((HubPage)page[0]).Playing(); Claim(true); if (g != null && runner.Current == g) { Discord.Show(g, playingSince); RetroStart(g); Images.Forget(); Look.Trim(); Press.Made(); } }); };
             runner.NotDetected = () => Post(() => { stage.End(); EndStarting(); Status(); });
             runner.Ended = g => Post(() => { ShowGame(false); stage.End(); GiveBack(); Claim(false); KeepSaves(g, playingSince); LastNews(g); CheckMedals(); reminded = 0; stirred = DateTime.UtcNow; over.Dismiss(); Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (Player.Left == g && after == null) Toast("Your place in " + g.Title + " is saved"); Player.Left = null; if (!test) Native.Focus(handle); var next = afresh; afresh = null; if (next == g) Play(g); else if (after != null) { next = after; after = null; Play(next); } });
-            over = new Overlay(runner) { Left = Left, Top = Top, Width = Width, Height = Height, Quiet = test && !OnScreen, Scale = () => Scale, Glyph = Glyph, PadMode = () => PadMode, Battery = () => battery.Text, Mode = SetMode, Lounge = () => { if (InGame) { Pause.Freeze(runner.Current); ShowGame(false); } Native.Focus(handle); }, Gone = () => Wear(Own) }; Mixer.Pretend = test; if (test) Shots.Root = Path.Combine(Store.DataDir, "pictures"); Pause.Pretend = test && !OnScreen; Closed += (s, e) => { runner.Finish(); Pause.Wake(); stage.Release(); stage.Close(); };
+            over = new Overlay(runner) { Left = Left, Top = Top, Width = Width, Height = Height, Quiet = test && !OnScreen, Scale = () => Scale, Glyph = Glyph, PadMode = () => PadMode, Battery = () => battery.Text, Mode = SetMode, Lounge = () => { if (InGame) { Pause.Freeze(runner.Current); ShowGame(false); } Native.Focus(handle); }, Gone = () => Wear(Own) }; over.Follow = Follow; Mixer.Pretend = test; if (test) Shots.Root = Path.Combine(Store.DataDir, "pictures"); Pause.Pretend = test && !OnScreen; Closed += (s, e) => { runner.Finish(); Pause.Wake(); stage.Release(); stage.Close(); };
             stage.Post = Post; stage.Busy = () => over.Open || panel.Open; stage.Trace = s => Store.Log("Stage: " + s); stage.Dpi = () => PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11; stage.Hint = () => { var t = Ui.T("Overlay", 22, Brushes.White); t.Margin = new Thickness(6, 0, 0, 0); t.VerticalAlignment = VerticalAlignment.Center; return new UIElement[] { KeyCap(PadMode ? "Home" : "Ctrl + Shift + L"), t }; };
             over.Listen = f => pads.Catch = f == null ? null : (Action<string>)(got => Post(() => f(got))); over.Again = Again; over.Flip = g => { if (Player.Now == null) return stage.Turn(g); Stage.Frame(g.Platform, !Stage.Framed(g.Platform)); Arrange(Player.Now); return false; }; over.Crop = () => Player.Now != null ? GamePicture() : stage.Picture; SetUpPlayer(); Core.Silent = test; stage.Ready = GameReady; SourceInitialized += (s, e) => { stage.Lounge = handle; Stage.ScreenW = Native.ScreenWidth; Stage.ScreenH = Native.ScreenHeight; };
             // The game sleeps only while Lounge, the overlay or their Discord panel is in front. Switching to it, or to anything else, wakes it.
@@ -324,7 +324,7 @@ namespace Lounge
         // The overlay over a running game: held View + Menu, or Ctrl + Shift + L, which is only claimed while a game runs.
         readonly Overlay over; const int OverKey = 0x4C45, SnapKey = 0x4C46;
         // Ctrl + Shift + P: a picture of the game as it is, without opening anything.
-        void SnapGame() { var g = runner.Current; if (g == null || !runner.Seen) return; if (over.Open) { over.Do(Act.Shot); return; } if (GameInFront()) over.Snap(g, s => Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE722", Title = s, Text = g.Title, Open = () => Go(4) }, true)); }
+        void SnapGame() { var g = runner.Current; if (g == null || !runner.Seen) return; if (over.Open) { over.Do(Act.Shot); return; } if (GameInFront()) over.Snap(g, s => Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE722", Title = s, Text = g.Title, To = "pictures" }, true)); }
         void Claim(bool on)
         {
             Steam.Quiet(on && runner.Current != null && runner.Current.SteamId == null); if (test && !OnScreen) return; Native.UnregisterHotKey(handle, OverKey); Native.UnregisterHotKey(handle, SnapKey);
@@ -349,7 +349,7 @@ namespace Lounge
         bool OpenOver()
         {
             var g = runner.Current; if (over.Open) return true; if (g == null || !runner.Seen) return false;
-            EndStarting(); panel.Close(); Wear(Look.For(g.Platform)); over.Show(g, playingSince); return true;
+            EndStarting(); panel.Close(); center.Close(false); Wear(Look.For(g.Platform)); over.Show(g, playingSince); return true;
         }
         Look Own { get { return tab == 1 ? ((ListPage)page[1]).Worn : tab == 7 ? Look.Browser : Look.Xbox; } }     // what the open page wears
 
@@ -385,7 +385,7 @@ namespace Lounge
         double Scale { get { return Math.Min(ActualHeight / 1080, ActualWidth / 1720); } }
         // Everything is laid out for a 1080-high screen and scaled to the real one.
         void Fit() { double s = Scale; if (s > 0) root.LayoutTransform = new ScaleTransform(s, s); }
-        bool Blocked { get { return InGame || panel.Open || naming.Open || menu.Open || starting.Visibility == Visibility.Visible || !Loaded_; } }
+        bool Blocked { get { return InGame || panel.Open || naming.Open || menu.Open || center.Open || starting.Visibility == Visibility.Visible || !Loaded_; } }
         void PlaceOrb(int ms = 620) { clock.Size(tab == 0 ? 1.3 : 1, ms); Ui.To(corner, TranslateTransform.YProperty, tab == 0 ? 22 : 0, ms); if (tab == 0) MoveOrb(480, 540, 470, ms); else MoveOrb(156, 118, 80, ms); }
         void EndStarting() { if (starting.Visibility != Visibility.Visible) return; if (stage.Holding) stage.LetGo(false); starting.Visibility = Visibility.Collapsed; pages.Visibility = hints.Visibility = Visibility.Visible; Wear(Own); PlaceOrb(); HoldSign(); Hear(); page[tab].Arrive(); }
 
@@ -429,20 +429,20 @@ namespace Lounge
         public void ShowHints()
         {
             hints.Children.Clear(); if (!Loaded_) return;
-            foreach (var h in page[tab].Hints)
+            foreach (var h in center.Open ? center.Hints : page[tab].Hints)
             {
                 var p = h.Split('|'); foreach (var a in p[0].Split('+')) { var act = (Act)Enum.Parse(typeof(Act), a); hints.Children.Add(Glyph(PadMode && act == Act.Search ? Act.Options : act)); }
                 var t = Ui.T(p[1], 22, Ui.Body); t.Margin = new Thickness(6, 0, 30, 0); t.VerticalAlignment = VerticalAlignment.Center; hints.Children.Add(t);
-                if (p[0] == "Search") { t.Cursor = Cursors.Hand; t.MouseLeftButtonUp += (s, e) => { if (!Blocked) Handle(Act.Search); }; }
+                if (center.Open || p[0] == "Search" || p[0] == "News") { var act = (Act)Enum.Parse(typeof(Act), p[0]); t.Cursor = Cursors.Hand; t.MouseLeftButtonUp += (s, e) => { e.Handled = true; if (center.Open || !Blocked) Handle(act); }; }
             }
         }
         // Face buttons are drawn as coloured jewels; everything else as a small cap.
         UIElement Glyph(Act a)
         {
-            bool search = tab == 2;
+            bool search = tab == 2 && !center.Open;
             string s = PadMode
-                ? new Dictionary<Act, string> { { Act.Accept, "A" }, { Act.Back, "B" }, { Act.Fav, "X" }, { Act.Options, "Y" }, { Act.Menu, "\uE700" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "L" }, { Act.NextFilter, "R" }, { Act.PrevTab, "LB" }, { Act.NextTab, "RB" }, { Act.Spin, "RS" }, { Act.Discord, "View" } }[a]
-                : new Dictionary<Act, string> { { Act.Accept, "Enter" }, { Act.Back, "Esc" }, { Act.Fav, search ? "F2" : "F" }, { Act.Options, search ? "F3" : "O" }, { Act.Menu, "F1" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "[" }, { Act.NextFilter, "]" }, { Act.Search, "S" }, { Act.Shot, "P" }, { Act.Discord, "F5" } }[a];
+                ? new Dictionary<Act, string> { { Act.Accept, "A" }, { Act.Back, "B" }, { Act.Fav, "X" }, { Act.Options, "Y" }, { Act.Menu, "\uE700" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "L" }, { Act.NextFilter, "R" }, { Act.PrevTab, "LB" }, { Act.NextTab, "RB" }, { Act.Spin, "RS" }, { Act.Discord, "View" }, { Act.News, "LS" } }[a]
+                : new Dictionary<Act, string> { { Act.Accept, "Enter" }, { Act.Back, "Esc" }, { Act.Fav, search ? "F2" : "F" }, { Act.Options, search ? "F3" : "O" }, { Act.Menu, "F1" }, { Act.Left, "◄" }, { Act.Right, "►" }, { Act.PrevFilter, "[" }, { Act.NextFilter, "]" }, { Act.Search, "S" }, { Act.Shot, "P" }, { Act.Discord, "F5" }, { Act.News, "N" } }[a];
             if (!PadMode && a == Act.Fav && search && !((SearchPage)page[2]).InList) s = "Backspace";
             bool jewel = PadMode && a >= Act.Accept && a <= Act.Fav; var t = Ui.T(s, jewel ? 19 : 17, jewel ? Brushes.White : Ui.Bright, true); if (s[0] > 0xE000) t.FontFamily = Ui.Icons;
             t.HorizontalAlignment = HorizontalAlignment.Center; t.VerticalAlignment = VerticalAlignment.Center;
@@ -456,7 +456,7 @@ namespace Lounge
         }
         void SetMode(bool pad) { if (pad) Cursor = Cursors.None; if (PadMode != pad) { PadMode = pad; ShowHints(); if (panel.Open) panel.Hint(); if (over.Open) over.Hint(); } }
         public void Toast(string s) { Toast(s, null); }
-        public void Toast(string s, Game about) { if ((!front || InGame) && !test && !over.Open && runner.Current != null && runner.Seen) { Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s, Game = about }); return; } toastText.Text = s; toast.Margin = new Thickness(0, 0, 0, menu.Open ? 8 : 150); Ui.To(toast, OpacityProperty, 1); toastTimer.Stop(); toastTimer.Start(); }
+        public void Toast(string s, Game about) { if ((!front || InGame) && !test && !over.Open && runner.Current != null && runner.Seen) { Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s, Game = about, Brief = true, Seen = true }); return; } toastText.Text = s; toast.Margin = new Thickness(0, 0, 0, menu.Open ? 8 : 150); Ui.To(toast, OpacityProperty, 1); toastTimer.Stop(); toastTimer.Start(); }
 
         public void Play(Game g)
         {
@@ -726,7 +726,7 @@ namespace Lounge
             if (over.Open) { over.Do(a); return; } if (Stir()) return;
             if (starting.Visibility == Visibility.Visible) { if (a == Act.Back) { EndStarting(); Sound.Back(); } return; }
             if (!Loaded_) { if (a == Act.Accept || a == Act.Back || a == Act.Menu) { skipped = true; intro.Skip(); } return; }
-            if (panel.Open) panel.Do(a); else if (naming.Open) naming.Do(a); else if (a == Act.Discord) OpenDiscord(); else if (menu.Open) menu.Do(a); else if (a == Act.Menu) SystemMenu(); else if (a == Act.Search) FindGame(); else page[tab].Do(a);
+            if (panel.Open) panel.Do(a); else if (naming.Open) naming.Do(a); else if (a == Act.Discord) { center.Close(); OpenDiscord(); } else if (center.Open) center.Do(a); else if (a == Act.News) OpenCenter(); else if (menu.Open) menu.Do(a); else if (a == Act.Menu) SystemMenu(); else if (a == Act.Search) FindGame(); else page[tab].Do(a);
         }
         void FindGame() { if (tab != 0) return; Sound.Ok(); Go(2); ((SearchPage)page[2]).Letters(); }
         void OnMouse(object s, MouseEventArgs e)
@@ -745,7 +745,7 @@ namespace Lounge
                 case Key.PageUp: a = tab == 1 ? Act.Left : Act.None; break; case Key.PageDown: a = tab == 1 ? Act.Right : Act.None; break; case Key.Tab: a = (Keyboard.Modifiers & ModifierKeys.Shift) != 0 ? Act.PrevTab : Act.NextTab; break;
                 case Key.OemOpenBrackets: a = Act.PrevFilter; break; case Key.OemCloseBrackets: a = Act.NextFilter; break;
                 case Key.Back: if (typing) { page[2].Typed("\b"); e.Handled = true; return; } a = Act.Back; break;
-                case Key.F: if (!typing) a = Act.Fav; break; case Key.O: if (!typing) a = Act.Options; break; case Key.S: if (tab == 0) a = Act.Search; break;
+                case Key.F: if (!typing) a = Act.Fav; break; case Key.O: if (!typing) a = Act.Options; break; case Key.S: if (tab == 0) a = Act.Search; break; case Key.N: if (!typing) a = Act.News; break; case Key.Delete: if (center.Open) a = Act.Fav; break;
             }
             if (a != Act.None) { e.Handled = true; if (e.IsRepeat && a > Act.Right) return; Handle(a); }
         }
@@ -834,7 +834,7 @@ namespace Lounge
                 else if (s == "newer") LookForUpdate();
                 else if (s == "renewed") { for (int i = 0; i < 1200 && Renew.Busy; i++) await Task.Delay(50); await Task.Delay(300); Store.Log("renewed: " + Renew.Mine + " found " + (Newer ?? "nothing") + ", " + toastText.Text); }
                 else if (s == "told") Store.Log("told: " + toastText.Text + " " + toast.Opacity.ToString("0.0"));
-                else if (s.StartsWith("say:")) Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s.Substring(4), Game = s.EndsWith("resumed") ? runner.Current : null });
+                else if (s.StartsWith("say:")) Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s.Substring(4), Brief = true, Seen = true, Game = s.EndsWith("resumed") ? runner.Current : null });
                 else if (s.StartsWith("nshot:")) { await Task.Delay(250); var v = Notices.View; if (v == null) Store.Log("no card"); else { v.UpdateLayout(); var r = new RenderTargetBitmap(1000, 190, 96, 96, PixelFormats.Pbgra32); r.Render(v); var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) enc.Save(f); } }
                 else if (s.StartsWith("choose:")) menu.Pick(s.Substring(7));
                 else if (s.StartsWith("note:")) Store.Log(s.Substring(5) + ": " + string.Join(", ", All.GroupBy(g => g.Platform).Select(x => x.Key + " " + x.Count())));

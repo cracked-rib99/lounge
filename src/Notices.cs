@@ -18,20 +18,47 @@ using Windows.UI.Notifications.Management;
 namespace Lounge
 {
     enum Alert { Medal, Message, App, Pad, Time, Lounge }
-    class Notice { public Alert Kind; public string Title = "", Text = "", Icon = "\uE7E7", Picture, Badge; public Game Game; public int Tier; public DateTime When = DateTime.Now; public Action Open; }
+    class Notice { public Alert Kind; public string Title = "", Text = "", Icon = "\uE7E7", Picture, Badge, To = "", From = ""; public Game Game; public int Tier; public DateTime When = DateTime.Now; public bool Seen, Brief; }      // To: where choosing it leads. From: the program it came from. Brief: only matters at that moment, so it is not kept
 
-    // Everything Lounge has to tell: shown one at a time as a card at the top of the screen, over a game too, and kept in a list until Lounge closes.
+    // Everything Lounge has to tell: shown one at a time as a card at the top of the screen, over a game too, and kept in a list, also after Lounge closes.
     static class Notices
     {
-        public static readonly List<Notice> All = new List<Notice>(); public static int Unseen; public static Func<Look> Worn = () => Look.Now; public static Func<double> Scale = () => 1; public static Action Changed; public static bool Test;
+        public static readonly List<Notice> All = new List<Notice>(); public static int Unseen { get { return All.Count(n => !n.Seen); } } public static Func<Look> Worn = () => Look.Now; public static Func<double> Scale = () => 1; public static Action Changed; public static bool Test;
         static readonly List<Notice> wait = new List<Notice>(); static NoticeCard card; static bool busy; static int turn;
         public static FrameworkElement View { get { return card == null ? null : (FrameworkElement)card.Content; } }     // for tests
 
         public static void Post(Notice n, bool show = true)
         {
-            All.Insert(0, n); if (All.Count > 60) All.RemoveAt(60); Unseen++; if (Changed != null) Changed(); if (!show || !Store.Settings.Notices) return;
+            All.Insert(0, n); if (All.Count > Most) All.RemoveAt(Most); Tell(); if (!show || !Store.Settings.Notices) return;
             wait.Add(n); if (!busy) Next();
         }
+        // ---- the list on disk. What others wrote is left out of it unless that is wanted: then only who it came from is kept.
+        const int Most = 100, Days = 30; public class Line { public int Kind, Tier; public string Title, Text, Icon, Picture, Badge, To, From; public long When; public bool Seen; } static bool due;
+        public static void Load()
+        {
+            var l = Store.Read<List<Line>>("notices.json"); if (l == null) return; var old = DateTime.Now.AddDays(-Days); Version v;
+            foreach (var x in l.Where(x => x != null && Enum.IsDefined(typeof(Alert), x.Kind)).Take(Most))
+            {
+                var n = new Notice { Kind = (Alert)x.Kind, Tier = Math.Max(0, Math.Min(4, x.Tier)), Title = x.Title ?? "", Text = x.Text ?? "", Icon = string.IsNullOrEmpty(x.Icon) ? "\uE7E7" : x.Icon, Picture = x.Picture, Badge = x.Badge, To = x.To ?? "", From = x.From ?? "", Seen = x.Seen, When = DateTimeOffset.FromUnixTimeSeconds(Math.Max(0, Math.Min(4102444800, x.When))).LocalDateTime };
+                if (n.When < old || n.To == "update" && Version.TryParse(n.From, out v) && v <= Renew.Mine) continue; All.Add(n);      // an update that is there by now
+            }
+            if (Changed != null) Changed();
+        }
+        public static void Save()
+        {
+            due = false; bool words = Store.Settings.NewsText; Store.Write("notices.json", All.Where(n => !n.Brief && n.Kind != Alert.Pad && n.Kind != Alert.Time).Select(n =>
+            {
+                bool other = !words && (n.Kind == Alert.Message || n.Kind == Alert.App); return new Line { Kind = (int)n.Kind, Tier = n.Tier, Title = other && n.Kind == Alert.App ? n.From == "" ? "A program" : n.From : n.Title, Text = !other ? n.Text : n.Kind == Alert.App ? "Notification" : "Message on Discord", Icon = n.Icon, Picture = n.Picture, Badge = n.Badge, To = n.To, From = n.From, When = new DateTimeOffset(n.When).ToUnixTimeSeconds(), Seen = n.Seen };
+            }).ToList());
+        }
+        // Several at once are written once.
+        static void Tell() { if (!due) { due = true; After(500, () => { if (due) Save(); }); } if (Changed != null) Changed(); }
+        public static void Flush() { if (due) Save(); }
+        public static void Rewrite() { Tell(); }
+        public static void Read() { bool any = Unseen > 0; foreach (var n in All) n.Seen = true; if (any) Tell(); }
+        public static void Drop(Notice n) { if (All.Remove(n)) Tell(); }
+        public static void Clear() { All.Clear(); Tell(); }
+
         static void Next()
         {
             if (wait.Count == 0) { busy = false; if (card != null) card.Hide(); return; }
@@ -46,7 +73,7 @@ namespace Lounge
         public static bool Showing { get { return card != null && card.IsVisible; } }
         public static void Skip() { Next(); }
         static void After(int ms, Action a) { var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) }; t.Tick += (s, e) => { t.Stop(); a(); }; t.Start(); }
-        public static string Ago(DateTime t) { var d = DateTime.Now - t; return d.TotalMinutes < 1 ? "Just now" : d.TotalMinutes < 60 ? (int)d.TotalMinutes + " min ago" : t.Date == DateTime.Today ? t.ToString("t") : t.ToString("ddd") + " " + t.ToString("t"); }
+        public static string Ago(DateTime t) { var d = DateTime.Now - t; return d.TotalMinutes < 1 ? "Just now" : d.TotalMinutes < 60 ? (int)d.TotalMinutes + " min ago" : t.Date == DateTime.Today ? t.ToString("t") : (DateTime.Today - t.Date).TotalDays < 7 ? t.ToString("ddd") + " " + t.ToString("t") : t.ToString("d MMM"); }
     }
 
     // A jewel drops in and opens sideways into a capsule. It wears the colours of the console being played. Clicks go through it and it never takes the focus.
@@ -122,7 +149,7 @@ namespace Lounge
     }
 
     // Notifications other programs give to Windows, read through Windows' own interface for it. Windows asks the user once and can be told to stop at any time.
-    // Nothing is written to disk, sent anywhere or dismissed.
+    // Nothing is sent anywhere or dismissed, and what they say is only written to disk if the user wants that.
     static class Toasts
     {
         public class Item { public uint Id; public string App = "", Key = "", Title = "", Text = ""; public bool Discord { get { return Key.IndexOf("discord", StringComparison.OrdinalIgnoreCase) >= 0; } } }
