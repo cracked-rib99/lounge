@@ -275,7 +275,7 @@ namespace Lounge
             {
                 if (!Retro.Ready) return new List<MenuItemDef> { I("Open the site's settings", () => { if (!test) System.Diagnostics.Process.Start(Retro.KeyPage); }, null, true), I("Paste key", PasteRetro) };
                 return new List<MenuItemDef> {
-                    I("See them", () => Go(6)), I("Update now", () => { Toast("Asking RetroAchievements"); RetroWork(Retro.Sync, () => { page[6].Reload(); Toast(Retro.Total.ToString("N0") + " unlocked"); }); }),
+                    I("See them", () => ShowMedals("ra:")), I("Update now", () => { Toast("Asking RetroAchievements"); RetroWork(Retro.Sync, () => { page[6].Reload(); Toast(Retro.Total.ToString("N0") + " unlocked"); }); }),
                     I("Cards during a game", () => { Store.Settings.RetroCards = !Store.Settings.RetroCards; Store.SaveSettings(); }, Store.Settings.RetroCards ? "On" : "Off, the emulator shows its own", true),
                     I("Remove key", () => Confirm("Remove the key?", "Lounge forgets your unlocks. Nothing changes on the site.", "Remove", () => { Retro.Remove(); page[6].Reload(); Toast("Key removed"); }), null, true) };
             });

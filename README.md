@@ -146,7 +146,7 @@ Lounge tells you things with a card at the top of the screen, over a game too, i
 
 ## Achievements
 
-**Extras > Achievements** shows those of every Steam game you have played, and of old games through RetroAchievements.
+**Extras > Achievements** shows those of every Steam game you have played under **PC games**, and those of old games, through RetroAchievements, under **Console games**. LT and RT (or [ and ]) switch between them, LB and RB (or Tab) turn the pages.
 
 - Steam's are read from the files Steam keeps on this PC (`appcache\stats`), for the account that is signed in. Nothing is asked of Steam or the internet, and only games Steam has stored here are listed.
 - RetroAchievements can be added; see below.
