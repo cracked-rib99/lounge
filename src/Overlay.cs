@@ -66,7 +66,7 @@ namespace Lounge
         public void Show(Game g, long started)
         {
             if (open) return; open = true; had = false; root.Background = null; game = g; since = started; behind = Steam.Before(Native.GetForegroundWindow()); at = 0; panel.Quiet = Quiet; opened = DateTime.UtcNow; told = null; kit = Emulator.KitOf(g.Platform); steam = MainWindow.InGoals(g) ?? SteamMedals.Of(g) ?? Retro.Of(g);
-            cover.Source = null; talks = Mixer.Runs(DiscordPanel.App); Hear();
+            cover.Source = null; talks = Mixer.Runs(DiscordPanel.App); Hear(); loud = -1; Listening();
             if (g.Cover != null) Images.Load(g.Cover, () => open && game == g, p => { if (p == null) return; cover.Source = p; Head(); });
             Dress(Look.For(g.Platform)); double s = Scale(); root.LayoutTransform = new ScaleTransform(s, s); Ui.Corners(box, 38); pad.Corners(); Say(""); Ask(0); Tick();
             root.BeginAnimation(OpacityProperty, null); root.Opacity = 1; Ui.From(shade, OpacityProperty, 0, 1, 200); Ui.From(slide, TranslateTransform.XProperty, -760, 0, 320); Ui.From(clock, OpacityProperty, 0, 1, 260, 120); Ui.From(hints, OpacityProperty, 0, 1, 260, 160);
@@ -101,7 +101,7 @@ namespace Lounge
 
         void Watch()
         {
-            if (page == 8 && DateTime.UtcNow > until) Return(); if (page == 0 && ++beat % 6 == 0 && DateTime.UtcNow > spoke) Hear();          // a call may start while the menu is open
+            if (page == 8 && DateTime.UtcNow > until) Return(); if (page == 0 && ++beat % 6 == 0) { if (DateTime.UtcNow > spoke) Hear(); if (DateTime.UtcNow > set) Listening(); }          // a call may start while the menu is open
             if (told == null && (DateTime.UtcNow - opened).TotalMilliseconds > 200) { told = ""; if (!game.State.NoPause && !Pause.On) Pause.Freeze(game); }      // the game first gets a moment to notice it lost the focus
             if (told != null && told != Pause.On + Pause.Why) { told = Pause.On + Pause.Why; Fill(); }
             if (Native.IsAway(behind) && root.Background == null) root.Background = Brushes.Black;       // a game that put itself away leaves whatever was behind it
@@ -167,7 +167,7 @@ namespace Lounge
             Head(); rows = page == 7 ? PadRows() : page == 8 ? new List<Row> { new Row { Text = "Leave it", Run = Return }, new Row { Text = "No button", Run = () => Give("") } } : page == 6 ? new[] { true, false }.Where(on => !on || Player.CanGoOn).Select(on => new Row { Text = on ? "Restart, go on from here" : Player.CanGoOn ? "Restart from the start" : "Restart the game", Run = () => { if (Again(on)) Leave(ToGame); else Say("The place in the game could not be kept, so it was not restarted."); } }).Concat(new[] { new Row { Text = "Not now", Run = Return } }).OrderBy(r => !Player.CanGoOn && r.Text != "Not now").ToList() : page == 5 ? Trophies(game).Select(m => { bool secret = m.Hidden && !m.Got; return new Row { Text = secret ? "Secret achievement" : m.Name, Value = () => m.Got ? m.Date : m.Extra != null ? m.Extra : m.Progress == "" ? "Locked" : m.Progress, Run = () => Say(secret || m.Text == "" ? "Keep playing to find out." : m.Text + ".") }; }).Concat(new[] { new Row { Text = "Back", Run = Return } }).ToList() : page == 4 ? new List<Row> { new Row { Text = "Cancel", Run = Return }, new Row { Text = "Reset", Run = () => { if (reset.Run != null) { reset.Run(); Leave(ToGame); } else Press(reset.Press); } } } : page == 3 ? Common().Concat(kit == null ? new Row[0] : kit.Tools.Select(t => new Row { Text = t.Text, Value = t.Show ?? (t.Note == null ? (Func<string>)null : () => t.Note), Run = () => { if (t.Ask) Ask(4); else if (t.Run != null) { t.Run(); Fill(); } else Press(t.Press); } })).Concat(new[] { new Row { Text = "Back", Run = Return } }).ToList() : page == 2 ? new List<Row> { new Row { Text = "Cancel", Run = Return }, new Row { Text = "Load state", Run = () => State(false) } } : page == 1 ? new List<Row> { new Row { Text = "Cancel", Run = Return }, new Row { Text = "Quit", Run = Quit }, new Row { Text = "Force quit", Value = () => "If it is stuck", Run = () => { bool did = runner.Quit(true); if (did) ToLounge(); else Say("It could not be closed."); } } }
                 : new List<Row> {
                     new Row { Text = "Resume game", Run = Resume },
-                    new Row { Text = "Volume", Value = () => { int v = Volume.Level; return v < 0 ? "No sound device" : Volume.Muted ? "Muted" : "◄  " + v + "%  ►"; }, Run = () => { Volume.Muted = !Volume.Muted; Fill(); }, Turn = d => { Volume.Muted = false; Volume.Level = Math.Max(0, Math.Min(100, (int)Math.Round(Volume.Level / 5.0) * 5 + d * 5)); Fill(); } },
+                    new Row { Text = Loud, Value = () => loud < 0 ? "No sound yet" : still ? "Muted" : "◄  " + loud + "%  ►", Run = () => Play(loud, !still), Turn = d => Play(Math.Max(0, Math.Min(100, (int)Math.Round(loud / 5.0) * 5 + d * 5)), false) },
                     new Row { Text = Set, Run = () => Ask(3) },
                     new Row { Text = "Go to Lounge", Value = () => Pause.On ? "Game stays paused" : "Game keeps running", Run = ToLounge },
                     new Row { Text = "Quit game", Run = () => Ask(1) } };
@@ -203,6 +203,21 @@ namespace Lounge
         {
             if (Stage.Can(game) || Player.Can(game)) yield return new Row { Text = "Picture", Value = () => Stage.Say(game.Platform), Run = Turn };
             yield return new Row { Text = "Pause in this menu", Value = () => game.State.NoPause ? "Off" : Pause.Why ?? "On", Run = () => { game.State.NoPause = !game.State.NoPause; Store.SaveStates(); if (game.State.NoPause) Pause.Wake(); else Pause.Freeze(game); Fill(); Tick(); } };
+        }
+
+        // ---- the volume of the game alone. Lounge makes the sound of the games it plays itself; any other game has a slider in Windows' mixer.
+        const string Loud = "Game volume"; int loud = -1; bool still; int[] makers = { }; DateTime set;
+        void Listening()
+        {
+            if (Player.Now != null) { loud = Store.Settings.GameVolume; still = Speaker.Mute; return; }
+            var g = game; System.Threading.Tasks.Task.Run(() => { bool m; var l = Mixer.Pretend ? new List<System.Diagnostics.Process>() : Runner.Find(g); var ids = l.Select(p => { using (p) return p.Id; }).ToArray(); int v = Mixer.Get(ids, out m); Dispatcher.BeginInvoke((Action)(() => { if (g != game || DateTime.UtcNow < set) return; makers = ids; if (v == loud && m == still) return; loud = v; still = m; if (open && caps.Count > 0) Fill(); })); });
+        }
+        void Play(int to, bool quiet)
+        {
+            if (Player.Now != null) { Store.Settings.GameVolume = to; Speaker.Mute = quiet; Store.SaveSettings(); }
+            else if (loud < 0) { Say("The game has made no sound yet. Its volume can be set once it does."); return; }
+            else { set = DateTime.UtcNow.AddSeconds(1.5); Mixer.Set(makers, to, quiet); }
+            loud = to; still = quiet; Fill();
         }
 
         // ---- Discord's own volume, in Windows' mixer
@@ -249,7 +264,7 @@ namespace Lounge
         {
             if (!open) return; if (panel.Open) { panel.Do(a); return; }
             if (a == Act.Up || a == Act.Down) { at = (at + (a == Act.Up ? rows.Count - 1 : 1)) % rows.Count; Sound.Move(); Light(); }
-            else if (a == Act.Left || a == Act.Right) { var turn = rows[at].Turn != null ? rows[at] : rows.FirstOrDefault(r => r.Text == "Volume"); if (turn != null) { turn.Turn(a == Act.Left ? -1 : 1); Sound.Move(); } }     // the lit line, else the volume
+            else if (a == Act.Left || a == Act.Right) { var turn = rows[at].Turn != null ? rows[at] : rows.FirstOrDefault(r => r.Text == Loud); if (turn != null) { turn.Turn(a == Act.Left ? -1 : 1); Sound.Move(); } }     // the lit line, else the volume of the game
             else if (a == Act.Accept) Choose();
             else if (a == Act.Back && asking) { Sound.Back(); Return(); }
             else if (a == Act.Menu && page == 3 && Player.AskAgain) Return(); else if (a == Act.Back || a == Act.Menu) Resume();
@@ -278,35 +293,4 @@ namespace Lounge
         }
     }
 
-    // The volume of the sound device Windows is using now.
-    static class Volume
-    {
-        [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IFinder { void Skip(); [PreserveSig] int Default(int flow, int role, out IDevice d); }
-        [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IDevice { [PreserveSig] int Activate(ref Guid id, int context, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
-        [ComImport, Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        interface IVolume
-        {
-            void S1(); void S2(); void S3(); void S4(); [PreserveSig] int SetLevel(float v, IntPtr who); void S6(); [PreserveSig] int GetLevel(out float v); void S8(); void S9(); void S10(); void S11();
-            [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool on, IntPtr who); [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool on);
-        }
-        public static bool Pretend; static int level = 60; static bool muted;      // tests leave the real volume alone
-        // Asked for afresh each time, as headphones come and go.
-        static T With<T>(Func<IVolume, T> f, T none)
-        {
-            object finder = null, o = null; IDevice d = null;
-            try { finder = Devices.Finder(); if (((IFinder)finder).Default(0, 1, out d) != 0) return none; var id = typeof(IVolume).GUID; return d.Activate(ref id, 23, IntPtr.Zero, out o) != 0 ? none : f((IVolume)o); }
-            catch (Exception e) { Store.Log("Volume: " + e.Message); return none; }
-            finally { foreach (var x in new[] { o, d }) if (x != null) Marshal.ReleaseComObject(x); }
-        }
-        public static int Level    // 0 to 100, or -1 without a device
-        {
-            get { return Pretend ? level : With(v => { float x; return v.GetLevel(out x) == 0 ? (int)Math.Round(x * 100) : -1; }, -1); }
-            set { if (Pretend) level = value; else With(v => v.SetLevel(value / 100f, IntPtr.Zero), 0); }
-        }
-        public static bool Muted
-        {
-            get { return Pretend ? muted : With(v => { bool x; return v.GetMute(out x) == 0 && x; }, false); }
-            set { if (Pretend) muted = value; else With(v => v.SetMute(value, IntPtr.Zero), 0); }
-        }
-    }
 }

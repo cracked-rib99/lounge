@@ -55,9 +55,10 @@ Controllers must be Xbox-compatible (XInput). PlayStation pads need DS4Windows o
 
 ## Overlay
 
-While a game you started from Lounge is running, the overlay opens on top of it dressed as its console, with that console's backdrop, badge, lettering and clock: the time, how long you have played, the volume, Discord's own volume, **Save state** and **Load state**, **Achievements**, the console's settings, its **Controller**, **Go to Lounge** (the game keeps running) and **Quit game**. Left and right change the lit line, else the volume; B or Esc goes back to the game.
+While a game you started from Lounge is running, the overlay opens on top of it dressed as its console, with that console's backdrop, badge, lettering and clock: the time, how long you have played, the game's volume, Discord's own volume, **Save state** and **Load state**, **Achievements**, the console's settings, its **Controller**, **Go to Lounge** (the game keeps running) and **Quit game**. Left and right change the lit line, else the game's volume; B or Esc goes back to the game.
 
 - **Controller** (games Lounge plays itself) shows a photo of the console's own controller and which of your buttons does what. The photos (`pads`) are by Evan-Amos, given to the public domain on Wikimedia Commons. Arcade shows a six-button stick made for the Dreamcast, the Sega CD the pad of the Genesis; buttons a photo cannot show, such as the switches on the Atari itself, are drawn as small signs. The same photo stands beside **Controller buttons** under Systems. Pick one and press the button you want; it counts at once. Player 2 has a layout of its own.
+- **Game volume** is that of the game alone; Windows' own volume, Discord and Lounge's menus stay as they are. For games Lounge plays itself it is one setting for all of them and is kept. Any other game has its slider in Windows' volume mixer, which remembers it; it shows once the game has made a sound. Accept mutes and unmutes.
 - **Discord volume** is Discord's slider in Windows' volume mixer; games stay as loud as they were. It shows once Discord has made a sound.
 - **Pictures**: X or P in the overlay, or Ctrl+Shift+P during the game.
 - **[Console] settings** also holds where the game is shown (**Picture**) and whether it pauses while the overlay is open.

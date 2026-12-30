@@ -45,7 +45,7 @@ namespace Lounge
         public bool UsePlayniteArt = true;
     }
 
-    public class Settings { public bool AutoGames = true, Sounds = true, ShowHidden = false, DbFronts = false, Discord = true, Intro = true, Stings = true, Music = true, Backups = true, Home = true, Notices = true, NoticeSound = true, MedalNews = true, PadNews = true, AppNews = false; public int Ambience = 2, Saver = 5, DiscordNews = 2, Remind = 0; public bool RetroCards = true; public List<string> Framed = new List<string>(), Outside = new List<string>(), Wide = new List<string>(); public bool SmoothCore, SideArt = true, Scanlines; public int ScanStrength = 1; public Dictionary<string, string> CoreOptions = new Dictionary<string, string>(), CoreButtons = new Dictionary<string, string>(); public Dictionary<string, string> Kept = new Dictionary<string, string>(); public string Sort = "Name", DiscordId = null; }
+    public class Settings { public bool AutoGames = true, Sounds = true, ShowHidden = false, DbFronts = false, Discord = true, Intro = true, Stings = true, Music = true, Backups = true, Home = true, Notices = true, NoticeSound = true, MedalNews = true, PadNews = true, AppNews = false; public int Ambience = 2, Saver = 5, DiscordNews = 2, Remind = 0; public bool RetroCards = true; public List<string> Framed = new List<string>(), Outside = new List<string>(), Wide = new List<string>(); public bool SmoothCore, SideArt = true, Scanlines; public int ScanStrength = 1, GameVolume = 100; public Dictionary<string, string> CoreOptions = new Dictionary<string, string>(), CoreButtons = new Dictionary<string, string>(); public Dictionary<string, string> Kept = new Dictionary<string, string>(); public string Sort = "Name", DiscordId = null; }
 
     public static class Store
     {

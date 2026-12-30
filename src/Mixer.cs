@@ -9,7 +9,7 @@ namespace Lounge
     // (.NET then refuses it to the second one) nor be released while another thread uses it.
     static class Devices { public static object Finder() { return Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"))); } }
 
-    // The volume of one program in Windows' own mixer, such as Discord's beside a game. Windows remembers it; the program itself is not touched.
+    // The volume of one program in Windows' own mixer, such as a game's, or Discord's beside it. Windows remembers it; the program itself is not touched.
     static class Mixer
     {
         [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IFinder { [PreserveSig] int All(int flow, int state, out IDevices d); }
@@ -22,9 +22,10 @@ namespace Lounge
         interface IVolume { [PreserveSig] int SetLevel(float v, IntPtr who); [PreserveSig] int GetLevel(out float v); [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool on, IntPtr who); [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool on); }
 
         // Every sound this program has open, on whichever device.
-        static void Each(string app, Action<IVolume> f)
+        static int[] Pids(string app) { return Process.GetProcessesByName(app).Select(p => { using (p) return p.Id; }).ToArray(); }
+        static void Each(int[] mine, Action<IVolume> f)
         {
-            var mine = Process.GetProcessesByName(app).Select(p => { using (p) return (uint)p.Id; }).ToArray(); if (mine.Length == 0) return; object finder = null; IDevices all = null;
+            if (mine.Length == 0) return; object finder = null; IDevices all = null;
             try
             {
                 uint n; finder = Devices.Finder(); if (((IFinder)finder).All(0, 1, out all) != 0 || all.Count(out n) != 0) return; var id = typeof(IManager).GUID;
@@ -34,7 +35,7 @@ namespace Lounge
                     try
                     {
                         if (all.Item(i, out d) != 0 || d.Activate(ref id, 23, IntPtr.Zero, out m) != 0 || ((IManager)m).Sessions(out s) != 0 || s.Count(out k) != 0) continue;
-                        for (int j = 0; j < k; j++) { object o = null; uint pid; try { if (s.Item(j, out o) == 0 && ((ISession)o).Process(out pid) >= 0 && mine.Contains(pid)) f((IVolume)o); } finally { Free(o); } }
+                        for (int j = 0; j < k; j++) { object o = null; uint pid; try { if (s.Item(j, out o) == 0 && ((ISession)o).Process(out pid) >= 0 && mine.Contains((int)pid)) f((IVolume)o); } finally { Free(o); } }
                     }
                     finally { Free(s); Free(m); Free(d); }
                 }
@@ -47,10 +48,12 @@ namespace Lounge
         public static bool Pretend; static int level = 80; static bool off;      // tests leave the real mixer alone
         public static bool Runs(string app) { if (Pretend) return true; var p = app == null ? new Process[0] : Process.GetProcessesByName(app); foreach (var x in p) x.Dispose(); return p.Length > 0; }
         // 0 to 100, or -1 while the program has made no sound yet.
-        public static int Get(string app, out bool muted)
+        public static int Get(string app, out bool muted) { return Get(Pids(app), out muted); }
+        public static int Get(int[] pids, out bool muted)
         {
-            if (Pretend) { muted = off; return level; } int best = -1; bool m = false; Each(app, v => { float x; bool b; if (v.GetLevel(out x) != 0) return; int n = (int)Math.Round(x * 100); if (n > best) { best = n; m = v.GetMute(out b) == 0 && b; } }); muted = m; return best;
+            if (Pretend) { muted = off; return level; } int best = -1; bool m = false; Each(pids, v => { float x; bool b; if (v.GetLevel(out x) != 0) return; int n = (int)Math.Round(x * 100); if (n > best) { best = n; m = v.GetMute(out b) == 0 && b; } }); muted = m; return best;
         }
-        public static void Set(string app, int to, bool muted) { if (Pretend) { level = to; off = muted; return; } Each(app, v => { v.SetLevel(to / 100f, IntPtr.Zero); v.SetMute(muted, IntPtr.Zero); }); }
+        public static void Set(string app, int to, bool muted) { Set(Pids(app), to, muted); }
+        public static void Set(int[] pids, int to, bool muted) { if (Pretend) { level = to; off = muted; return; } Each(pids, v => { v.SetLevel(to / 100f, IntPtr.Zero); v.SetMute(muted, IntPtr.Zero); }); }
     }
 }
