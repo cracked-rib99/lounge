@@ -260,6 +260,15 @@ namespace Lounge
         }
         // Wide logos are lower and square ones taller, so that all of them carry the same weight.
         public static Size Fit(Geometry g) { double a = g.Bounds.Width / g.Bounds.Height, h = Math.Min(86, Math.Sqrt(25000 / a)); if (h * a > 760) h = 760 / a; return new Size(h * a, h); }
+        // The whole logo as one picture for a tile, at most so large, with its shadow; drawn finely enough for a 4K screen.
+        public static BitmapSource Small(string name, Look l, double most, double tall)
+        {
+            BitmapSource b0; string key = name + "/" + tall; if (shades.TryGetValue(key, out b0)) return b0; var g = Of(name); if (g == null) return null; var m = Mark(name); var z = Fit(g); double left = 0; if (m != null) { left = 128; z = new Size(z.Width * .8, z.Height * .8); }
+            double w = left + z.Width, h = m != null ? 86 : z.Height, k = Math.Min(Math.Min(most / w, tall / h), Math.Sqrt(17000 / (w * h))); const double fine = 2.2; var ink = m != null ? m.Item1 : new SolidColorBrush(l.Bright);
+            Action<DrawingContext, Brush> draw = (c, b) => { c.PushTransform(new MatrixTransform(k, 0, 0, k, Soft, Soft)); double s = z.Height / g.Bounds.Height; c.PushTransform(new MatrixTransform(s, 0, 0, s, left, m != null ? 60 - 8 - z.Height / 2 - 4 : 0)); c.DrawGeometry(b, null, g); c.Pop(); if (m != null && b == ink) c.DrawImage(m.Item2, new Rect(-5, -9, 119, 99.5)); c.Pop(); };
+            var under = new DrawingVisual { Opacity = l.Light ? .7 : .5, Effect = new System.Windows.Media.Effects.BlurEffect { Radius = 8 } }; using (var c = under.RenderOpen()) draw(c, l.Light ? Brushes.White : Brushes.Black); var over = new DrawingVisual(); using (var c = over.RenderOpen()) draw(c, ink);
+            var r = new RenderTargetBitmap((int)Math.Ceiling((w * k + 2 * Soft) * fine), (int)Math.Ceiling((h * k + 2 * Soft) * fine), 96 * fine, 96 * fine, PixelFormats.Pbgra32); r.Render(under); r.Render(over); r.Freeze(); return shades[key] = r;
+        }
         // A faint shadow, drawn once and kept. On the pale screens it is a light glow.
         public static BitmapSource Shade(string name, Geometry g, Size s, bool light)
         {

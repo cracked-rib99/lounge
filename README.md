@@ -18,7 +18,7 @@ A fullscreen, controller-first game launcher for this PC, styled after the origi
 
 28 consoles are known, from the Atari 2600 to the Switch. **Add games** takes one file, or a folder for a console; **Settings > Game library and cores > Cores and emulators > Consoles** sets which program plays each. Common emulators are started full screen; any other is given the file. A console without an emulator still lists its games, and asks for one when you start a game. Lounge never moves or deletes game files.
 
-Each platform has its own colours, backdrop, lettering, badge and box shape while it is open. The title is the console's own logo; Arcade, the PC and its shops, and your collections are lettered instead.
+Each platform has its own colours, backdrop, lettering, badge and box shape while it is open. The title, and the tile in Systems, show the console's own logo; Arcade, the PC and its shops, and your collections are lettered instead.
 
 Covers come from Steam's local files and your Playnite library (read only, copied to `data\art`).
 For the rest, **Settings > Game library and cores > Find missing covers** looks online: GOG games by ID, others by title in the Steam store.
