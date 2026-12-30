@@ -249,6 +249,15 @@ namespace Lounge
             catch (Exception e) { Store.Log("Logo of " + name + ": " + e.Message); }
             return made[name] = g;
         }
+        // A mark in its own colours, to stand before the lettering: "name+|colour of the lettering|drawing", 67 by 56 with some air around the mark.
+        static readonly Dictionary<string, Tuple<Brush, ImageSource>> marks = new Dictionary<string, Tuple<Brush, ImageSource>>();
+        public static Tuple<Brush, ImageSource> Mark(string name)
+        {
+            Tuple<Brush, ImageSource> t; if (marks.TryGetValue(name, out t)) return t;
+            try { string d; if (Of(name) != null && lines.TryGetValue(name + "+", out d)) { int i = d.IndexOf('|'); var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(d.Substring(0, i))); b.Freeze(); var p = new DrawingImage((Drawing)System.Windows.Markup.XamlReader.Parse(d.Substring(i + 1))); p.Freeze(); t = Tuple.Create((Brush)b, (ImageSource)p); } }
+            catch (Exception e) { Store.Log("Mark of " + name + ": " + e.Message); }
+            return marks[name] = t;
+        }
         // Wide logos are lower and square ones taller, so that all of them carry the same weight.
         public static Size Fit(Geometry g) { double a = g.Bounds.Width / g.Bounds.Height, h = Math.Min(86, Math.Sqrt(25000 / a)); if (h * a > 760) h = 760 / a; return new Size(h * a, h); }
         // A faint shadow, drawn once and kept. On the pale screens it is a light glow.
@@ -266,15 +275,15 @@ namespace Lounge
     {
         public const string Keys = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", Bits = "3E5149453E 00427F4000 4261514946 2141454B31 1814127F10 2745454539 3C4A494930 0171090503 3649494936 064949291E 7E1111117E 7F49494936 3E41414122 7F4141221C 7F49494941 7F09090901 3E4149497A 7F0808087F 00417F4100 2040413F01 7F08142241 7F40404040 7F020C027F 7F0408107F 3E4141413E 7F09090906 3E4151215E 7F09192946 4649494931 01017F0101 3F4040403F 1F2040201F 3F4038403F 6314081463 0708700807 6151494543";
         readonly TextBlock text = Ui.Head("", 50); readonly Path dots = new Path { Fill = Ui.Bright, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left, Visibility = Visibility.Collapsed };
-        readonly Path logo = new Path { Fill = Ui.Bright, Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center }; readonly Image shade = new Image { Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false }; readonly Canvas mark = new Canvas { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
-        public Wordmark() { Height = 64; mark.Children.Add(shade); mark.Children.Add(logo); Children.Add(mark); text.VerticalAlignment = VerticalAlignment.Center; Children.Add(text); Children.Add(dots); }
+        readonly Path logo = new Path { Fill = Ui.Bright, Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center }; readonly Image emblem = new Image { Width = 119, Height = 99.5, Stretch = Stretch.Fill, IsHitTestVisible = false }, shade = new Image { Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false }; readonly Canvas mark = new Canvas { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+        public Wordmark() { Height = 64; mark.Children.Add(shade); mark.Children.Add(logo); mark.Children.Add(emblem); Children.Add(mark); text.VerticalAlignment = VerticalAlignment.Center; Children.Add(text); Children.Add(dots); }
         public void Set(string s, Look l)
         {
             var own = Logos.Of(s); mark.Visibility = own == null ? Visibility.Collapsed : Visibility.Visible;
             if (own != null)
             {
-                text.Visibility = dots.Visibility = Visibility.Collapsed; var z = Logos.Fit(own); logo.Data = own; logo.Width = z.Width; logo.Height = z.Height; double top = Math.Min(-z.Height / 2, 35 - z.Height); Canvas.SetTop(logo, top);       // tall ones stay clear of the bar below
-                shade.Source = Logos.Shade(s, own, z, l.Light); shade.Width = shade.Source.Width; shade.Height = shade.Source.Height; shade.Opacity = l.Light ? .7 : .5; Canvas.SetLeft(shade, -Logos.Soft); Canvas.SetTop(shade, top - Logos.Soft + 2); return;
+                text.Visibility = dots.Visibility = Visibility.Collapsed; var z = Logos.Fit(own); var own2 = Logos.Mark(s); double left = 0; emblem.Visibility = own2 == null ? Visibility.Collapsed : Visibility.Visible; if (own2 != null) { emblem.Source = own2.Item2; Canvas.SetLeft(emblem, -5); Canvas.SetTop(emblem, -60); left = 128; z = new Size(z.Width * .8, z.Height * .8); logo.Fill = own2.Item1; } else logo.Fill = Ui.Bright; Canvas.SetLeft(logo, left); logo.Data = own; logo.Width = z.Width; logo.Height = z.Height; double top = Math.Min(-z.Height / 2, 35 - z.Height); Canvas.SetTop(logo, top);       // tall ones stay clear of the bar below
+                shade.Source = Logos.Shade(s, own, z, l.Light); shade.Width = shade.Source.Width; shade.Height = shade.Source.Height; shade.Opacity = l.Light ? .7 : .5; Canvas.SetLeft(shade, left - Logos.Soft); Canvas.SetTop(shade, top - Logos.Soft + 2); return;
             }
             s = s.ToUpperInvariant(); text.Text = s; text.Visibility = l.Pixel ? Visibility.Collapsed : Visibility.Visible; dots.Visibility = l.Pixel ? Visibility.Visible : Visibility.Collapsed;
             if (!l.Pixel) { text.FontFamily = new FontFamily(l.Font); bool wide = l.Font == "Bahnschrift", heavy = l.Font.StartsWith("Arial Black") || l.Font.StartsWith("Impact"); text.FontWeight = wide ? FontWeights.Bold : l.Font.StartsWith("Segoe UI Var") ? FontWeights.Light : FontWeights.Normal; text.FontSize = heavy ? 46 : wide ? 50 : 52; var t = new TransformGroup(); t.Children.Add(new ScaleTransform(wide ? 1.2 : 1.06, 1)); if (l.Slant) t.Children.Add(new SkewTransform(-12, 0)); text.LayoutTransform = t; return; }
