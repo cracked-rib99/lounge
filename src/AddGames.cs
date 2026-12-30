@@ -20,7 +20,7 @@ namespace Lounge
         public SystemsPage(MainWindow h) : base(h)
         {
             Children.Add(Ui.Place(head, 236, 84, 420)); grid.RenderTransform = slide; grid.Width = Cols * (TW + Gap) - Gap; grid.HorizontalAlignment = HorizontalAlignment.Center; grid.VerticalAlignment = VerticalAlignment.Top; grid.Margin = new Thickness(0, 24, 0, 0);
-            view = new Grid { ClipToBounds = true }; view.Children.Add(grid); Children.Add(Ui.Place(view, 60, 196, 60, 100, HorizontalAlignment.Stretch, VerticalAlignment.Stretch));
+            view = new Grid { ClipToBounds = true }; view.Children.Add(grid); Children.Add(Ui.Place(view, 60, 196, 60, 136, HorizontalAlignment.Stretch, VerticalAlignment.Stretch));
         }
         public override string[] Hints { get { return new[] { "Accept|Open", "Options|Set up", "Discord|Discord", "Back|Back" }; } }
         public override void Reload()
@@ -43,6 +43,8 @@ namespace Lounge
             }
             Paint();
         }
+        // The row after the last one in sight fades out above the button hints.
+        static readonly Brush fade = Fade(); static Brush Fade() { var b = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Colors.Black, 0), new GradientStop(Colors.Black, .915), new GradientStop(Colors.Transparent, 1) }, new Point(0, 0), new Point(0, 748)) { MappingMode = BrushMappingMode.Absolute }; b.Freeze(); return b; }
         void Paint()
         {
             for (int i = 0; i < tiles.Count; i++)
@@ -51,6 +53,7 @@ namespace Lounge
                 foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Ui.To((ScaleTransform)t.RenderTransform, p, on ? 1.06 : 1, 150);
             }
             int row = index / Cols, all = (names.Count + Cols - 1) / Cols; const int seen = 3; double y = all <= seen ? 0 : Math.Max(0, Math.Min(all - seen, row - 1)) * (TH + Gap); Ui.To(slide, TranslateTransform.YProperty, -y, 200);
+            view.OpacityMask = all > seen && y < (all - seen) * (TH + Gap) ? fade : null;
         }
         public override void Arrive() { Ui.SlideIn(head, -80, 320, 120); for (int i = 0; i < tiles.Count; i++) Ui.From(tiles[i], OpacityProperty, 0, 1, 220, 60 + i * 22); }
         void Choose() { if (names[index] == null) Host.AddMenu(); else { Sound.Ok(); Host.OpenList(names[index], 3); } }
