@@ -317,7 +317,7 @@ namespace Lounge
                 pads.IsForeground = () => front && !(Player.Now != null && Player.Now.Shown) || panel.Live || over.Live; pads.Pointing = () => panel.Pointing || over.Pointing;
                 pads.OnAct = a => Post(() => { if (a == Act.Home) { HomeButton(); return; } if (a == Act.Summon) { if (OpenOver()) return; panel.Close(); Native.Focus(handle); SystemMenu(); return; } Native.SetThreadExecutionState(3); if (Stir()) return; FromPad(a); });
                 pads.OnStick = () => Post(() => { Native.SetThreadExecutionState(3); if (Stir()) return; SetMode(true); Stick(); });
-                pads.Start(); GiveBack(); AntiCheat.Update(); if (Store.Settings.AutoGames) UpdateGames(false);
+                pads.Start(); GiveBack(); AntiCheat.Update(); if (Store.Settings.AutoGames) UpdateGames(false); LookForUpdate();
             }
         }
 
@@ -571,6 +571,7 @@ namespace Lounge
                 m.Add(I("Accounts", AccountsMenu, null, true));
                 m.Add(I("Sounds", SoundMenu, null, true));
                 m.Add(I("Start-up and screensaver", StartMenu, null, true));
+                m.Add(I("Update Lounge", UpdateMenu, Renew.Busy ? "Working" : Newer != null ? Newer + " is ready" : "Version " + Renew.Say(Renew.Mine), true));
                 m.Add(I("Advanced", MoreMenu, Frames.On ? "Recording" : null, true));
                 return m;
             });
@@ -830,6 +831,8 @@ namespace Lounge
                 else if (s.StartsWith("toast:")) { var v = s.Split(':'); Heard(new Toasts.Item { Key = v[1], App = v[2], Title = v[3], Text = v[4] }); }
                 else if (s == "next") Notices.Skip();
                 else if (s == "live") Notices.Test = false; else if (s == "cards") Store.Log("cards: " + Notices.All.Count + ", new " + Notices.Unseen + ", showing " + Notices.Showing);
+                else if (s == "newer") LookForUpdate();
+                else if (s == "renewed") { for (int i = 0; i < 1200 && Renew.Busy; i++) await Task.Delay(50); await Task.Delay(300); Store.Log("renewed: " + Renew.Mine + " found " + (Newer ?? "nothing") + ", " + toastText.Text); }
                 else if (s == "told") Store.Log("told: " + toastText.Text + " " + toast.Opacity.ToString("0.0"));
                 else if (s.StartsWith("say:")) Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s.Substring(4), Game = s.EndsWith("resumed") ? runner.Current : null });
                 else if (s.StartsWith("nshot:")) { await Task.Delay(250); var v = Notices.View; if (v == null) Store.Log("no card"); else { v.UpdateLayout(); var r = new RenderTargetBitmap(1000, 190, 96, 96, PixelFormats.Pbgra32); r.Render(v); var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) enc.Save(f); } }
@@ -867,6 +870,7 @@ namespace Lounge
         [STAThread]
         static int Main(string[] a)
         {
+            if (a.Length == 1 && a[0] == "--ready") return Renew.Ready;      // the trial start of a new version, see Renew.Check
             Func<string, string> arg = n => { int i = Array.IndexOf(a, n); return i >= 0 && i + 1 < a.Length ? a[i + 1] : null; };
             if (arg("--data") != null) Store.DataDir = Path.GetFullPath(arg("--data"));
             if (arg("--pictures") != null) MyArt.Folders = new List<string> { arg("--pictures") };   // tests only
@@ -877,6 +881,7 @@ namespace Lounge
             if (arg("--test") != null) DiscordPanel.App = arg("--discordapp");
             if (arg("--test") != null) Discord.Pipe = arg("--discord");             // a test never touches the real Discord
             if (arg("--cores") != null && arg("--cores").StartsWith("http://localhost:")) Cores.Server = arg("--cores");   // tests only
+            if (arg("--updates") != null && arg("--updates").StartsWith("http://localhost:")) { Renew.Server = arg("--updates") + "latest"; Renew.From = arg("--updates") + "get/"; }   // tests only
             if (arg("--retro") != null && arg("--retro").StartsWith("http://localhost:")) Retro.Server = Retro.Media = arg("--retro");   // tests only
             if (arg("--test") != null && arg("--config") != null) Store.ConfigFile = arg("--config");
             if (arg("--steam") != null) SteamMedals.Root = arg("--steam");           // tests only

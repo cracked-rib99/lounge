@@ -174,6 +174,15 @@ Your games then appear on the achievements page, in a game's own menu, and in th
 - **Game music** (in a game's options) plays a file of yours while the game is picked.
 - The start-up animation, console intros and screensaver are set in **Settings > Start-up and screensaver**. Any button skips the animation.
 
+## Updating Lounge
+
+- **Settings > Update Lounge** shows the version you have, looks for a newer release on this page, and installs it: Lounge downloads it, checks it and restarts. Quit your game first.
+- Lounge also looks by itself when it starts, at most once a day, and tells you once about each new version. It only asks GitHub for the newest version number and never installs anything unasked. **Look by itself** turns this off.
+- A download is only used if it matches GitHub's checksum, is signed with the certificate of Lounge's own releases, and starts on your PC. Otherwise nothing is changed.
+- `config.json`, `data` and `cores` are left alone. The version from before is kept in `data\update\before`; to go back, close Lounge and copy those files over the new ones.
+- A copy you built yourself is replaced by the release if you choose to update. In a folder with a `.git` in it, only `Lounge.exe` is replaced.
+- Versions up to 2.1 cannot do this yet: replace their `Lounge.exe` by hand once.
+
 ## Files
 
 - `config.example.json`: copy it to `config.json` on a new PC, or start without one and use **Add games**. `config.json` and `data\` are personal and not kept in git.
