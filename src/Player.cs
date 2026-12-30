@@ -299,7 +299,7 @@ namespace Lounge
         async void GameIn(Player p)
         {
             bool on = await Task.Run(() => p.GoOn()); int left = 1300 - (int)(DateTime.UtcNow - began).TotalMilliseconds; if (left > 0 && !Ui.NoAnim) await Task.Delay(left); if (Player.Now != p) return;
-            if (starting.Visibility == Visibility.Visible) { Fade(0, 1, 220); await Task.Delay(Ui.NoAnim ? 1 : 240); if (Player.Now != p) { Fade(1, 0, 1); return; } if (starting.Visibility == Visibility.Visible) ShowGame(true); Fade(1, 0, 320); Ui.From(screen, OpacityProperty, 0, 1, Display.Rise); } if (!InGame) Pause.Freeze(p.Game); if (on) Toast(p.Game.Title + " resumed"); else if (same || p.Missed) Toast("The game could not go on from there and started from the beginning"); same = false;
+            if (starting.Visibility == Visibility.Visible) { Fade(0, 1, 220); await Task.Delay(Ui.NoAnim ? 1 : 240); if (Player.Now != p) { Fade(1, 0, 1); return; } if (starting.Visibility == Visibility.Visible) ShowGame(true); Fade(1, 0, 320); Ui.From(screen, OpacityProperty, 0, 1, Display.Rise); } if (!InGame) Pause.Freeze(p.Game); if (on) Toast(p.Game.Title + " resumed", p.Game); else if (same || p.Missed) Toast("The game could not go on from there and started from the beginning"); same = false;
         }
         Rect GamePicture() { if (!InGame || !Stage.Framed(runner.Current.Platform)) return Rect.Empty; double k = Scale * PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11; return new Rect(Math.Round(place.X * k), Math.Round(place.Y * k), Math.Floor(place.Width * k), Math.Floor(place.Height * k)); }
         void SetUpPlayer()

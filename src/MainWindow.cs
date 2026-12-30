@@ -455,7 +455,8 @@ namespace Lounge
             return new Border { Child = t, Height = 34, MinWidth = 34, Padding = new Thickness(s.Length == 1 ? 0 : 11, 0, s.Length == 1 ? 0 : 11, 0), CornerRadius = new CornerRadius(17), Background = fill, BorderThickness = new Thickness(jewel ? 0 : 1.5), BorderBrush = Ui.Rim, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
         }
         void SetMode(bool pad) { if (pad) Cursor = Cursors.None; if (PadMode != pad) { PadMode = pad; ShowHints(); if (panel.Open) panel.Hint(); if (over.Open) over.Hint(); } }
-        public void Toast(string s) { if ((!front || InGame) && !test && !over.Open && runner.Current != null && runner.Seen) { Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s }); return; } toastText.Text = s; toast.Margin = new Thickness(0, 0, 0, menu.Open ? 8 : 150); Ui.To(toast, OpacityProperty, 1); toastTimer.Stop(); toastTimer.Start(); }
+        public void Toast(string s) { Toast(s, null); }
+        public void Toast(string s, Game about) { if ((!front || InGame) && !test && !over.Open && runner.Current != null && runner.Seen) { Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s, Game = about }); return; } toastText.Text = s; toast.Margin = new Thickness(0, 0, 0, menu.Open ? 8 : 150); Ui.To(toast, OpacityProperty, 1); toastTimer.Stop(); toastTimer.Start(); }
 
         public void Play(Game g)
         {
@@ -829,7 +830,7 @@ namespace Lounge
                 else if (s.StartsWith("toast:")) { var v = s.Split(':'); Heard(new Toasts.Item { Key = v[1], App = v[2], Title = v[3], Text = v[4] }); }
                 else if (s == "next") Notices.Skip();
                 else if (s == "live") Notices.Test = false; else if (s == "cards") Store.Log("cards: " + Notices.All.Count + ", new " + Notices.Unseen + ", showing " + Notices.Showing);
-                else if (s.StartsWith("say:")) Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s.Substring(4) });
+                else if (s.StartsWith("say:")) Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s.Substring(4), Game = s.EndsWith("resumed") ? runner.Current : null });
                 else if (s.StartsWith("nshot:")) { await Task.Delay(250); var v = Notices.View; if (v == null) Store.Log("no card"); else { v.UpdateLayout(); var r = new RenderTargetBitmap(1000, 190, 96, 96, PixelFormats.Pbgra32); r.Render(v); var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) enc.Save(f); } }
                 else if (s.StartsWith("choose:")) menu.Pick(s.Substring(7));
                 else if (s.StartsWith("note:")) Store.Log(s.Substring(5) + ": " + string.Join(", ", All.GroupBy(g => g.Platform).Select(x => x.Key + " " + x.Count())));

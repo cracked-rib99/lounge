@@ -18,7 +18,7 @@ using Windows.UI.Notifications.Management;
 namespace Lounge
 {
     enum Alert { Medal, Message, App, Pad, Time, Lounge }
-    class Notice { public Alert Kind; public string Title = "", Text = "", Icon = "\uE7E7", Picture, Badge; public int Tier; public DateTime When = DateTime.Now; public Action Open; }
+    class Notice { public Alert Kind; public string Title = "", Text = "", Icon = "\uE7E7", Picture, Badge; public Game Game; public int Tier; public DateTime When = DateTime.Now; public Action Open; }
 
     // Everything Lounge has to tell: shown one at a time as a card at the top of the screen, over a game too, and kept in a list until Lounge closes.
     static class Notices
@@ -54,13 +54,14 @@ namespace Lounge
     {
         const double W = 1000, H = 190; readonly Grid root = new Grid { Width = W, Height = H }, row = new Grid { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Height = 124 };
         readonly Border body = new Border { Height = 96, VerticalAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(3), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(44, 0, 0, 0), ClipToBounds = true }; readonly Grid gem = new Grid { Width = 116, Height = 116, HorizontalAlignment = HorizontalAlignment.Left, RenderTransformOrigin = new Point(.5, .5) };
-        readonly ScaleTransform zoom = new ScaleTransform(); readonly RotateTransform spin = new RotateTransform(); readonly TextBlock title = Ui.T("", 28, Brushes.White, true), text = Ui.T("", 22, Brushes.White); readonly StackPanel words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left }; double wide;
+        readonly ScaleTransform zoom = new ScaleTransform(); readonly RotateTransform spin = new RotateTransform(); readonly TextBlock title = Ui.T("", 28, Brushes.White, true), text = Ui.T("", 22, Brushes.White); const double Small = .3; readonly CaseView box = new CaseView { Bare = true, Shadow = false, LayoutTransform = new ScaleTransform(Small, Small) }; readonly Canvas shelf = new Canvas { Width = 116, Height = 116 };      // a message about a game shows its box in place of the jewel
+        readonly StackPanel words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left }; double wide;
 
         public NoticeCard()
         {
             Title = "Lounge notification"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true; Background = Brushes.Transparent; Topmost = true; ShowActivated = false; ShowInTaskbar = false; IsHitTestVisible = false; WindowStartupLocation = WindowStartupLocation.Manual; UseLayoutRounding = true;
             title.HorizontalAlignment = text.HorizontalAlignment = HorizontalAlignment.Left; words.Margin = new Thickness(88, 0, 0, 2); words.Children.Add(title); words.Children.Add(text); body.Child = words; gem.RenderTransform = new TransformGroup { Children = { zoom, spin } }; row.Children.Add(body); row.Children.Add(gem); root.Children.Add(row); Content = root;
-            SourceInitialized += (s, e) => Native.Ghost(new WindowInteropHelper(this).Handle);
+            Ui.At(box, 58 - 230 * Small, 58 - 240 * Small); shelf.Children.Add(box); SourceInitialized += (s, e) => Native.Ghost(new WindowInteropHelper(this).Handle);
         }
         public void Tell(Notice n, Look l, double scale)
         {
@@ -68,9 +69,9 @@ namespace Lounge
             title.Foreground = new SolidColorBrush(l.Bright); text.Foreground = new SolidColorBrush(l.Body); words.Width = double.NaN; title.FontSize = 28; title.MaxWidth = double.PositiveInfinity; title.Measure(new Size(9999, 200)); if (title.DesiredSize.Width > 690) title.FontSize = Math.Max(20, Math.Floor(28 * 690 / title.DesiredSize.Width * 2) / 2);      // a long name gets smaller letters before it is cut
             title.MaxWidth = text.MaxWidth = 690; words.Measure(new Size(2000, 200)); wide = Math.Max(300, Math.Min(690, Math.Max(title.DesiredSize.Width, text.DesiredSize.Width)) + 88 + 58); words.Width = wide - 6 - 88;
             Func<Color, Color> solid = c => Color.FromArgb(246, c.R, c.G, c.B); body.Background = new LinearGradientBrush(solid(l.Sheet1), solid(l.Sheet2), 90); body.BorderBrush = new LinearGradientBrush(l.Edge1, l.Edge2, 90); body.CornerRadius = new CornerRadius(6 + 42 * l.Round); row.Effect = new DropShadowEffect { Color = l.Light ? Colors.Black : l.Glow, BlurRadius = 34, ShadowDepth = 0, Opacity = l.Light ? .5 : .75 };
-            gem.Children.Clear(); gem.Children.Add(Medallion.Make(116, n.Icon, n.Tier, true, l, n.Picture, Retro.Badge(n.Badge))); root.LayoutTransform = new ScaleTransform(scale, scale); Width = W * scale; Height = H * scale; var host = Application.Current.MainWindow; Left = host.Left + (host.Width - Width) / 2; Top = host.Top;
+            gem.Children.Clear(); if (n.Game != null) { box.Show(n.Game); box.Enter(); gem.Children.Add(shelf); } else gem.Children.Add(Medallion.Make(116, n.Icon, n.Tier, true, l, n.Picture, Retro.Badge(n.Badge))); root.LayoutTransform = new ScaleTransform(scale, scale); Width = W * scale; Height = H * scale; var host = Application.Current.MainWindow; Left = host.Left + (host.Width - Width) / 2; Top = host.Top;
             if (!IsVisible) Show(); Native.Float(new WindowInteropHelper(this).Handle);
-            Ui.From(row, OpacityProperty, 0, 1, 120); foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Ui.From(zoom, p, .1, 1, 380); Ui.From(spin, RotateTransform.AngleProperty, -200, 0, 460);
+            Ui.From(row, OpacityProperty, 0, 1, 120); foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) Ui.From(zoom, p, .1, 1, 380); Ui.From(spin, RotateTransform.AngleProperty, n.Game != null ? 0 : -200, 0, 460);
             Ui.From(body, WidthProperty, 30, wide, 380, 330); Ui.From(words, OpacityProperty, 0, 1, 220, 560);
         }
         public void Fold() { Ui.To(words, OpacityProperty, 0, 110); Ui.To(body, WidthProperty, 30, 260); Ui.From(row, OpacityProperty, 1, 0, 150, 230); }

@@ -18,6 +18,8 @@ namespace Lounge
         const double Rest = 35; double W = 1, H = 1.42, R = .035;      // resting angle and case size
         public static int Edition; int edition;                          // goes up when pictures or details change
         public bool Bare { set { name.Visibility = facts.Visibility = value ? Visibility.Collapsed : Visibility.Visible; } }
+        // Comes round once, as it drops into a message.
+        public void Enter() { Turn(swing, -290, 900); } public bool Shadow { set { ground.Visibility = value ? Visibility.Visible : Visibility.Collapsed; } } readonly Ellipse ground = new Ellipse { Width = 400, Height = 44, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, -8) };
         public static bool Force;                                        // test runs: move although the window is not active
         readonly TextBlock name = Ui.T("", 30, null, true), facts = Ui.T("", 22, Ui.Body); Game shown;
         readonly GeometryModel3D front = new GeometryModel3D(), sides = new GeometryModel3D(), spine = new GeometryModel3D(), art = new GeometryModel3D(), back = new GeometryModel3D(), under = new GeometryModel3D(), gloss = new GeometryModel3D();
@@ -38,7 +40,7 @@ namespace Lounge
             var view = new Viewport3D { Width = 460, Height = 480, ClipToBounds = false, IsHitTestVisible = false, Camera = new PerspectiveCamera(new Point3D(0, .2, 3.3), new Vector3D(0, -.2, -3.3), new Vector3D(0, 1, 0), 26) { NearPlaneDistance = 1, FarPlaneDistance = 8 } };
             view.Children.Add(new ModelVisual3D { Content = all });
             var dark = new RadialGradientBrush(Color.FromArgb(190, 0, 0, 0), Color.FromArgb(0, 0, 0, 0)); dark.Freeze();
-            var stage = new Grid { HorizontalAlignment = HorizontalAlignment.Center }; stage.Children.Add(new Ellipse { Width = 400, Height = 44, Fill = dark, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, -8) }); stage.Children.Add(view);
+            var stage = new Grid { HorizontalAlignment = HorizontalAlignment.Center }; ground.Fill = dark; stage.Children.Add(ground); stage.Children.Add(view);
             name.TextWrapping = TextWrapping.Wrap; name.MaxHeight = 74; name.TextAlignment = facts.TextAlignment = TextAlignment.Center; name.Margin = new Thickness(0, 12, 0, 6); facts.LineHeight = 31;
             Children.Add(stage); Children.Add(name); Children.Add(facts);
 
