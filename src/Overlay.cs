@@ -243,8 +243,10 @@ namespace Lounge
             var u = Unit; if (page < 7 || u == null) return; var b = page == 8 ? press : u.Buttons.FirstOrDefault(x => x.Id == rows[at].Mark); pad.Show(u, b, page == 8 ? null : b == null ? "" : MainWindow.PadName(Player.Button(u, player, b)));
         }
         void Out() { if (!Player.KeepsPlace) { Ask(1); return; } if (Player.KeepPlace()) Quit(); else { Ask(1); Say("Your place could not be saved. Quit anyway?"); } }
+        public Action Part;                                           // the way out of a game that runs in Lounge itself
         void Quit()
         {
+            if (Player.Now != null) { Leave(null); Part(); return; }
             // The game may ask about saving, so it is brought forward to be answered.
             if (runner.Quit(false)) Leave(ToGame); else Say(game.Title + " has no window to close. Try Force quit.");
         }

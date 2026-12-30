@@ -288,30 +288,34 @@ namespace Lounge
         // Lounge closes while the game goes on: what was played so far still counts.
         public void Finish() { var g = Current; if (g == null || !Seen || DryRun && !Inner || clock == null) return; session++; var p = Player.Now; if (p != null) { lastAlive = clock.ElapsedMilliseconds; p.Close(); } Count(g); }
 
+        // Most of the time only the processes already known are looked at, which costs next to nothing; all of them only every two seconds, and when none is left.
+        // How long none may be there before the game counts as closed: launchers hand over between processes, mostly at the start. If it does come back a little later, it is taken up again.
+        volatile bool asked;
         void Watch(Game g, int mine)
         {
-            clock = Stopwatch.StartNew(); since = lastAlive = 0; int missing = 0;
+            clock = Stopwatch.StartNew(); since = lastAlive = 0; var known = new Dictionary<int, string>(); long all = -9999, gone = -1; bool over = false; asked = false;
             while (session == mine)
             {
-                bool alive = Find(g).Count > 0;
+                long now = clock.ElapsedMilliseconds; bool alive = now - all < 2000 && known.Any(k => Native.PathOf(k.Key) == k.Value);
+                if (!alive) { known.Clear(); foreach (var p in Find(g)) { string path = Native.PathOf(p.Id); if (path != "") known[p.Id] = path; p.Dispose(); } alive = known.Count > 0; all = clock.ElapsedMilliseconds; }
                 if (session != mine) return;
                 if (alive)
                 {
-                    missing = 0; lastAlive = clock.ElapsedMilliseconds;
+                    gone = -1; lastAlive = clock.ElapsedMilliseconds; if (over) { if (Current != null) return; over = false; Current = g; Seen = false; asked = false; Pause.NewGame(); Store.Log("Back again: " + g.Title); }
                     if (!Seen) { Seen = true; since = clock.ElapsedMilliseconds; began = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Started(); }
                 }
-                else if (Seen && ++missing >= 3)               // a few misses in a row: launchers hand over between processes
+                else if (Seen || over)
                 {
-                    Count(g); Pause.Wake();
-                    Current = null; Ended(g);
-                    return;
+                    if (gone < 0) gone = now; long wait = asked || g.Rom != null ? 400 : gone - since < 120000 ? 4500 : 1000;
+                    if (over) { if (now - gone > 10000) return; }
+                    else if (now - gone >= wait) { over = true; Count(g); Pause.Wake(); Current = null; Seen = false; Ended(g); if (g.Rom != null) return; }
                 }
-                else if (!Seen && (g.Dirs.Count == 0 ? clock.ElapsedMilliseconds > 8000 : clock.ElapsedMilliseconds > 300000))
+                else if (g.Dirs.Count == 0 ? clock.ElapsedMilliseconds > 8000 : clock.ElapsedMilliseconds > 300000)
                 {
                     Current = null; NotDetected();
                     return;
                 }
-                Thread.Sleep(Seen ? 2000 : 700);
+                Thread.Sleep(Seen || over ? 250 : 700);
             }
         }
 
@@ -343,7 +347,7 @@ namespace Lounge
         public bool Quit(bool force)
         {
             var inner = Player.Now; if (Current != null && inner != null) { inner.core.Stop(0); return true; } if (Current == null || DryRun) return false;
-            Pause.Wake(); var all = Find(Current);
+            asked = true; Pause.Wake(); var all = Find(Current);
             if (!force) { var w = Native.WindowsOf(all.Select(p => p.Id)); foreach (var h in w) Native.PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); return w.Count > 0; }
             foreach (var p in all) try { p.Kill(); } catch (Exception e) { Store.Log("Quit: " + e.Message); }
             return all.Count > 0;

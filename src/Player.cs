@@ -307,7 +307,7 @@ namespace Lounge
             look.Tick += (s, e) => { var p = Player.Now; if (p != null) p.Look(); if (p != null && InGame && (Math.Abs(p.Aspect - shape) > .001 || art != Store.Settings.SideArt || smooth != Store.Settings.SmoothCore || display.Failed && display.IsVisible)) Arrange(p); }; direct = !test; Player.Told = t => Post(() => { if (over.Open) over.Tell(t); else Toast(t); }); runner.Prepare = p => { p.Goals.Told = n => Post(() => Earned(n)); if (direct) { NewDisplay(); p.core.Screen = display; } };
             runner.ToInner = () => { Pause.Wake(); ShowGame(true); if (!test) Native.Focus(handle); Status(); }; runner.Failed = e => Post(() => { EndStarting(); Status(); Toast(e); });
             Core.GaveUp = t => { string more = Environment.GetEnvironmentVariable("LOUNGE_FELL"); if (test && more == null) return; var g = runner.Lost(); global::System.Diagnostics.Process.Start(global::System.Reflection.Assembly.GetExecutingAssembly().Location, "--fell " + global::System.Diagnostics.Process.GetCurrentProcess().Id + " \"" + (g == null ? "The game" : g.Title.Replace("\"", "")) + "\" " + (test ? more : "")); };
-            runner.Go = g => { var p = Player.Now; return p != null && p.Shown && !Pause.On && (front || test || over.Open) && (!over.Open || g.State.NoPause); }; runner.Typing = () => front && !over.Open; Pause.Inside = () => Player.Now != null;
+            runner.Go = g => { var p = Player.Now; return p != null && p.Shown && !parting && !Pause.On && (front || test || over.Open) && (!over.Open || g.State.NoPause); }; runner.Typing = () => front && !over.Open; Pause.Inside = () => Player.Now != null;
         }
 
         // ---- menus

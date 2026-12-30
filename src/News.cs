@@ -32,7 +32,7 @@ namespace Lounge
             if (g == null || g.SteamId == null) return; long since = playingSince - 120;
             Task.Run(() => SteamMedals.Of(g)).ContinueWith(t => Post(() => { if (t.IsFaulted || t.Result == null) return; foreach (var m in t.Result.Medals.Where(m => m.Got && m.When >= since && told.Add(m.Id)).OrderBy(m => m.When)) Notices.Post(new Notice { Kind = Alert.Medal, Icon = m.Icon, Title = m.Name, Text = m.Text == "" ? "Steam achievement unlocked" : m.Text, To = "medals:" + g.SteamId }, Store.Settings.MedalNews); }));
         }
-        void LastNews(Game g) { if (g.SteamId == null && !Retro.Covers(g)) return; var d = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) }; d.Tick += (s, e) => { d.Stop(); SteamNews(g); RetroNews(g, true); }; d.Start(); }       // some games hand them over as they close
+        void LastNews(Game g) { if (g.SteamId == null && !Retro.Covers(g)) return; var d = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) }; d.Tick += (s, e) => { d.Stop(); SteamNews(g); RetroNews(g, true); }; d.Start(); }       // some games hand them over as they close
         public void ShowMedals(string app) { ((AchievementsPage)page[6]).Want = app; Go(6); }
         internal static SteamGame InGoals(Game g) { var p = Player.Now; return p != null && p.Game == g && p.Goals != null && p.Goals.Live && p.Goals.List.Count > 0 ? new SteamGame { App = "ra:" + p.Goals.GameId, Name = p.Goals.Title, Medals = p.Goals.List } : null; }
         // For the overlay: the latest three and the next five.

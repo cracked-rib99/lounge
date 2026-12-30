@@ -305,17 +305,17 @@ namespace Lounge
 
             runner.Started = () => { var g = runner.Current; playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); Post(() => { if (Player.Now != null) GameIn(Player.Now); else if (!stage.Holding) EndStarting(); Status(); ((HubPage)page[0]).Playing(); Claim(true); if (g != null && runner.Current == g) { Discord.Show(g, playingSince); RetroStart(g); Images.Forget(); Look.Trim(); Press.Made(); } }); };
             runner.NotDetected = () => Post(() => { stage.End(); EndStarting(); Status(); });
-            runner.Ended = g => Post(() => { ShowGame(false); stage.End(); GiveBack(); Claim(false); KeepSaves(g, playingSince); LastNews(g); reminded = 0; stirred = DateTime.UtcNow; over.Dismiss(); Discord.Clear(); Status(); Changed(); page[tab].Arrive(); Orb.Kick(); Fade(1, 0, 600); if (Player.Left == g && after == null) Toast("Your place in " + g.Title + " is saved"); Player.Left = null; if (!test) Native.Focus(handle); var next = afresh; afresh = null; if (next == g) Play(g); else if (after != null) { next = after; after = null; Play(next); } });
-            over = new Overlay(runner) { Left = Left, Top = Top, Width = Width, Height = Height, Quiet = test && !OnScreen, Scale = () => Scale, Glyph = Glyph, PadMode = () => PadMode, Battery = () => battery.Text, Mode = SetMode, Lounge = () => { if (InGame) { Pause.Freeze(runner.Current); ShowGame(false); } Native.Focus(handle); }, Gone = () => Wear(Own) }; over.Follow = Follow; Mixer.Pretend = test; if (test) Shots.Root = Path.Combine(Store.DataDir, "pictures"); Pause.Pretend = test && !OnScreen; Closed += (s, e) => { runner.Finish(); Pause.Wake(); stage.Release(); stage.Close(); };
+            runner.Ended = g => Post(() => { bool covered = InGame || stage.Around; parting = false; ShowGame(false); stage.End(); GiveBack(); Claim(false); KeepSaves(g, playingSince); LastNews(g); reminded = 0; stirred = DateTime.UtcNow; over.Dismiss(); Discord.Clear(); Status(); Changed(); Orb.Kick(); if (covered) { page[tab].Arrive(); Fade(1, 0, 600); } if (Player.Left == g && after == null) Toast("Your place is saved"); Player.Left = null; if (!test) Native.Focus(handle); var next = afresh; afresh = null; if (next == g) Play(g); else if (after != null) { next = after; after = null; Play(next); } });
+            over = new Overlay(runner) { Left = Left, Top = Top, Width = Width, Height = Height, Quiet = test && !OnScreen, Scale = () => Scale, Glyph = Glyph, PadMode = () => PadMode, Battery = () => battery.Text, Mode = SetMode, Lounge = () => { if (InGame) { Pause.Freeze(runner.Current); ShowGame(false); } Native.Focus(handle); }, Gone = () => Wear(Own) }; over.Follow = Follow; over.Part = Part; Mixer.Pretend = test; if (test) Shots.Root = Path.Combine(Store.DataDir, "pictures"); Pause.Pretend = test && !OnScreen; Closed += (s, e) => { runner.Finish(); Pause.Wake(); stage.Release(); stage.Close(); };
             stage.Post = Post; stage.Busy = () => over.Open || panel.Open; stage.Trace = s => Store.Log("Stage: " + s); stage.Dpi = () => PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11; stage.Hint = () => { var t = Ui.T("Overlay", 22, Brushes.White); t.Margin = new Thickness(6, 0, 0, 0); t.VerticalAlignment = VerticalAlignment.Center; return new UIElement[] { KeyCap(PadMode ? "Home" : "Ctrl + Shift + L"), t }; };
             over.Listen = f => pads.Catch = f == null ? null : (Action<string>)(got => Post(() => f(got))); over.Again = Again; over.Flip = g => { if (Player.Now == null) return stage.Turn(g); Stage.Frame(g.Platform, !Stage.Framed(g.Platform)); Arrange(Player.Now); return false; }; over.Crop = () => Player.Now != null ? GamePicture() : stage.Picture; SetUpPlayer(); Core.Silent = test; stage.Ready = GameReady; SourceInitialized += (s, e) => { stage.Lounge = handle; Stage.ScreenW = Native.ScreenWidth; Stage.ScreenH = Native.ScreenHeight; };
             // The game sleeps only while Lounge, the overlay or their Discord panel is in front. Switching to it, or to anything else, wakes it.
-            var doze = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) }; doze.Tick += (s, e) => { if (Player.Now != null) { if (InGame && front && !over.Open && Pause.On) { Pause.Wake(); Status(); } return; } if (!Pause.On || over.Open || panel.Open && !panel.Held || Pause.Pretend) return; var now = Native.GetForegroundWindow(); if (now != IntPtr.Zero && !panel.Live && Native.PidOf(now) != Process.GetCurrentProcess().Id) { Pause.Wake(); Status(); } }; doze.Start();
-            StartNews(); SourceInitialized += (s, e) => HwndSource.FromHwnd(handle).AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool done) => { if (msg == 0x312 && w.ToInt32() == OverKey) { done = true; SetMode(false); if (over.Open) over.Resume(); else if (front && !InGame) runner.Resume(); else OpenOver(); } if (msg == 0x312 && w.ToInt32() == SnapKey) { done = true; SnapGame(); } return IntPtr.Zero; });
+            var doze = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) }; doze.Tick += (s, e) => { if (Player.Now != null) { if (InGame && front && !over.Open && !parting && Pause.On) { Pause.Wake(); Status(); } return; } if (!Pause.On || over.Open || panel.Open && !panel.Held || Pause.Pretend) return; var now = Native.GetForegroundWindow(); if (now != IntPtr.Zero && !panel.Live && Native.PidOf(now) != Process.GetCurrentProcess().Id) { Pause.Wake(); Status(); } }; doze.Start();
+            StartNews(); SourceInitialized += (s, e) => HwndSource.FromHwnd(handle).AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool done) => { if (msg == 0x312 && w.ToInt32() == OverKey) { done = true; if (parting) return IntPtr.Zero; SetMode(false); if (over.Open) over.Resume(); else if (front && !InGame) runner.Resume(); else OpenOver(); } if (msg == 0x312 && w.ToInt32() == SnapKey) { done = true; SnapGame(); } return IntPtr.Zero; });
             if (!test)
             {
                 pads.IsForeground = () => front && !(Player.Now != null && Player.Now.Shown) || panel.Live || over.Live; pads.Pointing = () => panel.Pointing || over.Pointing;
-                pads.OnAct = a => Post(() => { if (a == Act.Home) { HomeButton(); return; } if (a == Act.Summon) { if (OpenOver()) return; panel.Close(); Native.Focus(handle); SystemMenu(); return; } Native.SetThreadExecutionState(3); if (Stir()) return; FromPad(a); });
+                pads.OnAct = a => Post(() => { if (parting) return; if (a == Act.Home) { HomeButton(); return; } if (a == Act.Summon) { if (OpenOver()) return; panel.Close(); Native.Focus(handle); SystemMenu(); return; } Native.SetThreadExecutionState(3); if (Stir()) return; FromPad(a); });
                 pads.OnStick = () => Post(() => { Native.SetThreadExecutionState(3); if (Stir()) return; SetMode(true); Stick(); });
                 pads.Start(); GiveBack(); AntiCheat.Update(); if (Store.Settings.AutoGames) UpdateGames(false); LookForUpdate();
             }
@@ -346,9 +346,16 @@ namespace Lounge
             if (starting.Visibility != Visibility.Visible) { stage.LetGo(front); return; } Fade(0, 1, 220); await Task.Delay(260); bool here = starting.Visibility == Visibility.Visible; stage.LetGo(here); EndStarting(); await Task.Delay(300); Fade(1, 0, 1);
         }
         static UIElement KeyCap(string s) { var t = Ui.T(s, 17, Brushes.White, true); t.HorizontalAlignment = HorizontalAlignment.Center; t.VerticalAlignment = VerticalAlignment.Center; return new Border { Child = t, Height = 34, MinWidth = 34, Padding = new Thickness(11, 0, 11, 0), CornerRadius = new CornerRadius(17), Background = new SolidColorBrush(Color.FromArgb(170, 0, 0, 0)), BorderThickness = new Thickness(1.5), BorderBrush = new SolidColorBrush(Color.FromArgb(150, 255, 255, 255)), VerticalAlignment = VerticalAlignment.Center }; }
+        // Out of a game in Lounge: it stays as it is and sinks into the dark, then it is closed, and the dashboard comes up from there.
+        bool parting;
+        async void Part()
+        {
+            var p = Player.Now; if (p == null || parting) return; if (!InGame || Ui.NoAnim) { runner.Quit(false); return; } parting = true; if (!test) Native.Focus(handle);
+            display.Sink(); Fade(0, 1, Display.Fall); await Task.Delay(Display.Fall + 30); if (Player.Now == p) runner.Quit(false); else parting = false;
+        }
         bool OpenOver()
         {
-            var g = runner.Current; if (over.Open) return true; if (g == null || !runner.Seen) return false;
+            var g = runner.Current; if (over.Open) return true; if (g == null || !runner.Seen || parting) return false;
             EndStarting(); panel.Close(); center.Close(false); Wear(Look.For(g.Platform)); over.Show(g, playingSince); return true;
         }
         Look Own { get { return tab == 1 ? ((ListPage)page[1]).Worn : tab == 7 ? Look.Browser : Look.Xbox; } }     // what the open page wears
@@ -722,7 +729,7 @@ namespace Lounge
         void FromPad(Act a) { SetMode(true); Handle(a == Act.Options && tab == 0 && !over.Open && !Blocked ? Act.Search : a); }
         void Handle(Act a)
         {
-            if (Frames.On) Frames.Did(a); Display.Pacer.Hurry();
+            if (parting) return; if (Frames.On) Frames.Did(a); Display.Pacer.Hurry();
             if (over.Open) { over.Do(a); return; } if (Stir()) return;
             if (starting.Visibility == Visibility.Visible) { if (a == Act.Back) { EndStarting(); Sound.Back(); } return; }
             if (!Loaded_) { if (a == Act.Accept || a == Act.Back || a == Act.Menu) { skipped = true; intro.Skip(); } return; }

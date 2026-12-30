@@ -107,6 +107,7 @@ namespace Lounge
         // ----
         public Func<IntPtr> Front = Native.GetForegroundWindow; public Func<bool> Busy = () => false; public Action Ready; public Func<UIElement[]> Hint; public Action<Action> Post; public Func<double> Dpi; public IntPtr Lounge; public Action<string> Trace;
         Surround around; volatile Game game; volatile bool holding, floated, waiting; volatile int session; IntPtr win; double aspect; bool own; string name; volatile bool shown, ours;
+        public bool Around { get { return around != null && around.IsVisible; } }
         public bool Holding { get { return holding; } }
         // The part of the screen the game is in, or empty when it fills it.
         public Rect Picture { get { var g = game; return g == null || !shown ? Rect.Empty : new Rect(at.X, at.Y, at.Width, at.Height); } }

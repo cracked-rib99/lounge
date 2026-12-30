@@ -163,11 +163,12 @@ namespace Lounge
         public string Pace = "";                                      // how it went, for the log
         void Loop()
         {
-            var clock = Stopwatch.StartNew(); double next = 0, tick = Stopwatch.Frequency, last = 0, apart = -1; long saved = 0, step = 0, late = 0, free = 0, slow = 0; bool ran = false; var gaps = new List<double>(); double hz = 0, work = 0; bool never = Ear;
+            var clock = Stopwatch.StartNew(); double next = 0, tick = Stopwatch.Frequency, last = 0, apart = -1; long saved = 0, step = 0, late = 0, free = 0, slow = 0; bool ran = false; var gaps = new List<double>(); double hz = 0, work = 0; bool never = Ear; int ease = 0;
             while (!stop)
             {
                 Action a; while (todo.TryDequeue(out a)) { a(); next = last = 0; }
-                if (Go != null && !Go()) { if (ran) { ran = false; speaker.Rest(); Flush(); } if (Rested != null) Rested(); if (Screen != null && Screen.Stale(this)) Screen.Show(this, 0); Thread.Sleep(8); next = last = 0; gaps.Clear(); continue; }
+                // Before it rests, the game goes on for ten more frames, in which its sound sinks: cut off in the middle it would click.
+                bool go = Go == null || Go(); if (go) ease = 0; speaker.Down = !go; if (!go && (!ran || ease++ >= 10)) { if (ran) { ran = false; speaker.Rest(); Flush(); } if (Rested != null) Rested(); if (Screen != null && Screen.Stale(this)) Screen.Show(this, 0); Thread.Sleep(8); next = last = 0; gaps.Clear(); continue; }
                 double now = clock.ElapsedTicks / tick; hz = Screen == null || Screen.Failed ? 0 : Screen.Hertz(); int every = (int)Math.Round(hz / Fps);
                 // A screen that shows 60, 120, 180 or 240 pictures a second sets the pace, so each frame stays equally long. Any other gets each frame when it is due.
                 bool along = every >= 1 && every <= 4 && Math.Abs(hz / every / Fps - 1) < .012 && !Fast && !never && now > apart; double due = along ? last + .6 / Fps : next;
@@ -180,7 +181,7 @@ namespace Lounge
                     gaps.Sort(); double mid = gaps[22] * hz / every; gaps.Clear(); if (Math.Abs(mid - 1) > .08) { never |= mid < 1; apart = now + 20; next = 0; if (free == 0) Store.Log("Display: the screen does not set the pace (" + mid.ToString("0.00") + ")"); } } }
                 // Too quick means nothing holds the pictures back, as on a screen with a variable refresh rate: every new try would make the game race for a moment, so there is none.
                 last = now; if (along) step++; else free++;
-                ran = true; if (Poll != null) Poll(); int times = Fast ? 4 : 1; sounds = 0; for (int i = 0; i < times; i++) { sounds = 0; Frame(); Hear(); } double took = clock.ElapsedTicks / tick - now; work += took; if (took > times / Fps) slow++; if (Frames > 200) spread[Math.Min(spread.Length - 1, (int)(took * 10000))]++;
+                ran = true; if (Poll != null && go) Poll(); int times = Fast ? 4 : 1; sounds = 0; for (int i = 0; i < times; i++) { sounds = 0; Frame(); Hear(); } double took = clock.ElapsedTicks / tick - now; work += took; if (took > times / Fps) slow++; if (Frames > 200) spread[Math.Min(spread.Length - 1, (int)(took * 10000))]++;
                 // The sound card has a clock of its own. Along with the screen, the sound is stretched by a hair to fit; else the game follows it.
                 double fill = Fill = speaker.Write(sound, sounds, along ? Fps * every / hz : 1, along);
                 if (Screen != null && !Screen.Show(this, along ? every : 0)) { if (Inside.co_lost() != 0) throw new InvalidDataException("The graphics driver was restarted"); if (along) { apart = now + .2; gaps.Clear(); } } if (along) next = 0; else
@@ -294,12 +295,12 @@ namespace Lounge
             count = o * 2; return longer;
         }
         // The player's own volume for games. The ear hears steps evenly when they are squared, and a change glides so that it does not click.
-        public static volatile bool Mute; double gain = -1;
+        public static volatile bool Mute; public volatile bool Down; double gain = -1, sunk;      // Down: the game is about to rest
         // A game's sound rises together with its picture. The first moment stays silent, as a console being switched on, or put back to a kept place, can crackle. Age: seconds of sound so far.
         public double Age; const double Rise = Display.Rise / 1000.0, Hush = .4;
         void Loud(short[] d, int n)
         {
-            double to = Mute ? 0 : Math.Max(0, Math.Min(100, Store.Settings.GameVolume)) / 100.0; to *= to; if (Age < Rise) { Age += n / (double)rate; double up = Math.Max(0, Math.Min(1, (Age - Hush) / (Rise - Hush))); to *= up * up; } if (gain < 0) gain = to; if (gain == 1 && to == 1) return;
+            double to = Mute ? 0 : Math.Max(0, Math.Min(100, Store.Settings.GameVolume)) / 100.0; to *= to; if (Age < Rise) { Age += n / (double)rate; double up = Math.Max(0, Math.Min(1, (Age - Hush) / (Rise - Hush))); to *= up * up; } sunk = Math.Max(0, Math.Min(1, sunk + (Down ? 1 : -1) * n / (double)rate / .12)); to *= (1 - sunk) * (1 - sunk); if (gain < 0) gain = to; if (gain == 1 && to == 1) return;
             double step = (to - gain) / n; for (int i = 0; i < n; i++) { gain += step; d[i * 2] = (short)(d[i * 2] * gain); d[i * 2 + 1] = (short)(d[i * 2 + 1] * gain); } gain = to;
         }
         void Put(short[] data, int n) { if (data != null && n > 0) Loud(data, n); IntPtr p; if (n <= 0 || render.GetBuffer(n, out p) != 0) return; if (data != null && !silent) Marshal.Copy(data, 0, p, n * 2); render.ReleaseBuffer(n, data == null || silent ? 2 : 0); }
