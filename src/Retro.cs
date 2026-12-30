@@ -82,8 +82,8 @@ namespace Lounge
         static bool Mark(Game g, Catalog c, out int id) { Print p; id = 0; return c.Hashes != null && Kept.Prints.TryGetValue(g.Id, out p) && !string.IsNullOrEmpty(p.Hash) && c.Hashes.TryGetValue(p.Hash, out id) && id > 0; }
         // The site has the game but not this copy of it, so nothing is earned with it.
         public static bool Strange(Game g) { lock (gate) { Print p; Catalog c; int id; return Covers(g) && !Kept.Map.ContainsKey(g.Id) && Kept.Lists.TryGetValue(ids[g.Platform].ToString(), out c) && c.Hashes != null && Kept.Prints.TryGetValue(g.Id, out p) && !string.IsNullOrEmpty(p.Hash) && !c.Hashes.TryGetValue(p.Hash, out id); } }
-        // Consoles the site has not one game with achievements for.
-        public static bool Bare(Game g) { lock (gate) { Catalog c; return Kept.Lists.TryGetValue(ids[g.Platform].ToString(), out c) && c.Titles.Count == 0; } }
+        // Consoles the site has not one game with achievements for; asked again after a month.
+        public static bool Bare(Game g) { lock (gate) { Catalog c; return Kept.Lists.TryGetValue(ids[g.Platform].ToString(), out c) && c.Titles.Count == 0 && Now - c.Checked < 30 * 86400; } }
         public static void Opened(int id) { lock (gate) { Set s; if (!Kept.Games.TryGetValue(id.ToString(), out s) || !s.Peek) return; s.Peek = false; } Save(); }
         static void Read(Game g)
         {
@@ -140,7 +140,7 @@ namespace Lounge
                 foreach (var d in list.OfType<Dictionary<string, object>>()) { string t = Str(d, "Title"); if (t == "" || t[0] == '~') continue; { bool part = t.Contains("[Subset"); int n = part ? 0 : Num(d, "ID"), had; object o; if (!part) c.Titles[t] = n; if (d.TryGetValue("Hashes", out o) && o is IEnumerable && !(o is string)) foreach (string h in ((IEnumerable)o).OfType<string>()) if (!part || !c.Hashes.TryGetValue(h.ToLowerInvariant(), out had)) c.Hashes[h.ToLowerInvariant()] = n; }        // a subset's disc is known, but the game itself goes by its name
                 } lock (gate) Kept.Lists[con] = c; Save();
             }
-            Read(g); int id = Find(g); if (id > 0) { bool fresh; lock (gate) fresh = !Kept.Games.ContainsKey(id.ToString()); if (Stale(id)) Detail(id); if (peek && fresh) { lock (gate) Slot(id).Peek = true; Save(); } else if (!peek) Opened(id); } return Math.Max(0, id);
+            if (Bare(g)) return 0; Read(g); int id = Find(g); if (id > 0) { bool fresh; lock (gate) fresh = !Kept.Games.ContainsKey(id.ToString()); if (Stale(id)) Detail(id); if (peek && fresh) { lock (gate) Slot(id).Peek = true; Save(); } else if (!peek) Opened(id); } return Math.Max(0, id);
         }
         public static List<Unlock> Recent(int minutes)
         {
@@ -206,9 +206,10 @@ namespace Lounge
         {
             if (Retro.Of(g) == null) Toast("Asking RetroAchievements"); int id = 0; RetroWork(() => id = Retro.Load(g), () => { if (id > 0 && Retro.Of(g) != null) { ShowMedals("ra:" + id); return; } if (id > 0) { Toast("There are no achievements for it"); return; } PickRetro(g); });
         }
+        void NoneFor(Game g) { Toast("RetroAchievements has none for " + g.Platform + " games yet"); }
         void PickRetro(Game g)
         {
-            var near = Retro.Near(g); if (near.Count == 0) { Toast("RetroAchievements has nothing like " + g.Title); return; }
+            if (Retro.Bare(g)) { NoneFor(g); return; } var near = Retro.Near(g); if (near.Count == 0) { Toast("RetroAchievements has nothing like " + g.Title); return; }
             menu.Show("Which one is it?", "RetroAchievements has no " + g.Title + " by that exact name.", () => near.Select(t => I(t.Key.Replace(" | ", " / "), () => { Retro.Choose(g, t.Value); OpenRetro(g); })).ToList());
         }
         // While a game runs: asked once a minute, as the site wants guests to go easy.
