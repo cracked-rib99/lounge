@@ -162,7 +162,7 @@ namespace Lounge
         // Ignores the slack around the middle, then runs smoothly from 0 to 1.
         public static void Ease(int x, int y, out float ox, out float oy)
         {
-            const double slack = 8700; double m = Math.Sqrt((double)x * x + (double)y * y); if (m <= slack) { ox = oy = 0; return; }
+            double slack = Math.Max(8700, Slack.All * 327.67), m = Math.Sqrt((double)x * x + (double)y * y); if (m <= slack) { ox = oy = 0; return; }
             double k = Math.Min(1, (m - slack) / (32767 - slack)) / m; ox = (float)(x * k); oy = (float)(y * k);
         }
 

@@ -233,7 +233,7 @@ namespace Lounge
             var u = Unit; Action<int> other = d => { player = 3 - player; Sound.Move(); Fill(); Light(); };
             return (u.Alone ? new Row[0] : new[] { new Row { Text = "Player", Value = () => "◄  " + player + "  ►", Run = () => other(1), Turn = other } }).Concat(u.Buttons.Select(b => new Row { Text = b.Text, Mark = b.Id, Value = () => MainWindow.PadName(Player.Button(u, player, b)), Run = () => {
                 press = b; padAt = at; Ask(8); until = DateTime.UtcNow.AddSeconds(8); Light(); Listen(got => { if (!open || page != 8) return; Sound.Ok(); Give(got); }); } }))
-                .Concat(new[] { new Row { Text = "Usual layout", Run = () => { Player.Usual(u, player); Fill(); Light(); Say("The usual layout is set."); } }, new Row { Text = "Back", Run = Return } }).ToList();
+                .Concat(!u.Stick ? new Row[0] : new[] { new Row { Text = "Dead zone, Lounge", Value = () => "◄  " + Slack.Say() + "  ►", Run = () => { Slack.Turn(); Fill(); Light(); }, Turn = d => { Slack.Turn(d); Fill(); Light(); } }, new Row { Text = "Dead zone, " + u.Name, Value = () => "◄  " + Slack.Say(u) + "  ►", Run = () => { Slack.Turn(u); Fill(); Light(); }, Turn = d => { Slack.Turn(u, d); Fill(); Light(); } } }).Concat(new[] { new Row { Text = "Usual layout", Run = () => { Player.Usual(u, player); Fill(); Light(); Say("The usual layout is set."); } }, new Row { Text = "Back", Run = Return } }).ToList();
         }
         void Give(string pad) { string lost = Player.Button(Unit, player, press, pad); if (page == 8) Return(); if (lost != null) Say(lost + " has no button now."); }
         void Draw()

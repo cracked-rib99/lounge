@@ -577,10 +577,18 @@ namespace Lounge
                 I("Automatic game settings", () => { Store.Settings.AutoGames = !Store.Settings.AutoGames; Store.SaveSettings(); if (Store.Settings.AutoGames) UpdateGames(false); }, Store.Settings.AutoGames ? "On" : "Off", true),
                 I("Update game settings", () => UpdateGames(true), AutoGames.Busy ? "Updating" : AutoGames.When == 0 ? "Never" : Ui.Ago(AutoGames.When), true) });
         }
+        void SlackMenu()
+        {
+            menu.Show("Stick dead zones", "How far a stick may move before a game notices. A core's own is added to Lounge's.", () =>
+            {
+                var m = new List<MenuItemDef> { I("Lounge, for every console", () => Slack.Turn(), Slack.Say(), true) }; foreach (var x in Slack.Units) { var u = x; m.Add(I(Slack.Title(u), () => Slack.Turn(u), Slack.Say(u), true)); }
+                m.Add(I("Usual values", () => { Slack.Reset(); Toast("The usual dead zones are set"); }, null, true)); return m;
+            });
+        }
         void PadSettings()
         {
             menu.Show("Controllers", "", () => new List<MenuItemDef> {
-                I("Controller buttons", PadsMenu, "For each console", true), I("Home button", () => { Store.Settings.Home = !Store.Settings.Home; Store.SaveSettings(); }, Store.Settings.Home ? "Opens the overlay" : "Left alone", true) });
+                I("Controller buttons", PadsMenu, "For each console", true), I("Stick dead zones", SlackMenu, Slack.Say(), true), I("Home button", () => { Store.Settings.Home = !Store.Settings.Home; Store.SaveSettings(); }, Store.Settings.Home ? "Opens the overlay" : "Left alone", true) });
         }
         void AccountsMenu()
         {
