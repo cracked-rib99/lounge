@@ -184,3 +184,24 @@ Your games then appear on the achievements page, in a game's own menu, and in th
 - `build.ps1`: rebuilds `Lounge.exe` from `src\` using Visual Studio Build Tools, then signs it with a self-made certificate kept in your Windows account (`CN=Lounge (personal build)`). Windows does not trust that certificate, so the signature shows the file is unaltered but does not stop Defender from flagging a build. A bought certificate can be set with `$thumb` in the script.
 
 `Lounge.exe --test "pad,Right,shot:home" --out <folder>` drives the interface off screen and saves pictures. No game is started unless the script includes `real`.
+
+## Credits
+
+Lounge stands on the work of others. Thank you to:
+
+**Playing games**
+- [libretro and RetroArch](https://www.libretro.com), for the interface the cores share and the server they come from.
+- The people behind the cores: Azahar, Beetle Saturn (from Mednafen), Dolphin, FinalBurn Neo, Flycast, Gambatte, Genesis Plus GX, Geolith, melonDS, Mesen, mGBA, Mupen64Plus-Next, PCSX2, PPSSPP, Snes9x, Stella, SwanStation (from DuckStation) and xemu. Lounge does not contain them; each has its own licence.
+- [PCSX2](https://github.com/PCSX2/pcsx2) and [DuckStation](https://github.com/stenzek/duckstation), for their lists of the best settings for each game. Lounge fetches them from their projects and does not contain them.
+
+**Built into Lounge**
+- [rcheevos](https://github.com/RetroAchievements/rcheevos) by RetroAchievements (MIT licence, `native\rcheevos\LICENSE`).
+- [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) by Xintao Wang, the network behind AI HUD (BSD 3-Clause licence, `model\LICENSE.txt`).
+- [AreWeAntiCheatYet](https://github.com/AreWeAntiCheatYet/AreWeAntiCheatYet) by Starz0r and Curve, the list of games with anti-cheat (MIT licence, `src\anticheat.LICENSE.txt`).
+- Evan-Amos, for the controller photos, given to the public domain on [Wikimedia Commons](https://commons.wikimedia.org/wiki/User:Evan-Amos).
+- The contributors of Wikimedia Commons who drew the console and shop logos.
+
+**Services**
+- [RetroAchievements](https://retroachievements.org), [TheGamesDB](https://thegamesdb.net), Steam, GOG and Discord.
+
+Lounge is a fan project. It is not made, approved or supported by Microsoft, Sony, Nintendo, Sega, Atari, SNK, Valve, GOG, Electronic Arts, Epic Games, Ubisoft, Discord or anyone else named here. All names, logos and box art belong to their owners. Lounge comes without games, BIOS files or keys.
