@@ -167,8 +167,8 @@ namespace Lounge
         {
             var d = Picked; if (d == null) return; level = 2; choice = 0; sheet.Children.Clear(); Action<string, double, Brush, double> add = (s, size, c, gap) => { if (string.IsNullOrEmpty(s)) return; var t = Ui.T(s, size, c); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(0, gap, 0, 0); sheet.Children.Add(t); };
             add(d.Title, 48, gold, 0); add(d.Line, 30, white, 4); add(Say(d.Size), 25, pale, 26); add(Day(d.When), 25, pale, 4); add(d.Kept != null ? "Copy of a save from " + Day(d.Kept.Saved.ToLocalTime()) : d.Old != null && Backups.Shared(d.Game) ? "Putting it back takes the saves of all games back to that day." : "", 22, pale, 4);
-            choices = new List<KeyValuePair<string, Action>>(); Action<string, Action> can = (s, run) => choices.Add(new KeyValuePair<string, Action>(s, run)); string where = d.Card > 0 ? "memory card " + d.Card : d.Console == "PlayStation" ? "its memory card" : "";
-            if (d.LookOnly) add(d.Console == "Xbox" ? "It is on the Xbox hard disk. Lounge can look at it, but not change it." : "This save is laid out in an unusual way. Lounge can look at it, but not change it.", 23, white, 30);
+            choices = new List<KeyValuePair<string, Action>>(); Action<string, Action> can = (s, run) => choices.Add(new KeyValuePair<string, Action>(s, run)); string where = d.Card > 0 ? "memory card " + d.Card : d.Console == "PlayStation" ? "its memory card" : d.Console == "Xbox" ? "the Xbox hard disk" : "";
+            if (d.LookOnly) add("This save is laid out in an unusual way. Lounge can look at it, but not change it.", 23, white, 30);
             else if (d.Kind == SaveData.Of.Save)
             {
                 if (d.Card > 0 && File.Exists(SaveShelf.Card(3 - d.Card))) can("Copy to memory card " + (3 - d.Card), () => { bool there = SaveShelf.There(d, 3 - d.Card); Action go = () => Work(() => SaveShelf.Across(d), "Copied to memory card " + (3 - d.Card)); if (there) Host.Confirm("Replace the save there?", "Memory card " + (3 - d.Card) + " already has this save. The one there is kept as a copy.", "Replace", go); else go(); });

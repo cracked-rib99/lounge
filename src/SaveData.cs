@@ -54,7 +54,7 @@ namespace Lounge
         {
             var l = new List<SaveData>(); string dir = Player.Folder(name);
             if (name == "PlayStation 2") for (int i = 1; i < 3; i++) { int n = i; if (File.Exists(Card(n))) l.AddRange(Try("memory card " + n, () => Ps2(n, games), new List<SaveData>())); }
-            if (name == "Xbox") { string disk = Path.Combine(Root, @"xemu\xbox_hdd.qcow2"); if (File.Exists(disk)) l.AddRange(Try("Xbox hard disk", () => { using (var x = new XboxDisk(disk)) return x.Saves().Select(s => new SaveData { Console = name, Title = s.Title, Line = s.Name, Size = s.Size, When = s.When, File = disk, LookOnly = true, Draw = Pic(s.Icon, false) }).ToList(); }, new List<SaveData>())); }
+            if (name == "Xbox") { string disk = Path.Combine(Root, @"xemu\xbox_hdd.qcow2"); if (File.Exists(disk)) l.AddRange(Try("Xbox hard disk", () => { using (var x = new XboxDisk(disk)) return x.Saves().Select(s => new SaveData { Console = name, Title = s.Title, Line = s.Name, Size = s.Size, When = s.When, File = disk, Name = s.Id, Draw = Pic(s.Icon, false) }).ToList(); }, new List<SaveData>())); }
             if (!Directory.Exists(dir)) return l;
             if (name == "GameCube") { string gc = Path.Combine(dir, @"User\GC"); if (Directory.Exists(gc)) foreach (string f in Directory.GetFiles(gc, "*.gci", SearchOption.AllDirectories)) { var s = Try(Path.GetFileName(f), () => Gci(f, games), null); if (s != null) l.Add(s); } }
             if (name == "PSP") { string psp = Path.Combine(dir, @"PSP\SAVEDATA"); if (Directory.Exists(psp)) foreach (string d in Directory.GetDirectories(psp)) { var s = Try(Path.GetFileName(d), () => Psp(d), null); if (s != null) l.Add(s); } }
@@ -118,6 +118,7 @@ namespace Lounge
             if (k.Form == "psp" ? !Directory.Exists(f) : !File.Exists(f)) return null;
             if (k.Form == "psp") s = Psp(f); if (k.Form == "gci") s = Gci(f, games);
             if (k.Form == "psu") { s = new SaveData { Name = k.Name }; var files = Ps2Card.Unpack(Bytes(f)); var sys = files.FirstOrDefault(x => x.Key.Equals("icon.sys", StringComparison.OrdinalIgnoreCase)); if (sys.Value != null) Words(sys.Value, s, n => files.FirstOrDefault(x => x.Key.Equals(n, StringComparison.OrdinalIgnoreCase)).Value); }
+            if (k.Form == "zip") { var b = Bytes(f); s = new SaveData { Draw = () => { var p = XboxDisk.Look(b).Icon; return p == null ? null : new SaveIcon { Picture = p }; } }; }
             if (k.Form == "mcs") { var b = Bytes(f); var c = new byte[131072]; c[0] = (byte)'M'; c[1] = (byte)'C'; for (int i = 1; i < 16; i++) c[i * 128] = 0xA0; Ps1Card.Import(c, b); s = new SaveData { Draw = Pic(Ps1Card.List(c)[0].Icon, true) }; }
             if (s == null) s = new SaveData(); s.Kind = SaveData.Of.Copy; s.Console = k.Console; s.Title = k.Title; s.Line = k.Line; s.Size = k.Size; s.When = k.When.ToLocalTime(); s.Kept = k; s.File = k.Dir; s.Name = k.Name; s.Game = g; s.Card = k.Card; s.Cover = g == null ? null : g.Cover; return s;
         }
@@ -128,7 +129,7 @@ namespace Lounge
             if (Locked) return "Not in a test"; lock (gate) try { run(); return null; } catch (Exception e) { Store.Log("Saves, " + what + ": " + e); return e is IOException || e is InvalidDataException || e is UnauthorizedAccessException ? char.ToUpper(e.Message[0]) + e.Message.Substring(1).TrimEnd('.') : "It did not work. See data\\log.txt"; }
         }
         static void Tree(string from, string to) { foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories)) { string o = Path.Combine(to, f.Substring(from.TrimEnd('\\').Length + 1)); Directory.CreateDirectory(Path.GetDirectoryName(o)); File.Copy(f, o); } }
-        static string Form(SaveData s) { return s.Console == "PlayStation 2" ? "psu" : s.Console == "PSP" ? "psp" : s.Console == "GameCube" ? "gci" : s.Console == "PlayStation" && Ps1(s.File) ? "mcs" : "file"; }
+        static string Form(SaveData s) { return s.Console == "PlayStation 2" ? "psu" : s.Console == "Xbox" ? "zip" : s.Console == "PSP" ? "psp" : s.Console == "GameCube" ? "gci" : s.Console == "PlayStation" && Ps1(s.File) ? "mcs" : "file"; }
         static bool Ps1(string f) { return new FileInfo(f).Length == 131072 && Ps1Card.Is(Bytes(f)); }
         static Ps1Card.Save Find1(byte[] b, string code) { var s = Ps1Card.List(b).FirstOrDefault(x => x.Code == code); if (s == null) throw new IOException("That save is no longer there"); return s; }
         static byte[] Pack(int card, string name) { var c = new Ps2Card(Bytes(Card(card))); var e = c.Find(name); if (e == null) throw new IOException("That save is no longer there"); return c.Export(e); }
@@ -137,7 +138,7 @@ namespace Lounge
         {
             string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss"), dir = Path.Combine(Singles, stamp); for (int i = 2; Directory.Exists(dir); i++) dir = Path.Combine(Singles, stamp + "-" + i); string part = Path.Combine(Singles, "part"); if (Directory.Exists(part)) Directory.Delete(part, true); Directory.CreateDirectory(part);
             var k = new Kept { Console = s.Console, Form = Form(s), Title = s.Title, Line = s.Line, Name = s.Name, From = s.File, Card = s.Card, Size = s.Size, Saved = s.When, When = DateTime.Now }; byte[] b = null; k.File = k.Form == "psp" || k.Form == "gci" ? s.Name : k.Form == "file" ? Path.GetFileName(s.File) : "save." + k.Form;
-            if (k.Form == "psp") Tree(s.File, Path.Combine(part, k.File)); else b = k.Form == "psu" ? Pack(s.Card, s.Name) : k.Form == "mcs" ? Ps1Card.Export(Bytes(s.File), Find1(Bytes(s.File), s.Name)) : Bytes(s.File);
+            if (k.Form == "psp") Tree(s.File, Path.Combine(part, k.File)); else b = k.Form == "psu" ? Pack(s.Card, s.Name) : k.Form == "zip" ? XboxDisk.Export(s.File, s.Name) : k.Form == "mcs" ? Ps1Card.Export(Bytes(s.File), Find1(Bytes(s.File), s.Name)) : Bytes(s.File);
             if (b != null) { string f = Path.Combine(part, k.File); File.WriteAllBytes(f, b); if (!File.ReadAllBytes(f).SequenceEqual(b)) throw new IOException("the copy could not be written"); }
             File.WriteAllText(Path.Combine(part, "save.json"), new global::System.Web.Script.Serialization.JavaScriptSerializer().Serialize(k)); Directory.Move(part, dir);
         }
@@ -151,7 +152,7 @@ namespace Lounge
                 if (s.LookOnly) throw new IOException("Lounge can only look at this one");
                 if (s.Kind != SaveData.Of.Save) { if (!Bin(s.File)) throw new IOException("It could not be deleted"); if (File.Exists(s.File + ".goals")) Bin(s.File + ".goals"); return; }
                 KeepIt(s); string form = Form(s);
-                if (form == "psu") Ps2Card.Change(s.File, s.Name, null); else if (form == "mcs") { var b = Bytes(s.File); Ps1Card.Remove(b, Find1(b, s.Name)); SaveFiles.Swap(s.File, b); } else if (form == "psp") Directory.Delete(s.File, true); else File.Delete(s.File);
+                if (form == "psu") Ps2Card.Change(s.File, s.Name, null); else if (form == "zip") XboxDisk.Change(s.File, s.Name, null); else if (form == "mcs") { var b = Bytes(s.File); Ps1Card.Remove(b, Find1(b, s.Name)); SaveFiles.Swap(s.File, b); } else if (form == "psp") Directory.Delete(s.File, true); else File.Delete(s.File);
             });
         }
         // To the other memory card.
@@ -164,7 +165,7 @@ namespace Lounge
             if (Locked) return "Not in a test"; if (s.Old != null) return Backups.Restore(s.Game, s.Old);
             return Do("put back", () =>
             {
-                var k = s.Kept; string f = Path.Combine(k.Dir, k.File); if (k.Form == "psu") { Replace(Bytes(f), k.Card); return; } var now = new SaveData { Console = k.Console, Title = k.Title, Line = k.Line, Name = k.Name, File = k.From, Size = k.Size, When = DateTime.Now };
+                var k = s.Kept; string f = Path.Combine(k.Dir, k.File); if (k.Form == "psu") { Replace(Bytes(f), k.Card); return; } if (k.Form == "zip") { if (!File.Exists(k.From)) throw new IOException("The Xbox hard disk is not there"); List<XboxDisk.Save> on; using (var x = new XboxDisk(k.From)) on = x.Saves(); var o = on.FirstOrDefault(x => x.Id.Equals(k.Name, StringComparison.OrdinalIgnoreCase)); if (o != null) KeepIt(new SaveData { Console = "Xbox", Title = o.Title, Line = o.Name, Name = o.Id, File = k.From, Size = o.Size, When = o.When }); XboxDisk.Change(k.From, k.Name, Bytes(f)); return; } var now = new SaveData { Console = k.Console, Title = k.Title, Line = k.Line, Name = k.Name, File = k.From, Size = k.Size, When = DateTime.Now };
                 if (k.Form == "mcs")
                 {
                     if (!File.Exists(k.From)) throw new IOException("Its memory card is not there. Play the game once first"); var b = Bytes(k.From); if (!Ps1Card.Is(b)) throw new IOException("Its memory card is not there. Play the game once first"); var old = Ps1Card.List(b).FirstOrDefault(x => x.Code == k.Name); if (old != null) { KeepIt(now); Ps1Card.Remove(b, old); } Ps1Card.Import(b, Bytes(f)); SaveFiles.Swap(k.From, b); return;

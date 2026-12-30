@@ -147,16 +147,17 @@ namespace Lounge
         public static string CodeOf(byte[] mcs) { return Encoding.ASCII.GetString(mcs, 10, 20).Split('\0')[0]; }
     }
 
-    // The hard disk of the Xbox, only to look at: which saves are on it. The disk is a qcow2 file with a FATX file system inside.
-    class XboxDisk : IDisposable
+    // The hard disk of the Xbox: which saves are on it. The disk is a qcow2 file with a FATX file system inside. Changing it is in XboxWrite.cs.
+    partial class XboxDisk : IDisposable
     {
-        public class Save { public string Title, Name; public long Size; public DateTime When; public BitmapSource Icon; }
-        class Item { public string Name; public bool Folder; public int First; public long Size; public DateTime When; }
+        public class Save { public string Title, Name, Id; public long Size; public DateTime When; public BitmapSource Icon; }
+        class Item { public string Name; public bool Folder; public int First; public long Size, Spot; public DateTime When; }
         const long Start = 0xABE80000, Length = 0x1312D6000; readonly FileStream f; readonly long[] top; readonly int bits, per, wide; readonly long data; readonly int root; readonly Dictionary<int, byte[]> maps = new Dictionary<int, byte[]>();
         static long Big(byte[] b, int at) { long v = 0; for (int i = 0; i < 8; i++) v = v << 8 | b[at + i]; return v; } static int Big4(byte[] b, int at) { return b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3]; }
-        public XboxDisk(string file)
+        public XboxDisk(string file) : this(file, false) { }
+        XboxDisk(string file, bool write)
         {
-            f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            f = write ? new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None) : new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             try
             {
                 var h = At(0, 104); if (Big4(h, 0) != 0x514649FB || Big(h, 8) != 0 || Big4(h, 32) != 0) throw new InvalidDataException("not a plain qcow2 disk"); bits = Big4(h, 20); int n = Big4(h, 36); if (bits < 9 || bits > 21 || n < 1 || n > 1 << 20) throw new InvalidDataException("not a plain qcow2 disk");
@@ -169,7 +170,7 @@ namespace Lounge
         byte[] At(long pos, int n) { var b = new byte[n]; f.Position = pos; int got = 0, k; while (got < n && (k = f.Read(b, got, n - got)) > 0) got += k; return b; }
         byte[] Read(long pos, int n)
         {
-            const long Where = 0x00FFFFFFFFFFFE00; var r = new byte[n]; int done = 0, size = 1 << bits;
+            var r = new byte[n]; int done = 0, size = 1 << bits;
             while (done < n)
             {
                 long i = pos >> bits; int k = (int)(i >> bits - 3), some = (int)Math.Min(n - done, size - (pos & size - 1)); long map = k < top.Length ? top[k] & Where : 0;
@@ -181,11 +182,12 @@ namespace Lounge
         byte[] Chain(int c, long most) { var m = new MemoryStream(); for (int i = 0; c > 0 && (wide == 4 ? (uint)c < 0xFFFFFFF0 : c < 0xFFF0) && m.Length < most && i < 4096; i++) { m.Write(Read(data + (long)(c - 1) * per, per), 0, per); var b = Read(Start + 4096 + (long)c * wide, wide); c = wide == 2 ? BitConverter.ToUInt16(b, 0) : BitConverter.ToInt32(b, 0); } return m.ToArray(); }
         List<Item> List(int c)
         {
-            var b = Chain(c, 1 << 20); var l = new List<Item>();
+            var b = Chain(c, 1 << 20); var l = new List<Item>(); int here = c;
             for (int i = 0; i + 64 <= b.Length && b[i] != 0 && b[i] != 255; i += 64)
             {
-                if (b[i] > 42) continue; int t = BitConverter.ToUInt16(b, i + 0x34), d = BitConverter.ToUInt16(b, i + 0x36); DateTime w = DateTime.MinValue; try { w = new DateTime(2000 + (d >> 9), d >> 5 & 15, d & 31, t >> 11, t >> 5 & 63, (t & 31) * 2 % 60); } catch (ArgumentException) { }
-                l.Add(new Item { Name = Encoding.ASCII.GetString(b, i + 2, b[i]), Folder = (b[i + 1] & 16) != 0, First = BitConverter.ToInt32(b, i + 0x2C), Size = BitConverter.ToUInt32(b, i + 0x30), When = w });
+                if (i > 0 && i % per == 0) here = wide == 2 ? BitConverter.ToUInt16(Read(Start + 4096 + (long)here * 2, 2), 0) : After(here);
+                if (b[i] == 0xE5) continue; if (b[i] > 42) break; int t = BitConverter.ToUInt16(b, i + 0x34), d = BitConverter.ToUInt16(b, i + 0x36); DateTime w = DateTime.MinValue; try { w = new DateTime(2000 + (d >> 9), d >> 5 & 15, d & 31, t >> 11, t >> 5 & 63, (t & 31) * 2 % 60); } catch (ArgumentException) { }
+                l.Add(new Item { Name = Encoding.ASCII.GetString(b, i + 2, b[i]), Folder = (b[i + 1] & 16) != 0, First = BitConverter.ToInt32(b, i + 0x2C), Size = BitConverter.ToUInt32(b, i + 0x30), When = w, Spot = data + (long)(here - 1) * per + i % per });
             }
             return l;
         }
@@ -201,7 +203,7 @@ namespace Lounge
             foreach (var g in List(u.First).Where(i => i.Folder))
             {
                 var l = List(g.First); string title = Meta(l, "TitleMeta.xbx", "TitleName") ?? g.Name; var face = Face(l, "TitleImage.xbx");
-                foreach (var s in l.Where(i => i.Folder)) { var x = List(s.First); if (x.Count > 0) r.Add(new Save { Title = title, Name = Meta(x, "SaveMeta.xbx", "Name") ?? s.Name, Size = Weigh(s.First, 0), When = x.Max(i => i.When), Icon = Face(x, "SaveImage.xbx") ?? face }); }
+                foreach (var s in l.Where(i => i.Folder)) { var x = List(s.First); if (x.Count > 0) r.Add(new Save { Id = g.Name + "\\" + s.Name, Title = title, Name = Meta(x, "SaveMeta.xbx", "Name") ?? s.Name, Size = Weigh(s.First, 0), When = x.Max(i => i.When), Icon = Face(x, "SaveImage.xbx") ?? face }); }
             }
             return r;
         }
