@@ -131,7 +131,7 @@ NES, Super Nintendo, Sega Genesis, PlayStation, Nintendo 64, PSP, GameCube, Play
 
 Lounge tells you things with a card at the top of the screen, over a game too, in the colours of the console you are playing. Clicks go through it and it never takes the focus. A game in exclusive full screen hides it. More than three of a kind become one card. Set them in **Settings > Notification settings**.
 
-**The notification center** opens by clicking the left stick, or with N, on any screen of Lounge and in the overlay over a game; it is also under **Extras > Notifications**. A bell beside the clock says how many are new. Choosing an entry goes to what it is about: the achievement, the picture, Discord, the update. X (F) removes one, Y (O) twice clears the list.
+**The notification center** opens by clicking the left stick, or with N, on any screen of Lounge and in the overlay over a game; it is also under **Extras > Notifications**. It wears the console's colours, lettering and badge. A bell beside the clock says how many are new. Choosing an entry goes to what it is about: the achievement, the picture, Discord, the update. X (F) removes one, Y (O) twice clears the list.
 
 - The list stays after Lounge closes, in `data\notices.json`: the last 100, for 30 days. What only matters at that moment, such as a controller that was connected or a game that was resumed, is only shown as a card and never listed.
 - What others wrote is not kept there, only who it came from. **Keep message texts** in the notification settings changes that.

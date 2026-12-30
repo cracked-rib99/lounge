@@ -15,8 +15,8 @@ namespace Lounge
         const int Lines = 6; const double Line = 96, Wide = 800;
         public Action Hinted = () => { }; public Action<Notice> Follow = n => { }; public Func<bool> PadMode = () => false;
 
-        readonly TranslateTransform slide = new TranslateTransform(); readonly Grid sheet; readonly StackPanel list = new StackPanel { Height = Lines * Line }; readonly TextBlock title = Ui.Head("Notifications", 32), sub = Ui.T("", 21, Ui.Dim), foot = Ui.T("", 20, Ui.Dim), none = Ui.T("", 23, Ui.Dim);
-        readonly HashSet<Notice> fresh = new HashSet<Notice>(); readonly List<Border> rows = new List<Border>(); int at, top; bool open, sure; Point mouse = new Point(-1, -1);
+        readonly TranslateTransform slide = new TranslateTransform(); readonly Grid sheet; readonly StackPanel list = new StackPanel { Height = Lines * Line }; readonly TextBlock sub = Ui.T("", 21, Ui.Dim), foot = Ui.T("", 20, Ui.Dim), none = Ui.T("", 23, Ui.Dim);
+        readonly Wordmark title = new Wordmark { LayoutTransform = new ScaleTransform(.68, .68) }; readonly Image badge = new Image { Width = 124, Height = 124, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -42, -42, 0), IsHitTestVisible = false }; readonly HashSet<Notice> fresh = new HashSet<Notice>(); readonly List<Border> rows = new List<Border>(); int at, top; bool open, sure; Point mouse = new Point(-1, -1);
         public bool Open { get { return open; } }
 
         public NoticePanel()
@@ -24,7 +24,7 @@ namespace Lounge
             var shade = new Border { Background = Ui.B(120, 0, 0, 0) }; shade.MouseLeftButtonUp += (s, e) => { e.Handled = true; Leave(); }; Children.Add(shade);
             var head = new StackPanel { Margin = new Thickness(16, 0, 16, 18) }; sub.Margin = new Thickness(0, 4, 0, 0); head.Children.Add(title); head.Children.Add(sub); none.TextWrapping = TextWrapping.Wrap; none.TextAlignment = TextAlignment.Center; none.VerticalAlignment = VerticalAlignment.Center; none.Margin = new Thickness(60, 0, 60, 0); foot.TextAlignment = TextAlignment.Center; foot.Margin = new Thickness(0, 10, 0, 0);
             var hold = new Grid(); hold.Children.Add(list); hold.Children.Add(none); var all = new StackPanel { Margin = new Thickness(34, 34, 34, 24) }; all.Children.Add(head); all.Children.Add(hold); all.Children.Add(foot);
-            sheet = Ui.Panel(all, 38); ((Border)sheet.Children[1]).Background = Ui.Sheet; sheet.Width = Wide; sheet.RenderTransform = slide; Children.Add(Ui.Place(sheet, 0, 186, 90, 0, HorizontalAlignment.Right)); Visibility = Visibility.Collapsed;
+            sheet = Ui.Panel(all, 38); ((Border)sheet.Children[1]).Background = Ui.Sheet; sheet.Width = Wide; sheet.Children.Add(badge); sheet.RenderTransform = slide; Children.Add(Ui.Place(sheet, 0, 186, 90, 0, HorizontalAlignment.Right)); Visibility = Visibility.Collapsed;
             Notices.Changed += () => { if (!open) return; var lit = Lit; foreach (var n in Notices.All.Where(n => !n.Seen)) { n.Seen = true; fresh.Add(n); } int i = lit == null ? 0 : Notices.All.IndexOf(lit); if (i >= 0) { top += i - at; at = i; } Fill(); };
         }
         Notice Lit { get { return at >= 0 && at < Notices.All.Count ? Notices.All[at] : null; } }
@@ -32,7 +32,7 @@ namespace Lounge
         public void Show()
         {
             if (open) return; open = true; sure = false; at = top = 0; fresh.Clear(); foreach (var n in Notices.All.Where(n => !n.Seen)) fresh.Add(n); Ui.Corners(sheet, 38); Notices.Read();
-            Visibility = Visibility.Visible; IsHitTestVisible = true; Fill(); Sound.Ok(); Ui.From(this, OpacityProperty, 0, 1, 160); Ui.From(slide, TranslateTransform.XProperty, Wide + 100, 0, 320); for (int i = 0; i < rows.Count; i++) Ui.SlideIn(rows[i], 70, 240, 90 + i * 28);
+            var worn = Notices.Worn(); title.Set("Notifications", worn); badge.Source = worn.Face(); Visibility = Visibility.Visible; IsHitTestVisible = true; Fill(); Sound.Ok(); Ui.From(this, OpacityProperty, 0, 1, 160); Ui.From(slide, TranslateTransform.XProperty, Wide + 100, 0, 320); for (int i = 0; i < rows.Count; i++) Ui.SlideIn(rows[i], 70, 240, 90 + i * 28);
         }
         public void Close(bool slow = true)
         {
