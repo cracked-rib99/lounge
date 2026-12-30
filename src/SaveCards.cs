@@ -151,7 +151,7 @@ namespace Lounge
     partial class XboxDisk : IDisposable
     {
         public class Save { public string Title, Name, Id; public long Size; public DateTime When; public BitmapSource Icon; }
-        class Item { public string Name; public bool Folder; public int First; public long Size, Spot; public DateTime When; }
+        class Item { public string Name; public bool Folder; public int First, Marks; public long Size, Spot; public DateTime When; }
         const long Start = 0xABE80000, Length = 0x1312D6000; readonly FileStream f; readonly long[] top; readonly int bits, per, wide; readonly long data; readonly int root; readonly Dictionary<int, byte[]> maps = new Dictionary<int, byte[]>();
         static long Big(byte[] b, int at) { long v = 0; for (int i = 0; i < 8; i++) v = v << 8 | b[at + i]; return v; } static int Big4(byte[] b, int at) { return b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3]; }
         public XboxDisk(string file) : this(file, false) { }
@@ -187,7 +187,7 @@ namespace Lounge
             {
                 if (i > 0 && i % per == 0) here = wide == 2 ? BitConverter.ToUInt16(Read(Start + 4096 + (long)here * 2, 2), 0) : After(here);
                 if (b[i] == 0xE5) continue; if (b[i] > 42) break; int t = BitConverter.ToUInt16(b, i + 0x34), d = BitConverter.ToUInt16(b, i + 0x36); DateTime w = DateTime.MinValue; try { w = new DateTime(2000 + (d >> 9), d >> 5 & 15, d & 31, t >> 11, t >> 5 & 63, (t & 31) * 2 % 60); } catch (ArgumentException) { }
-                l.Add(new Item { Name = Encoding.ASCII.GetString(b, i + 2, b[i]), Folder = (b[i + 1] & 16) != 0, First = BitConverter.ToInt32(b, i + 0x2C), Size = BitConverter.ToUInt32(b, i + 0x30), When = w, Spot = data + (long)(here - 1) * per + i % per });
+                l.Add(new Item { Name = Encoding.ASCII.GetString(b, i + 2, b[i]), Folder = (b[i + 1] & 16) != 0, Marks = b[i + 1], First = BitConverter.ToInt32(b, i + 0x2C), Size = BitConverter.ToUInt32(b, i + 0x30), When = w, Spot = data + (long)(here - 1) * per + i % per });
             }
             return l;
         }

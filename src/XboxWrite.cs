@@ -75,7 +75,7 @@ namespace Lounge
                 var t = x.Folder(v[0]); var s = t == null ? null : x.List(t.First).FirstOrDefault(i => i.Folder && Like(i.Name, v[1])); if (s == null) throw new IOException("That save is no longer there");
                 using (var z = new ZipArchive(m, ZipArchiveMode.Create, true))
                 {
-                    Action<Item, string> file = (i, p) => { var e = z.CreateEntry(p + i.Name); if (i.When.Year > 1980) e.LastWriteTime = i.When; using (var o = e.Open()) { var b = x.Whole(i); o.Write(b, 0, b.Length); } }; Action<Item, string, int> dir = null;
+                    Action<Item, string> file = (i, p) => { var e = z.CreateEntry(p + i.Name); e.ExternalAttributes = i.Marks & 0x27; if (i.When.Year > 1980) e.LastWriteTime = i.When; using (var o = e.Open()) { var b = x.Whole(i); o.Write(b, 0, b.Length); } }; Action<Item, string, int> dir = null;
                     dir = (d, p, deep) => { if (deep > 8) throw new InvalidDataException("the Xbox hard disk is damaged at this save"); z.CreateEntry(p); foreach (var i in x.List(d.First)) if (i.Folder) dir(i, p + i.Name + "/", deep + 1); else file(i, p); };
                     string at = "UDATA/" + t.Name + "/"; foreach (var i in x.List(t.First).Where(i => !i.Folder)) file(i, at); dir(s, at + s.Name + "/", 0);
                 }
@@ -100,9 +100,9 @@ namespace Lounge
         }
         int NewFolder() { int c = Take(0); Write(Place(c), Enumerable.Repeat((byte)0xFF, per).ToArray()); return c; }
         int NewFile(byte[] b) { int first = 0, last = 0; for (int at = 0; at < b.Length; at += per) { last = Take(last); if (first == 0) first = last; var p = new byte[per]; Buffer.BlockCopy(b, at, p, 0, Math.Min(per, b.Length - at)); Write(Place(last), p); } return first; }
-        void Enter(int dir, string name, bool folder, int first, int size, DateTime when)
+        void Enter(int dir, string name, bool folder, int first, int size, DateTime when, int marks = 0)
         {
-            if (name.Length == 0 || name.Length > 42 || name.Any(c => c < 32 || c > 126 || "\\/:*?\"<>|".IndexOf(c) >= 0)) throw new InvalidDataException("the copy has a name the Xbox cannot keep"); var e = Enumerable.Repeat((byte)0xFF, 64).ToArray(); e[0] = (byte)name.Length; e[1] = (byte)(folder ? 16 : 0); Encoding.ASCII.GetBytes(name).CopyTo(e, 2); BitConverter.GetBytes(first).CopyTo(e, 0x2C); BitConverter.GetBytes(size).CopyTo(e, 0x30);
+            if (name.Length == 0 || name.Length > 42 || name.Any(c => c < 32 || c > 126 || "\\/:*?\"<>|".IndexOf(c) >= 0)) throw new InvalidDataException("the copy has a name the Xbox cannot keep"); var e = Enumerable.Repeat((byte)0xFF, 64).ToArray(); e[0] = (byte)name.Length; e[1] = (byte)(folder ? 16 : marks & 0x27); Encoding.ASCII.GetBytes(name).CopyTo(e, 2); BitConverter.GetBytes(first).CopyTo(e, 0x2C); BitConverter.GetBytes(size).CopyTo(e, 0x30);
             if (when.Year < 2000 || when.Year > 2100) when = DateTime.Now; int t = when.Hour << 11 | when.Minute << 5 | when.Second / 2, d = when.Year - 2000 << 9 | when.Month << 5 | when.Day; for (int i = 0; i < 3; i++) { BitConverter.GetBytes((ushort)t).CopyTo(e, 0x34 + i * 4); BitConverter.GetBytes((ushort)d).CopyTo(e, 0x36 + i * 4); }
             var l = Links(dir); foreach (int c in l) { var b = Read(Place(c), per); for (int i = 0; i < per; i += 64) if (b[i] == 0xE5 || b[i] == 0xFF || b[i] == 0) { bool last = b[i] != 0xE5; Write(Place(c) + i, e); if (last && i + 64 < per && b[i + 64] != 0xFF && b[i + 64] != 0) Write(Place(c) + i + 64, new byte[] { 0xFF }); return; } }
             int more = NewFolder(); Join(l.Last(), more); Write(Place(more), e);
@@ -117,7 +117,7 @@ namespace Lounge
                 foreach (var e in z.Entries)
                 {
                     if (!e.FullName.StartsWith(at, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("the copy is damaged"); string p = e.FullName.Substring(at.Length); if (p == "") continue; if (p.EndsWith("/")) { folder(p.TrimEnd('/')); continue; }
-                    int k = p.LastIndexOf('/'); if (k < 0 && there.Any(n => Like(n, p))) continue; if (e.Length > 1 << 30) throw new InvalidDataException("the copy is damaged"); byte[] b; using (var o = e.Open()) using (var m = new MemoryStream()) { o.CopyTo(m); b = m.ToArray(); } int d = folder(k < 0 ? "" : p.Substring(0, k)); Enter(d, p.Substring(k + 1), false, NewFile(b), b.Length, e.LastWriteTime.DateTime);
+                    int k = p.LastIndexOf('/'); if (k < 0 && there.Any(n => Like(n, p))) continue; if (e.Length > 1 << 30) throw new InvalidDataException("the copy is damaged"); byte[] b; using (var o = e.Open()) using (var m = new MemoryStream()) { o.CopyTo(m); b = m.ToArray(); } int d = folder(k < 0 ? "" : p.Substring(0, k)); Enter(d, p.Substring(k + 1), false, NewFile(b), b.Length, e.LastWriteTime.DateTime, e.ExternalAttributes);
                 }
             }
         }
