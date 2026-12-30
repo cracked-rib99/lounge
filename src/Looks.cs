@@ -233,7 +233,7 @@ namespace Lounge
         }
     }
 
-    // The consoles' own logos, as outlines 100 high, for the title over a list. From Wikimedia Commons, where they are in the public domain; the marks are their makers'.
+    // The logos of the consoles and PC shops, as outlines 100 high, for the title over a list. From Wikimedia Commons, where they are in the public domain; the marks are their makers'.
     static class Logos
     {
         static Dictionary<string, string> lines; static readonly Dictionary<string, Geometry> made = new Dictionary<string, Geometry>(); static readonly Dictionary<string, BitmapSource> shades = new Dictionary<string, BitmapSource>();
@@ -279,7 +279,7 @@ namespace Lounge
         }
     }
 
-    // The title over a list: the console's logo, or its name lettered for the platform. Old consoles get square pixels.
+    // The title over a list: the logo of the console or shop, or its name lettered for the platform. Old consoles get square pixels.
     class Wordmark : Grid
     {
         public const string Keys = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", Bits = "3E5149453E 00427F4000 4261514946 2141454B31 1814127F10 2745454539 3C4A494930 0171090503 3649494936 064949291E 7E1111117E 7F49494936 3E41414122 7F4141221C 7F49494941 7F09090901 3E4149497A 7F0808087F 00417F4100 2040413F01 7F08142241 7F40404040 7F020C027F 7F0408107F 3E4141413E 7F09090906 3E4151215E 7F09192946 4649494931 01017F0101 3F4040403F 1F2040201F 3F4038403F 6314081463 0708700807 6151494543";
