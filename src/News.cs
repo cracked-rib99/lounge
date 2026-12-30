@@ -17,7 +17,7 @@ namespace Lounge
         void StartNews()
         {
             Notices.Test = test; Notices.Scale = () => Scale; Notices.Worn = () => runner.Current != null && runner.Seen && (!front || InGame) ? Look.For(runner.Current.Platform) : Look.Now; Notices.Changed += () => { if (Loaded_) page[0].Reload(); }; Notices.Load();
-            Toasts.Came = t => Post(() => Heard(t)); over.Trophies = Trophies; if (test) return;
+            Toasts.Came = t => Post(() => Heard(t)); over.Trophies = Trophies; over.Retry = RetroStart; if (test) return;
             remindTimer.Tick += (s, e) => Remind(); steamTimer.Tick += (s, e) => { if (runner.Seen) { SteamNews(runner.Current); RetroNews(runner.Current); } }; remindTimer.Start(); steamTimer.Start(); Toasts.Start();
         }
         bool GameInFront() { var g = runner.Current; if (g == null || !runner.Seen) return false; if (InGame) return front; string p = Native.PathOf(Native.PidOf(Native.GetForegroundWindow())); return p != "" && g.Dirs.Any(d => Runner.Under(p, d)); }

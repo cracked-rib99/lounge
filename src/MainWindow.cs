@@ -497,7 +497,7 @@ namespace Lounge
         static MenuItemDef I(string t, Action run, string value = null, bool keep = false) { return new MenuItemDef { Text = t, Run = run, Value = value, Keep = keep }; }
         public void GameMenu(Game g)
         {
-            if (g == null) return; Sound.Ok();
+            if (g == null) return; Sound.Ok(); bool looking = Retro.Ready && Retro.Covers(g) && !Retro.Bare(g), failed = false; if (looking) RetroLoad(g, true, ok => { looking = false; failed = !ok; menu.Refresh(); });
             menu.Show(g.Title, g.Platform, () =>
             {
                 var m = new List<MenuItemDef> { I("Play", () => Play(g), Player.HasPlace(g) && runner.Current != g ? "From where you left off" : null), I(g.State.Fav ? "Remove from favourites" : "Add to favourites", () => ToggleFav(g)),
@@ -508,7 +508,7 @@ namespace Lounge
                 if (Player.Can(g)) m.Add(I("Settings for this game", () => OneGame(g), Player.Of(g.Platform).Name, true));
                 if (GameSettings.Can(g)) m.Add(I("Settings for this game", () => GameSettingsMenu(g), EmuSettings.Title(Emulator.Name(g.Target)), true));
                 m.Add(I("Collections", () => GameShelves(g), string.Join(", ", Shelves.All.Where(s => s.Games.Contains(g.Id)).Select(s => s.Name)), true)); m.Add(I("Game music", () => MusicMenu(g), Tunes.Of(g) == null ? null : "On", true)); m.Add(Player.Can(g) ? I("Saved games", () => OpenSaves(null, g)) : I("Saved games", () => SavesMenu(g), null, true));
-                var medals = SteamMedals.Of(g); if (medals != null) m.Add(I("Achievements", () => ShowMedals(g.SteamId), medals.Got + " of " + medals.Medals.Count)); else if (Retro.Ready && Retro.Covers(g)) { var r = Retro.Of(g); m.Add(I("Achievements", () => OpenRetro(g), r == null ? null : r.Got + " of " + r.Medals.Count)); }
+                var medals = SteamMedals.Of(g); if (medals != null) m.Add(I("Achievements", () => ShowMedals(g.SteamId), medals.Got + " of " + medals.Medals.Count)); else if (Retro.Ready && Retro.Covers(g) && !Retro.Bare(g)) { var r = Retro.Of(g); m.Add(I("Achievements", () => OpenRetro(g), r != null ? r.Got + " of " + r.Medals.Count : looking ? "Looking" : failed ? null : "None found")); }
                 MineItems(g, m);
                 string dir = g.Rom != null ? Path.GetDirectoryName(g.Rom) : g.Dirs.Select(d => d.EndsWith(".exe") ? Path.GetDirectoryName(d) : d).FirstOrDefault(Directory.Exists);
                 if (dir != null) m.Add(I("Open folder", () => { if (!test) Process.Start("explorer.exe", "\"" + dir + "\""); }));
@@ -830,8 +830,8 @@ namespace Lounge
                 else if (s == "steamnews") { playingSince = 0; SteamNews(runner.Current); await Task.Delay(500); }
                 else if (s.StartsWith("rakey:")) fakeKey = s.Substring(6);
                 else if (s == "ranews") { playingSince = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 600; retroPolled = 0; retroRest = DateTime.MinValue; RetroNews(runner.Current, true); while (retroAsking) await Task.Delay(20); }
-                else if (s == "raload") { RetroStart(runner.Current); while (retroBusy) await Task.Delay(20); }
-                else if (s == "raidle") { while (retroBusy) await Task.Delay(20); }
+                else if (s == "raload") { RetroStart(runner.Current); while (retroLoads > 0) await Task.Delay(20); }
+                else if (s == "raidle") { while (retroBusy || retroLoads > 0) await Task.Delay(20); }
                 else if (s.StartsWith("steamwatch:")) for (int i = int.Parse(s.Substring(11)); i > 0; i--) { SteamNews(runner.Current); await Task.Delay(1000); }
                 else if (s.StartsWith("padnews:")) { var v = s.Split(':'); PadNews(v[1] == "1", int.Parse(v[2])); }
                 else if (s.StartsWith("toast:")) { var v = s.Split(':'); Heard(new Toasts.Item { Key = v[1], App = v[2], Title = v[3], Text = v[4] }); }

@@ -66,7 +66,7 @@ namespace Lounge
 
         public void Show(Game g, long started)
         {
-            if (open) return; open = true; had = false; root.Background = null; game = g; since = started; behind = Steam.Before(Native.GetForegroundWindow()); at = 0; panel.Quiet = Quiet; opened = DateTime.UtcNow; told = null; kit = Emulator.KitOf(g.Platform); steam = MainWindow.InGoals(g) ?? SteamMedals.Of(g) ?? Retro.Of(g);
+            if (open) return; open = true; had = false; root.Background = null; game = g; since = started; behind = Steam.Before(Native.GetForegroundWindow()); at = 0; panel.Quiet = Quiet; opened = DateTime.UtcNow; told = null; kit = Emulator.KitOf(g.Platform); Medals(); if (steam == null && some) Retry(g);
             cover.Source = null; talks = Mixer.Runs(DiscordPanel.App); Hear(); loud = -1; Listening();
             if (g.Cover != null) Images.Load(g.Cover, () => open && game == g, p => { if (p == null) return; cover.Source = p; Head(); });
             Dress(Look.For(g.Platform)); double s = Scale(); root.LayoutTransform = new ScaleTransform(s, s); Ui.Corners(box, 38); pad.Corners(); Say(""); Ask(0); Tick();
@@ -121,7 +121,10 @@ namespace Lounge
         public void Regain() { if (open && !Quiet) { Native.Float(me); Native.Focus(me); } }
         public Func<Game, bool> Flip; public Func<Rect> Crop = () => Rect.Empty;        // Flip: true when the emulator switches the picture with its own key, Alt + Enter
         void Turn() { if (Flip(game)) Press(new[] { new[] { 13, 18 } }); else Leave(ToGame); }
-        public Func<Game, List<Medal>> Trophies; SteamGame steam;
+        public Func<Game, List<Medal>> Trophies; SteamGame steam; bool some; public Action<Game> Retry = g => { };       // some: there are achievements, though they may still be on their way
+        void Medals() { steam = MainWindow.InGoals(game) ?? SteamMedals.Of(game) ?? Retro.Of(game); some = steam != null ? steam.Medals.Count > 0 : Retro.Ready && Retro.Covers(game) && Retro.Find(game) > 0; }
+        public void Renew(Game g) { if (!open || game != g || page != 0 || rows == null) return; bool was = some; Medals(); if (was == some) { Fill(); return; } string lit = rows[at].Text, said = note.Text; Ask(0); at = Math.Max(0, rows.FindIndex(r => r.Text == lit)); Say(said); Light(); }
+        string Missing { get { return Player.Now == null || MainWindow.InGoals(game) != null || game.SteamId != null ? "" : !Goals.Ready ? "To earn these while you play, sign in under Settings, Accounts, RetroAchievements." : Retro.Strange(game) ? "RetroAchievements does not know this copy of the game, so nothing is earned with it." : ""; } }
         Emulator.Kit kit; int last;
         bool Front() { string path = Native.PathOf(Native.PidOf(Native.GetForegroundWindow())); return path != "" && game.Dirs.Any(d => Runner.Under(path, d)); }
         // The emulator does the work: back to the game, then its own keys.
@@ -176,7 +179,7 @@ namespace Lounge
             {
                 if (talks) rows.Insert(2, new Row { Text = "Discord volume", Value = () => voice < 0 ? "No sound yet" : hush ? "Muted" : "◄  " + voice + "%  ►", Run = () => Speak(voice, !hush), Turn = d => Speak(Math.Max(0, Math.Min(100, (int)Math.Round(voice / 5.0) * 5 + d * 5)), false) });
                 if (Unit != null) rows.Insert(rows.FindIndex(r => r.Text == Set) + 1, new Row { Text = "Controller", Run = () => { player = 1; Ask(7); at = rows.FindIndex(r => r.Mark >= 0); Light(); } });
-                if (steam != null && steam.Medals.Count > 0) rows.Insert(1, new Row { Text = "Achievements", Value = () => steam.Got + " of " + steam.Medals.Count, Run = () => Ask(5) });
+                if (some) rows.Insert(1, new Row { Text = "Achievements", Value = () => steam == null ? "On their way" : steam.Got + " of " + steam.Medals.Count, Run = () => { if (steam == null) { Say("RetroAchievements has not answered yet."); return; } Ask(5); Say(Missing); } });
                 if (kit != null && kit.Why == null)
                 {
                     Action<int> turn = kit.Slots > 1 ? NextSlot : (Action<int>)null;
