@@ -71,7 +71,7 @@ namespace Lounge
         static SteamGame Show(Set s)
         {
             var g = new SteamGame { App = "ra:" + s.Id, Name = Regex.Replace(s.Title.Split('|')[0].Trim(), "^(.+?), (The|A|An)(?=:| -|$)", "$2 $1"), Console = s.Console, Have = s.Got, Most = s.Max, Seen = s.Last }; if (s.All == null) return g;
-            g.Medals = s.All.Select(o => new Medal { Id = "ra:" + o.Id, Name = o.Name, Text = o.Text, Icon = "\uE7C1", Badge = o.Badge, Got = o.When > 0, When = o.When, Extra = o.Points + (o.Points == 1 ? " point" : " points") }).ToList(); return g;
+            g.Medals = s.All.Select(o => new Medal { Id = "ra:" + o.Id, Name = o.Name, Text = o.Text, Icon = "\uE7C1", Badge = o.Badge, Got = o.When > 0 || Unsent.Waits((uint)o.Id) > 0, When = o.When > 0 ? o.When : Unsent.Waits((uint)o.Id), Extra = o.Points + (o.Points == 1 ? " point" : " points") }).ToList(); g.Have += s.All.Count(o => o.When == 0 && Unsent.Waits((uint)o.Id) > 0); return g;
         }
         public static List<SteamGame> Games() { lock (gate) return !Ready ? new List<SteamGame>() : Kept.Games.Values.Where(s => s.Max > 0 && (s.Got > 0 || !s.Peek)).Select(Show).ToList(); }
         public static SteamGame Of(Game g) { if (!Covers(g) || !Ready) return null; int id = Find(g); lock (gate) { Set s; return id > 0 && Kept.Games.TryGetValue(id.ToString(), out s) && s.All != null && s.Max > 0 ? Show(s) : null; } }
@@ -306,7 +306,7 @@ namespace Lounge
         void Earned(Goals.News n)
         {
             string page = "medals:ra:" + n.Game; bool cards = Store.Settings.MedalNews;
-            if (n.Kind == 100) { Toast("RetroAchievements wants you to sign in again"); return; } if (n.Kind == 17) { Toast("RetroAchievements is not there. What you earn is sent as soon as it is back"); return; } if (n.Kind == 18) { Toast("RetroAchievements is back, everything is sent"); return; }
+            if (n.Kind == 100) { Toast("RetroAchievements wants you to sign in again"); return; } if (n.Kind == 17) { Toast("RetroAchievements is not there. What you earn is kept and sent when it is back"); return; } if (n.Kind == 20) { Arrived(n.Late); return; } if (n.Kind == 19) { Toast("No connection to RetroAchievements. Achievements count from when it is back"); return; } if (n.Kind == 18) { Toast("RetroAchievements is back, everything is sent"); return; }
             Task.Run(() => Retro.Fetch(new[] { n.Badge })).ContinueWith(t => Post(() =>
             {
                 if (n.Kind == 102) Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE7C1", Title = n.Title, Text = n.Got + " of " + n.Most + " achievements unlocked", To = page, Brief = true }, cards);
