@@ -46,7 +46,6 @@ namespace Lounge
         public static string User { get { lock (gate) return Kept.User ?? ""; } }
         public static int Points { get { lock (gate) return Kept.Points; } }
         public static int Total { get { lock (gate) return Kept.Games.Values.Sum(g => g.Got); } }
-        public static bool Mastered { get { lock (gate) return Kept.Games.Values.Any(g => g.Max > 0 && g.Got >= g.Max); } }
         // Asks who this is before anything is kept, so a wrong key or name leaves nothing behind.
         public static void Connect(string key, string name)
         {
@@ -184,7 +183,7 @@ namespace Lounge
                 string s = e is Retro.Failure ? e.Message : "RetroAchievements failed. See data\\log.txt."; if (quiet || failed != null || !(e is Retro.Failure)) Store.Log("RetroAchievements: " + (e is Retro.Failure ? e.Message : e.GetType().Name + ": " + e.Message)); if (failed != null) failed(s); else if (!quiet) Toast(s);
             }));
         }
-        public void RetroSync() { if (Retro.Ready && Retro.Old && !retroBusy) RetroWork(Retro.Sync, () => { page[6].Reload(); CheckMedals(); }, true); }
+        public void RetroSync() { if (Retro.Ready && Retro.Old && !retroBusy) RetroWork(Retro.Sync, () => { page[6].Reload(); }, true); }
         // From a game's menu: its achievements, or a choice of names when the site calls it something else.
         void OpenRetro(Game g)
         {
@@ -252,7 +251,7 @@ namespace Lounge
             {
                 if (!Retro.Ready) return new List<MenuItemDef> { I("Open the site's settings", () => { if (!test) System.Diagnostics.Process.Start(Retro.KeyPage); }, null, true), I("Paste key", PasteRetro) };
                 return new List<MenuItemDef> {
-                    I("See them", () => Go(6)), I("Update now", () => { Toast("Asking RetroAchievements"); RetroWork(Retro.Sync, () => { page[6].Reload(); CheckMedals(); Toast(Retro.Total.ToString("N0") + " unlocked"); }); }),
+                    I("See them", () => Go(6)), I("Update now", () => { Toast("Asking RetroAchievements"); RetroWork(Retro.Sync, () => { page[6].Reload(); Toast(Retro.Total.ToString("N0") + " unlocked"); }); }),
                     I("Cards during a game", () => { Store.Settings.RetroCards = !Store.Settings.RetroCards; Store.SaveSettings(); }, Store.Settings.RetroCards ? "On" : "Off, the emulator shows its own", true),
                     I("Remove key", () => Confirm("Remove the key?", "Lounge forgets your unlocks. Nothing changes on the site.", "Remove", () => { Retro.Remove(); page[6].Reload(); Toast("Key removed"); }), null, true) };
             });
@@ -269,7 +268,7 @@ namespace Lounge
             naming.Ask("RetroAchievements user name", retroName, name =>
             {
                 retroName = name = name.Trim(); if (!Retro.GoodName(name)) { RetroWrong("\u201C" + name + "\u201D cannot be a user name there: those are 2 to 20 letters and numbers, without spaces, and not an email address.", key); return; }
-                Toast("Checking the key"); RetroWork(() => Retro.Connect(key, name), () => { Toast("RetroAchievements is ready, " + Retro.Total.ToString("N0") + " unlocked"); CheckMedals(); if (tab == 6) page[6].Reload(); }, false, why =>
+                Toast("Checking the key"); RetroWork(() => Retro.Connect(key, name), () => { Toast("RetroAchievements is ready, " + Retro.Total.ToString("N0") + " unlocked"); if (tab == 6) page[6].Reload(); }, false, why =>
                 {
                     if (Retro.Ready) { Toast("Connected, but the list did not come: " + why); return; }
                     if (why.Contains("nobody")) RetroWrong("The key is right, but RetroAchievements has no user called \u201C" + name + "\u201D. Use the name on your profile there.", key); else RetroWrong(why + (why.EndsWith("refused the key.") ? " It may be an old one: press the button on the site again to copy the present one." : ""));

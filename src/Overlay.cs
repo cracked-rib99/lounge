@@ -176,7 +176,7 @@ namespace Lounge
             {
                 if (talks) rows.Insert(2, new Row { Text = "Discord volume", Value = () => voice < 0 ? "No sound yet" : hush ? "Muted" : "◄  " + voice + "%  ►", Run = () => Speak(voice, !hush), Turn = d => Speak(Math.Max(0, Math.Min(100, (int)Math.Round(voice / 5.0) * 5 + d * 5)), false) });
                 if (Unit != null) rows.Insert(rows.FindIndex(r => r.Text == Set) + 1, new Row { Text = "Controller", Run = () => { player = 1; Ask(7); at = rows.FindIndex(r => r.Mark >= 0); Light(); } });
-                rows.Insert(1, new Row { Text = "Achievements", Value = () => steam == null ? null : steam.Got + " of " + steam.Medals.Count, Run = () => Ask(5) });
+                if (steam != null && steam.Medals.Count > 0) rows.Insert(1, new Row { Text = "Achievements", Value = () => steam.Got + " of " + steam.Medals.Count, Run = () => Ask(5) });
                 if (kit != null && kit.Why == null)
                 {
                     Action<int> turn = kit.Slots > 1 ? NextSlot : (Action<int>)null;

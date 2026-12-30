@@ -57,7 +57,7 @@ Controllers must be Xbox-compatible (XInput). PlayStation pads need DS4Windows o
 
 ## Overlay
 
-While a game you started from Lounge is running, the overlay opens on top of it dressed as its console, with that console's backdrop, badge, lettering and clock: the time, how long you have played, the game's volume, Discord's own volume, **Save state** and **Load state**, **Achievements**, the console's settings, its **Controller**, **Go to Lounge** (the game keeps running) and **Quit game**. Left and right change the lit line, else the game's volume; B or Esc goes back to the game.
+While a game you started from Lounge is running, the overlay opens on top of it dressed as its console, with that console's backdrop, badge, lettering and clock: the time, how long you have played, the game's volume, Discord's own volume, **Save state** and **Load state**, **Achievements** if the game has any, the console's settings, its **Controller**, **Go to Lounge** (the game keeps running) and **Quit game**. Left and right change the lit line, else the game's volume; B or Esc goes back to the game.
 
 - **Controller** (games Lounge plays itself) shows a photo of the console's own controller and which of your buttons does what. The photos (`pads`) are by Evan-Amos, given to the public domain on Wikimedia Commons. Arcade shows a six-button stick made for the Dreamcast, the Sega CD the pad of the Genesis; buttons a photo cannot show, such as the switches on the Atari itself, are drawn as small signs. The same photo stands beside **Controller buttons** under Systems. Pick one and press the button you want; it counts at once. Player 2 has a layout of its own.
 - **Game volume** is that of the game alone; Windows' own volume, Discord and Lounge's menus stay as they are. For games Lounge plays itself it is one setting for all of them and is kept. Any other game has its slider in Windows' volume mixer, which remembers it; it shows once the game has made a sound. Accept mutes and unmutes.
@@ -137,7 +137,7 @@ Lounge tells you things with a card at the top of the screen, over a game too, i
 - What others wrote is not kept there, only who it came from. **Keep message texts** in the notification settings changes that.
 
 
-- **Achievements**: Lounge's own, and those a Steam game unlocks while you play it.
+- **Achievements**: those a Steam game unlocks while you play it, and RetroAchievements if you use them.
 - **Discord messages**: with the message, the sender only, or off. Lounge reads them from the notifications Discord gives to Windows, through Windows' own permission for that (Windows Settings > Privacy & security > Notifications). So Discord's desktop notifications must be on, and it follows your muted channels. What they say is not saved to disk unless **Keep message texts** is on, and never sent anywhere or dismissed. On the desktop no card is shown, as Windows shows its own.
 - **Other programs**: the same for everything else that notifies Windows. Off at first.
 - **Controller**: battery low, connected, disconnected.
@@ -145,9 +145,8 @@ Lounge tells you things with a card at the top of the screen, over a game too, i
 
 ## Achievements
 
-**Extras > Achievements** shows about 45 of Lounge's own, worth points, beside those of every Steam game you have played.
+**Extras > Achievements** shows those of every Steam game you have played, and of old games through RetroAchievements.
 
-- Lounge's come from your play history, library, collections and pictures; what you did before counts too. They are checked every 20 seconds, also in a game, and kept in `data\achievements.json`.
 - Steam's are read from the files Steam keeps on this PC (`appcache\stats`), for the account that is signed in. Nothing is asked of Steam or the internet, and only games Steam has stored here are listed.
 - RetroAchievements can be added; see below.
 

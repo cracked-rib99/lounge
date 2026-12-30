@@ -40,7 +40,7 @@ namespace Lounge
             foreach (var x in l.Where(x => x != null && Enum.IsDefined(typeof(Alert), x.Kind)).Take(Most))
             {
                 var n = new Notice { Kind = (Alert)x.Kind, Tier = Math.Max(0, Math.Min(4, x.Tier)), Title = x.Title ?? "", Text = x.Text ?? "", Icon = string.IsNullOrEmpty(x.Icon) ? "\uE7E7" : x.Icon, Picture = x.Picture, Badge = x.Badge, To = x.To ?? "", From = x.From ?? "", Seen = x.Seen, When = DateTimeOffset.FromUnixTimeSeconds(Math.Max(0, Math.Min(4102444800, x.When))).LocalDateTime };
-                if (n.When < old || n.To == "update" && Version.TryParse(n.From, out v) && v <= Renew.Mine) continue; All.Add(n);      // an update that is there by now
+                if (n.When < old || n.To == "medals" || n.To == "update" && Version.TryParse(n.From, out v) && v <= Renew.Mine) continue; All.Add(n);      // Lounge had achievements of its own once ("medals"); and an update that is there by now
             }
             if (Changed != null) Changed();
         }
