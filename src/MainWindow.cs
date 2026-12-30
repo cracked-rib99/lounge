@@ -413,7 +413,7 @@ namespace Lounge
             {
                 scanning = false; splash.Visibility = intro.Veil.Visibility = Visibility.Collapsed; bool first = !Loaded_; Loaded_ = true; if (first) Hear();
                 if (t.IsFaulted) { Store.Log("Scan: " + t.Exception); Changed(); Go(tab); Toast("The scan failed. See data\\log.txt."); return; }
-                int before = All.Count; All = t.Result; Store.SaveStates(); Images.Forget(); CaseView.Edition++; Changed(); if (first) Go(0);
+                int before = All.Count; All = t.Result; Store.SaveStates(); Images.Forget(); CaseView.Edition++; Changed(); if (first) { Go(0); WarmMedals(); }
                 if (again != null) { var next = again; again = null; Rescan(false, next); return; }
                 var g = reveal == null ? null : All.FirstOrDefault(x => x.Id == reveal); reveal = null; if (g != null) { ((ListPage)page[1]).Reveal(g); ((ListPage)page[1]).From = tab == 3 ? 3 : 0; Go(1); } if (after != null) after();
                 if (say) Toast(All.Count == before ? "Library is up to date" : All.Count + " games, was " + before);

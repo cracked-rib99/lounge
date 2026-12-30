@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Windows;
+using System.Windows.Media.Animation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -97,43 +98,91 @@ namespace Lounge
         static string Text(byte[] b, ref int i) { int from = i; while (b[i] != 0) i++; return Encoding.UTF8.GetString(b, from, i++ - from); }
     }
 
+    // The line under the heading: tabs with a light that glides between them, a button that comes and goes, and words that make room for it.
+    class TabLine : Canvas
+    {
+        readonly List<Border> pills = new List<Border>(); readonly List<TextBlock> dim = new List<TextBlock>(), ink = new List<TextBlock>(); readonly Border light = new Border { Height = 38, Background = Ui.Lit, IsHitTestVisible = false }, pick; readonly TextBlock name = Ui.T("", 21, Ui.Body), words = Ui.T("", 24, Ui.Dim), past = Ui.T("", 24, Ui.Dim);
+        readonly TranslateTransform go = new TranslateTransform(), come = new TranslateTransform(), room = new TranslateTransform(); readonly double[] at; readonly double wide; int on = -1; bool shown; const int Ms = 320; public Action<int> Chosen; public Action Pick;
+        public TabLine(string[] tabs)
+        {
+            Height = 38; at = new double[tabs.Length]; double x = 0;
+            for (int i = 0; i < tabs.Length; i++)
+            {
+                int n = i; var a = Ui.T(tabs[i], 21, Ui.Dim); var b = Ui.T(tabs[i], 21, Ui.Ink, true); b.Opacity = 0; b.Measure(new Size(1000, 60)); double w = Math.Ceiling(b.DesiredSize.Width) + 36; foreach (var t in new[] { a, b }) { t.Width = w; t.TextAlignment = TextAlignment.Center; t.IsHitTestVisible = false; }
+                var p = new Border { Width = w, Height = 38, Background = Ui.Glass, Cursor = Cursors.Hand }; p.MouseLeftButtonUp += (o, e) => Chosen(n); pills.Add(p); dim.Add(a); ink.Add(b); at[i] = x; Children.Add(Ui.At(p, x, 0)); x += w + 8;
+            }
+            wide = x; light.RenderTransform = go; light.Width = pills[0].Width; Children.Add(light); for (int i = 0; i < tabs.Length; i++) { Children.Add(Ui.At(dim[i], at[i], 6)); Children.Add(Ui.At(ink[i], at[i], 6)); }
+            name.TextAlignment = TextAlignment.Center; name.TextTrimming = TextTrimming.None; pick = new Border { Child = name, Height = 38, Width = 100, Padding = new Thickness(0, 5, 0, 0), Background = Ui.Glass, BorderBrush = Ui.Edge, BorderThickness = new Thickness(1.5), Cursor = Cursors.Hand, Opacity = 0, IsHitTestVisible = false, RenderTransform = come }; pick.MouseLeftButtonUp += (o, e) => Pick(); Children.Add(pick);
+            words.RenderTransform = past.RenderTransform = room; past.Opacity = 0; past.IsHitTestVisible = false; Children.Add(Ui.At(past, 0, 4)); Children.Add(Ui.At(words, 0, 4));
+        }
+        static double Wide(string s) { var t = Ui.T(s, 21, null, true); t.Measure(new Size(1000, 60)); return Math.Ceiling(t.DesiredSize.Width) + 40; }
+        void Go(IAnimatable o, DependencyProperty p, double to, bool glide, int ms = Ms) { if (glide) Ui.To(o, p, to, ms); else { o.BeginAnimation(p, null); ((DependencyObject)o).SetValue(p, to); } }
+        // button: its words, or null when there is none
+        public void Set(int tab, string button, string text, bool glide)
+        {
+            foreach (var b in pills.Concat(new[] { light, pick })) b.CornerRadius = new CornerRadius(19 * Look.Now.Round);
+            if (on != tab) { on = tab; Go(go, TranslateTransform.XProperty, at[tab], glide); Go(light, WidthProperty, pills[tab].Width, glide); for (int i = 0; i < pills.Count; i++) { Go(ink[i], OpacityProperty, i == tab ? 1 : 0, glide, 200); Go(dim[i], OpacityProperty, i == tab ? 0 : 1, glide, 200); } }
+            double x = wide + 8, w = button == null ? 0 : Wide(button); bool there = button != null;
+            if (there) { bool grow = glide && shown; if (name.Text != button) { name.Text = button; if (grow) Ui.From(name, OpacityProperty, 0, 1, 260); } if (glide && !shown) { double from = come.X; if (pick.Opacity < .05) from = x - 30; Ui.From(come, TranslateTransform.XProperty, from, x, Ms); } else if (!glide) Go(come, TranslateTransform.XProperty, x, false); Go(pick, WidthProperty, w, grow); }
+            else if (shown) Go(come, TranslateTransform.XProperty, x - 30, glide);
+            if (there != shown) { if (there && glide) Ui.From(pick, OpacityProperty, pick.Opacity, 1, 240, 80); else Go(pick, OpacityProperty, there ? 1 : 0, glide, 120); pick.IsHitTestVisible = there; shown = there; }
+            Go(room, TranslateTransform.XProperty, x + (there ? w + 16 : 0), glide); if (words.Text == text) return; if (glide) { past.Text = words.Text; Ui.From(past, OpacityProperty, 1, 0, 110); Ui.From(words, OpacityProperty, 0, 1, 240, 100); } words.Text = text;
+        }
+    }
+
     // The achievements of every Steam game and of the old games on RetroAchievements.
     class AchievementsPage : Page
     {
         class Source { public string Name, Value; public List<Medal> Medals; public string App, Console; public int Retro; public long Last; }
-        const int Lines = 12, Cards = 7; readonly TextBlock head = Ui.Head("Achievements", 50), sub = Ui.T("", 24, Ui.Dim), place = Ui.T("", 24, Ui.Dim), about = Ui.T("", 24, Ui.Body); readonly StackPanel left = new StackPanel(), right = new StackPanel(); readonly Grid one, two; readonly List<Capsule> rows = new List<Capsule>();
+        const int Lines = 12, Cards = 7; readonly TextBlock head = Ui.Head("Achievements", 50), place = Ui.T("", 24, Ui.Dim), about = Ui.T("", 24, Ui.Body); readonly Grid one, two, lefts = new Grid { ClipToBounds = true, Margin = new Thickness(5) }, rights = new Grid { ClipToBounds = true, Margin = new Thickness(5) }; StackPanel right; readonly StackPanel[] decks = new StackPanel[2]; readonly List<Capsule>[] sets = { new List<Capsule>(), new List<Capsule>() }; int deck; List<Capsule> rows { get { return sets[deck]; } }
         static readonly string[] Groups = { "PC games", "Console games" }; int group; string only;       // only: the one console that is shown, null for all
-        List<KeyValuePair<string, int>> consoles = new List<KeyValuePair<string, int>>(); readonly StackPanel tabs = new StackPanel { Orientation = Orientation.Horizontal };
+        List<KeyValuePair<string, int>> consoles = new List<KeyValuePair<string, int>>(); readonly TabLine line = new TabLine(Groups); readonly string[] spots = new string[2]; List<SteamGame> played, owned;       // spots: where each tab was left; the games of both tabs, until something changes
         List<Source> all = new List<Source>(); int index, top, at, first; bool inside; public string Want;       // Want: the game to open with
         readonly System.Windows.Threading.DispatcherTimer dwell = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) }; int asking; readonly HashSet<int> failed = new HashSet<int>(); bool badges;
 
         public AchievementsPage(MainWindow h) : base(h)
         {
-            Children.Add(Ui.Place(head, 236, 56, 420)); sub.VerticalAlignment = VerticalAlignment.Center; sub.Margin = new Thickness(16, 0, 0, 0); var line = new StackPanel { Orientation = Orientation.Horizontal }; line.Children.Add(tabs); line.Children.Add(sub); Children.Add(Ui.Place(line, 236, 134, 90)); left.Margin = new Thickness(24, 27, 24, 27); one = Ui.Panel(left); one.Width = 640; one.Height = 726; Children.Add(Ui.Place(one, 90, 212, 0, 0, HorizontalAlignment.Left));
-            right.Margin = new Thickness(28, 27, 28, 27); two = Ui.Panel(right); two.Height = 726; Children.Add(Ui.Place(two, 754, 212, 90)); Children.Add(Ui.Place(place, 108, 962, 0, 0, HorizontalAlignment.Left));
+            Children.Add(Ui.Place(head, 236, 56, 420)); Children.Add(Ui.Place(line, 236, 134, 90)); line.Chosen = n => { if (group != n) Switch(); }; line.Pick = Choose;
+            one = Ui.Panel(lefts); one.Width = 640; one.Height = 726; Children.Add(Ui.Place(one, 90, 212, 0, 0, HorizontalAlignment.Left)); two = Ui.Panel(rights); two.Height = 726; Children.Add(Ui.Place(two, 754, 212, 90)); Children.Add(Ui.Place(place, 108, 962, 0, 0, HorizontalAlignment.Left)); Sheet();
             dwell.Tick += (s, e) => { dwell.Stop(); Look2(); };
-            for (int i = 0; i < Lines; i++) { int n = i; var c = new Capsule(56, 25, true); rows.Add(c); left.Children.Add(c); c.MouseLeftButtonUp += (s, e) => { if (top + n < all.Count) { inside = false; index = top + n; at = first = 0; Sound.Move(); Fill(); } }; }
+            for (int d = 0; d < 2; d++) { decks[d] = new StackPanel { Margin = new Thickness(19, 22, 19, 22), Visibility = d == 0 ? Visibility.Visible : Visibility.Hidden }; lefts.Children.Add(decks[d]); }
+            for (int i = 0; i < Lines * 2; i++) { int n = i % Lines; var c = new Capsule(56, 25, true); sets[i / Lines].Add(c); decks[i / Lines].Children.Add(c); c.MouseLeftButtonUp += (s, e) => { if (top + n < all.Count) { inside = false; index = top + n; at = first = 0; Sound.Move(); Fill(); } }; }
         }
-        public override string[] Hints { get { return inside ? new[] { "Left|Games", "Back|Back" } : all.Count == 0 ? new[] { "PrevFilter+NextFilter|PC or consoles", "Back|Back" } : group == 1 && consoles.Count > 1 ? new[] { "Right|Look closer", "Options|Choose console", "PrevFilter+NextFilter|PC or consoles", "Back|Back" } : new[] { "Right|Look closer", "PrevFilter+NextFilter|PC or consoles", "Back|Back" }; } }
-        public override void Reload() { if (IsVisible) { Gather(); Fill(); } }
-        public override void Entered() { inside = false; at = first = 0; only = null; failed.Clear(); if (Want != null) group = Want.StartsWith("ra:") ? 1 : 0; Gather(); if (all.Count == 0 && Want == null) { group = 1 - group; Gather(); if (all.Count == 0) { group = 0; Gather(); } } Host.RetroSync(); Host.RetroSurvey(); if (Want != null) { index = Math.Max(0, all.FindIndex(s => s.App == Want)); Want = null; } Fill(); }
-        public override void Arrive() { Ui.SlideIn(head, -80, 320, 120); Ui.SlideIn(tabs, -80, 320, 160); Ui.SlideIn(sub, -80, 320, 190); Ui.Unfold(one, 300, 100); Ui.Unfold(two, 300, 190); }
-        void Gather()
+        void Sheet() { right = new StackPanel { Margin = new Thickness(23, 22, 23, 22) }; rights.Children.Add(right); }
+        // What is shown leaves to one side, and the next comes in from the other. Fill the new lists after this.
+        void Slide(int way)
         {
-            string keep = index < all.Count ? all[index].App ?? "" : ""; var old = group == 1 ? Retro.Known(Host.Shown()) : new List<SteamGame>(); consoles = Consoles.All.Select(k => k.Name).Where(k => old.Any(g => g.Console == k)).Select(k => new KeyValuePair<string, int>(k, old.Count(g => g.Console == k))).ToList(); if (only != null) old = old.Where(g => g.Console == only).ToList(); var steam = group == 0 ? SteamMedals.All(Host.All) : new List<SteamGame>();
+            if (Ui.NoAnim) return; var gone = decks[deck]; var sheet = right; deck = 1 - deck; var next = decks[deck]; Sheet(); next.Visibility = Visibility.Visible; next.IsHitTestVisible = true; gone.IsHitTestVisible = sheet.IsHitTestVisible = false;
+            double w = Math.Max(600, lefts.ActualWidth), v = Math.Max(900, rights.ActualWidth); Leave(gone, -w * way, () => { if (decks[deck] != gone) gone.Visibility = Visibility.Hidden; }); Leave(sheet, -v * way, () => rights.Children.Remove(sheet)); Enter(next, w * way); Enter(right, v * way);
+        }
+        const int Ms = 380;       // both halves move alike, so that they never lie over each other
+        static void Enter(FrameworkElement e, double from) { var t = new TranslateTransform(); e.RenderTransform = t; Ui.From(t, TranslateTransform.XProperty, from, 0, Ms); Ui.From(e, OpacityProperty, .3, 1, Ms); }
+        static void Leave(FrameworkElement e, double to, Action then)
+        {
+            var t = e.RenderTransform as TranslateTransform; if (t == null || t.IsFrozen) e.RenderTransform = t = new TranslateTransform(); var k = new DoubleAnimation(to, TimeSpan.FromMilliseconds(Ms)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+            k.Completed += (s, a) => then(); t.BeginAnimation(TranslateTransform.XProperty, k); e.BeginAnimation(OpacityProperty, new DoubleAnimation(.2, TimeSpan.FromMilliseconds(Ms)));
+        }
+        // Another game: its achievements rise softly into place.
+        void Lift(int way) { if (Ui.NoAnim) return; var t = right.RenderTransform as TranslateTransform; if (t == null || t.IsFrozen) right.RenderTransform = t = new TranslateTransform(); Ui.From(t, TranslateTransform.YProperty, 26 * way, 0, 240); Ui.From(right, OpacityProperty, .25, 1, 200); }
+        public override string[] Hints { get { return inside ? new[] { "Left|Games", "Back|Back" } : all.Count == 0 ? new[] { "PrevFilter+NextFilter|PC or consoles", "Back|Back" } : group == 1 && consoles.Count > 1 ? new[] { "Right|Look closer", "Options|Choose console", "PrevFilter+NextFilter|PC or consoles", "Back|Back" } : new[] { "Right|Look closer", "PrevFilter+NextFilter|PC or consoles", "Back|Back" }; } }
+        public override void Reload() { played = owned = null; if (IsVisible) { Gather(); Fill(); } }
+        public override void Entered() { inside = false; at = first = 0; only = null; played = owned = null; spots[0] = spots[1] = null; failed.Clear(); if (Want != null) group = Want.StartsWith("ra:") ? 1 : 0; Gather(); if (all.Count == 0 && Want == null) { group = 1 - group; Gather(); if (all.Count == 0) { group = 0; Gather(); } } Host.RetroSync(); Host.RetroSurvey(); if (Want != null) { index = Math.Max(0, all.FindIndex(s => s.App == Want)); Want = null; } Fill(); }
+        public override void Arrive() { Ui.SlideIn(head, -80, 320, 120); Ui.SlideIn(line, -80, 320, 160); Ui.Unfold(one, 300, 100); Ui.Unfold(two, 300, 190); }
+        void Gather(bool glide = false)
+        {
+            string keep = index < all.Count ? all[index].App ?? "" : ""; if (group == 1 && owned == null) owned = Retro.Known(Host.Shown()); var old = group == 1 ? owned : new List<SteamGame>(); if (group == 1) consoles = Consoles.All.Select(k => k.Name).Where(k => old.Any(g => g.Console == k)).Select(k => new KeyValuePair<string, int>(k, old.Count(g => g.Console == k))).ToList(); if (only != null) old = old.Where(g => g.Console == only).ToList(); if (group == 0 && played == null) played = SteamMedals.All(Host.All); var steam = group == 0 ? played : new List<SteamGame>();
             Func<IEnumerable<Medal>, List<Medal>> sort = l => l.OrderByDescending(m => m.Got).ThenByDescending(m => m.When).ThenByDescending(m => m.Got ? 0 : (double)m.Have / m.Need).ToList();
             all = new List<Source>(); Func<int, int, string> count = (a, b) => b == 0 ? "" : a >= b ? "All " + a : a + " of " + b;
             all.AddRange((group == 0 ? steam.Select(g => new Source { Name = g.Name, App = g.App, Value = count(g.Got, g.Medals.Count), Medals = sort(g.Medals), Last = g.Last }) : old.Select(g => new Source { Name = g.Name, App = g.App, Value = count(g.Have, g.Most), Medals = sort(g.Medals), Last = g.Seen, Console = g.Console, Retro = int.Parse(g.App.Substring(3)) })).OrderByDescending(s => s.Last).ThenBy(s => s.Name));
-            index = Math.Max(0, all.FindIndex(s => (s.App ?? "") == keep)); if (all.Count == 0 || all[index].Medals.Count == 0) inside = false; int won = group == 0 ? steam.Count(g => g.Got > 0) : old.Count(g => g.Have > 0), got = group == 0 ? steam.Sum(g => g.Got) : old.Sum(g => g.Have); sub.Text = all.Count == 0 ? "" : got.ToString("N0") + " earned in " + won + " of " + all.Count + (all.Count == 1 ? " game" : " games") + (group == 1 && Host.Survey != "" ? ", " + Host.Survey : ""); Tabs();
-        }
-        void Tabs()
-        {
-            tabs.Children.Clear(); for (int i = 0; i < Groups.Length; i++) { int n = i; bool on = i == group; var b = new Border { Child = Ui.T(Groups[i], 21, on ? Ui.Ink : Ui.Dim, on), CornerRadius = new CornerRadius(19 * Look.Now.Round), Height = 38, Padding = new Thickness(18, 6, 18, 0), Background = on ? Ui.Lit : Ui.Glass, Margin = new Thickness(0, 0, 8, 0), Cursor = Cursors.Hand }; b.MouseLeftButtonUp += (o, e) => { if (group != n) Switch(); }; tabs.Children.Add(b); }
-            if (group == 0 || consoles.Count < 2) return; var pick = new Border { Child = Ui.T(only ?? "All consoles", 21, only == null ? Ui.Dim : Ui.Bright, only != null), CornerRadius = new CornerRadius(19 * Look.Now.Round), Height = 38, Padding = new Thickness(18, 6, 18, 0), Background = Ui.Glass, BorderBrush = Ui.Edge, BorderThickness = new Thickness(1.5), Margin = new Thickness(16, 0, 8, 0), Cursor = Cursors.Hand }; pick.MouseLeftButtonUp += (o, e) => Choose(); tabs.Children.Add(pick);
+            index = Math.Max(0, all.FindIndex(s => (s.App ?? "") == keep)); if (all.Count == 0 || all[index].Medals.Count == 0) inside = false; int won = group == 0 ? steam.Count(g => g.Got > 0) : old.Count(g => g.Have > 0), got = group == 0 ? steam.Sum(g => g.Got) : old.Sum(g => g.Have); line.Set(group, group == 1 && consoles.Count > 1 ? only ?? "All consoles" : null, all.Count == 0 ? "" : got.ToString("N0") + " earned in " + won + " of " + all.Count + (all.Count == 1 ? " game" : " games") + (group == 1 && Host.Survey != "" ? ", " + Host.Survey : ""), glide);
         }
         void Choose() { Sound.Ok(); Host.PickOne("Show", new[] { new KeyValuePair<string, int>("All consoles", consoles.Sum(k => k.Value)) }.Concat(consoles).ToList(), only ?? "All consoles", s => Only(s == "All consoles" ? null : s)); }
-        void Only(string console) { only = console; inside = false; index = top = at = first = 0; all = new List<Source>(); Gather(); Fill(); }
-        void Switch() { group = 1 - group; only = null; inside = false; index = top = at = first = 0; all = new List<Source>(); Sound.Move(); Gather(); Fill(); }
+        void Only(string console)
+        {
+            if (console == only) return; Func<string, int> spot = c => consoles.FindIndex(k => k.Key == c); int way = spot(console) > spot(only) ? 1 : -1; only = console; Turn(way, null);
+        }
+        void Switch() { spots[group] = index < all.Count ? all[index].App : null; group = 1 - group; Sound.Move(); Turn(group == 1 ? 1 : -1, spots[group]); }
+        void Turn(int way, string to) { inside = false; index = top = at = first = 0; all = new List<Source>(); Gather(true); if (to != null) { index = Math.Max(0, all.FindIndex(s => s.App == to)); top = Math.Max(0, index - Lines / 2); } Slide(way); Fill(); Ui.From(place, OpacityProperty, 0, 1, 300); }
         void Fill()
         {
             if (all.Count == 0)
@@ -165,7 +214,7 @@ namespace Lounge
         public override void Do(Act a)
         {
             if (a == Act.PrevFilter || a == Act.NextFilter) { Switch(); return; } if (all.Count == 0) { if (a == Act.Back) { Sound.Back(); Host.Go(0); } return; } int n = inside ? all[index].Medals.Count : all.Count;
-            if (a == Act.Up || a == Act.Down) { int d = a == Act.Up ? n - 1 : 1; if (inside) at = (at + d) % n; else { index = (index + d) % n; at = first = 0; } if (inside && at == 0) first = 0; Sound.Move(); Fill(); }
+            if (a == Act.Up || a == Act.Down) { int d = a == Act.Up ? n - 1 : 1; if (inside) at = (at + d) % n; else { index = (index + d) % n; at = first = 0; } if (inside && at == 0) first = 0; Sound.Move(); Fill(); if (!inside) Lift(a == Act.Up ? -1 : 1); }
             else if (a == Act.PrevTab || a == Act.NextTab) { int d = (inside ? Cards : Lines) * (a == Act.PrevTab ? -1 : 1); if (inside) at = Math.Max(0, Math.Min(n - 1, at + d)); else { index = Math.Max(0, Math.Min(n - 1, index + d)); at = first = 0; } Sound.Move(); Fill(); }
             else if (a == Act.Options && !inside && group == 1 && consoles.Count > 1) Choose();
             else if (!inside && (a == Act.Right || a == Act.Accept)) { if (all[index].Medals.Count == 0) return; inside = true; Sound.Ok(); Fill(); } else if (inside && (a == Act.Left || a == Act.Back)) { inside = false; Sound.Back(); Fill(); }

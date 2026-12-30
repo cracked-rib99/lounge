@@ -138,7 +138,7 @@ namespace Lounge
             if (Bare(g)) return 0; Read(g); int id = Find(g); if (id > 0) { bool fresh; lock (gate) fresh = !Kept.Games.ContainsKey(id.ToString()); if (Stale(id)) Detail(id); if (peek && fresh) { lock (gate) Slot(id).Peek = true; Save(); } else if (!peek) Opened(id); } return Math.Max(0, id);
         }
         // The games of a console that have achievements, asked for once a month.
-        static void List(string platform)
+        static bool List(string platform)
         {
             string con = ids[platform].ToString(); bool old; lock (gate) { Catalog c; old = !Kept.Lists.TryGetValue(con, out c) || c.Hashes == null || c.Most == null || Now - c.Checked > 30 * 86400; }
             if (old)
@@ -147,19 +147,21 @@ namespace Lounge
                 foreach (var d in list.OfType<Dictionary<string, object>>()) { string t = Str(d, "Title"); if (t == "" || t[0] == '~') continue; { bool part = t.Contains("[Subset"); int n = part ? 0 : Num(d, "ID"), had; object o; if (!part) { c.Titles[t] = n; c.Most[n.ToString()] = Num(d, "NumAchievements"); } if (d.TryGetValue("Hashes", out o) && o is IEnumerable && !(o is string)) foreach (string h in ((IEnumerable)o).OfType<string>()) if (!part || !c.Hashes.TryGetValue(h.ToLowerInvariant(), out had)) c.Hashes[h.ToLowerInvariant()] = n; }        // a subset's disc is known, but the game itself goes by its name
                 } lock (gate) Kept.Lists[con] = c; Save();
             }
+            return old;
         }
         // Goes through all games once, so that each is known by its disc. Stops when a game starts, and goes on from there the next time.
-        public static void Survey(List<Game> games, Func<bool> halt, Action<int, int> step)
+        public static bool Survey(List<Game> games, Func<bool> halt, Action<int, int> step)
         {
-            int n = 0, read = 0; try
+            int n = 0, read = 0; bool news = false; try
             {
                 foreach (var con in games.GroupBy(g => g.Platform))
                 {
-                    if (halt()) return; lock (loading) List(con.Key); if (Bare(con.First())) { n += con.Count(); continue; } step(n, games.Count);
-                    foreach (var g in con) { if (halt()) return; bool was; lock (loading) was = Read(g, false); n++; if (was && ++read % 20 == 0) step(n, games.Count); }
+                    if (halt()) return news; bool list; lock (loading) list = List(con.Key); news |= list; if (Bare(con.First())) { n += con.Count(); continue; } if (list) step(n, games.Count);       // the page is only drawn again for something new
+                    foreach (var g in con) { if (halt()) return news; bool was; lock (loading) was = Read(g, false); news |= was; n++; if (was && ++read % 20 == 0) step(n, games.Count); }
                 }
             }
             finally { if (read > 0) Save(); }
+            return news;
         }
         // Every game here that has achievements, played or not, with the ones the site remembers from elsewhere.
         static readonly Dictionary<string, string> theirs = new Dictionary<string, string> { { "Genesis/Mega Drive", "Sega Genesis" }, { "SNES/Super Famicom", "Super Nintendo" }, { "NES/Famicom", "NES" }, { "PlayStation Portable", "PSP" } };       // what the site calls them
@@ -263,7 +265,13 @@ namespace Lounge
         public void RetroSurvey()
         {
             if (surveying || !Retro.Ready || runner.Current != null) return; surveying = true; var l = Shown().Where(g => g.Rom != null).ToList(); Action<string> say = s => { Survey = s; if (tab == 6) page[6].Reload(); };
-            Task.Run(() => Retro.Survey(l, () => runner.Current != null || !Retro.Ready, (n, all) => Post(() => say("looked at " + n + " of " + all + " so far")))).ContinueWith(t => Post(() => { surveying = false; if (t.IsFaulted) { var e = t.Exception.GetBaseException(); Store.Log("RetroAchievements: " + (e is Retro.Failure ? e.Message : e.GetType().Name + ": " + e.Message)); } say(""); }));
+            Task.Run(() => Retro.Survey(l, () => runner.Current != null || !Retro.Ready, (n, all) => Post(() => say("looked at " + n + " of " + all + " so far")))).ContinueWith(t => Post(() => { surveying = false; if (t.IsFaulted) { var e = t.Exception.GetBaseException(); Store.Log("RetroAchievements: " + (e is Retro.Failure ? e.Message : e.GetType().Name + ": " + e.Message)); } if (Survey != "" || t.IsFaulted || t.Result) say(""); }));
+        }
+        // Reads what the Achievements page needs ahead of time, so that it opens without a hitch.
+        async void WarmMedals()
+        {
+            await Task.Delay(2500); if (runner.Current != null) return; var pc = All.ToList(); var old = Shown();
+            var t = new System.Threading.Thread(() => { try { SteamMedals.All(pc); Retro.Known(old); } catch (Exception e) { Store.Log("Achievements: " + e.GetType().Name + ", " + e.Message); } }) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal }; t.Start();
         }
         public List<Game> Shown() { return All.Where(g => Retro.Covers(g) && (!g.State.Hidden || Store.Settings.ShowHidden)).ToList(); }
         void RetroStart(Game g) { retroPolled = DateTimeOffset.UtcNow.ToUnixTimeSeconds(); if (Retro.Ready && Retro.Covers(g)) RetroLoad(g, false, ok => over.Renew(g)); }
