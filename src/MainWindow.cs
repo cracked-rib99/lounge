@@ -555,8 +555,8 @@ namespace Lounge
                     m.Add(I("Force quit", () => Confirm("Force quit " + runner.Current.Title + "?", "Anything not saved will be lost.", "Force quit", () => runner.Quit(true)), null, true));
                 }
                 m.Add(I("Game library and cores", LibraryMenu, Cores.Busy ? "Working" : Visible.Count + " games", true));
+                m.Add(I("Notification settings", NewsMenu, Store.Settings.Notices ? "Messages, achievements, sounds" : "All off", true));
                 m.Add(I("Controllers", PadSettings, null, true));
-                m.Add(I("Notifications", NewsMenu, Store.Settings.Notices ? "On" : "Off", true));
                 m.Add(I("Accounts", AccountsMenu, null, true));
                 m.Add(I("Sounds", SoundMenu, null, true));
                 m.Add(I("Start-up and screensaver", StartMenu, null, true));

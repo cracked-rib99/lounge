@@ -78,7 +78,7 @@ namespace Lounge
         void NewsMenu()
         {
             Action<Action> set = a => { a(); Store.SaveSettings(); if (!test) Toasts.Start(); };
-            menu.Show("Notifications", "Cards at the top of the screen, also over a game. A game in exclusive full screen hides them.", () =>
+            menu.Show("Notification settings", "Cards at the top of the screen, also over a game. A game in exclusive full screen hides them.", () =>
             {
                 var o = Store.Settings; var m = new List<MenuItemDef> {
                     I("Show notifications", () => set(() => o.Notices = !o.Notices), o.Notices ? "On" : "Off", true), I("Achievements", () => set(() => o.MedalNews = !o.MedalNews), o.MedalNews ? "On" : "Off", true),
@@ -90,7 +90,7 @@ namespace Lounge
         }
         void NoticeList()
         {
-            Notices.Unseen = 0; page[0].Reload(); menu.Show("Recent notifications", Notices.All.Count == 0 ? "Nothing yet. They are kept here until Lounge closes." : "Kept here until Lounge closes.", () =>
+            Notices.Unseen = 0; page[0].Reload(); menu.Show("Recent notifications", Notices.All.Count == 0 ? "Nothing yet. They are kept here until Lounge closes. Choose which ones you get under Settings, Notification settings." : "Kept here until Lounge closes. Choose which ones you get under Settings, Notification settings.", () =>
             {
                 var m = Notices.All.Select(n => I(n.Text == "" ? n.Title : n.Title + ": " + n.Text, () => { if (n.Open != null) { menu.CloseAll(); n.Open(); } }, Notices.Ago(n.When), true)).ToList();
                 m.Add(m.Count > 0 ? I("Clear the list", () => Notices.All.Clear(), null, true) : I("Back", () => menu.Back(), null, true)); return m;

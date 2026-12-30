@@ -124,7 +124,7 @@ NES, Super Nintendo, Sega Genesis, PlayStation, Nintendo 64, PSP, GameCube, Play
 
 ## Notifications
 
-Lounge tells you things with a card at the top of the screen, over a game too, in the colours of the console you are playing. Clicks go through it and it never takes the focus. A game in exclusive full screen hides it. More than three of a kind become one card. Set them in **Settings > Notifications**; **Extras > Recent notifications** lists them until Lounge closes.
+Lounge tells you things with a card at the top of the screen, over a game too, in the colours of the console you are playing. Clicks go through it and it never takes the focus. A game in exclusive full screen hides it. More than three of a kind become one card. Set them in **Settings > Notification settings**; **Extras > Recent notifications** lists them until Lounge closes.
 
 - **Achievements**: Lounge's own, and those a Steam game unlocks while you play it.
 - **Discord messages**: with the message, the sender only, or off. Lounge reads them from the notifications Discord gives to Windows, through Windows' own permission for that (Windows Settings > Privacy & security > Notifications). So Discord's desktop notifications must be on, and it follows your muted channels. Messages are never saved to disk, sent anywhere or dismissed. On the desktop no card is shown, as Windows shows its own.
