@@ -72,7 +72,7 @@ namespace Lounge
         // ---- the core's own settings
         // What a core starts with, unless Lounge begins elsewhere: a television hid the outer lines of the NES, and games leave rubbish there.
         // Without the exact adding, large triangles near the camera get the wrong light in the GTA games: gaps in shadows, roads and walls. It costs time, so the others go without.
-        const string Exact = "pcsx2_vu_accurate_addsub"; static bool Fussy(Game g) { return g != null && global::System.Text.RegularExpressions.Regex.IsMatch(g.Title + " " + Path.GetFileName(g.Rom), @"Grand Theft Auto|(?<![A-Za-z])GTA(?![A-Za-z])", global::System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
+        const string Exact = "pcsx2_vu_accurate_addsub"; static bool Fussy(Game g) { return g != null && global::System.Text.RegularExpressions.Regex.IsMatch(g.Title + " " + Path.GetFileName(g.Rom), @"Grand Theft Auto|(?<![A-Za-z])GTA(?![A-Za-z])|Killzone", global::System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
         static string First(string key, Game g) { string v; if (key == "pcsx2_bios") return Bring.Ps2Bios; if (key == "geolith_system_type") return File.Exists(Path.Combine(SystemDir, "aes.zip")) ? null : "mvs"; if (key == Exact && !Fussy(g)) return null; foreach (var u in Units) if (u.Start.TryGetValue(key, out v)) return v; return null; }
         public static string Value(string key) { var n = Now; return Value(key, n == null ? null : n.Game); }
         public static string Value(string key, Game g) { string v; return OwnOf(key, g, out v) || AutoOf(key, g, out v) ? v : Usual(key, g); }
