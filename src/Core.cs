@@ -48,7 +48,7 @@ namespace Lounge
         public string Name; public readonly List<Choice> Choices = new List<Choice>(); public readonly List<string> Hints = new List<string>();      // Hints: what each button does, as the core says
         public Func<string, string> Want;                             // the chosen value of an option, or null
         public Action Poll; public Func<bool> Go; public Action<string> Ended;      // Ended: null, or what went wrong. On the core's thread
-        public Action Loaded, Each, Rested, Leaving, Restarted; public Func<byte[]> Aside; public Action<byte[]> Astate; public int Port; public bool Stays, Ear;       // for the achievements: a game is there, after each frame, while it rests, before it goes; and what is kept beside a state. Port: the kind of controller. Stays: the core cannot be unloaded, it would wait for itself forever
+        public Action Loaded, Each, Rested, Leaving, Restarted; public Func<byte[]> Aside; public Func<byte[], bool> Ready, Quiet; public Action<byte[]> Astate; public int Port; public bool Stays, Ear;       // for the achievements: a game is there, after each frame, while it rests, before it goes; and what is kept beside a state. Port: the kind of controller. Stays: the core cannot be unloaded, it would wait for itself forever
         public volatile bool Fast, Changed, BetterHud, Sharper; public int Watched; public double Aspect = 4 / 3.0; public double Fps; public long Frames; public double Rate, Fill;
         // The latest picture: in Picture, or on the graphics card when Hard. Then it is TexWide by TexHigh there, and Wide by High of it are used.
         public readonly object Gate = new object(); public byte[] Picture = new byte[0]; public int Wide, High, Pitch, Fresh; public PixelFormat Format = PixelFormats.Bgr555; public volatile bool Hard; public IntPtr View; public int TexWide, TexHigh; public bool Flip;
@@ -228,11 +228,11 @@ namespace Lounge
         void Warm() { if (heavy) while (Frames < 30 && !stop) Frame(); }
         public bool Keep(int slot)
         {
-            bool ok = false; return Do(() => { Warm(); int n = (int)F<SizeCall>("retro_serialize_size")(); if (n == 0) return; var b = new byte[n]; var pin = GCHandle.Alloc(b, GCHandleType.Pinned); try { ok = F<KeepCall>("retro_serialize")(pin.AddrOfPinnedObject(), (UIntPtr)n); } finally { pin.Free(); } if (!ok) return; Write(StateFile(slot), b); var more = Aside == null ? null : Aside(); if (more != null) Write(StateFile(slot) + ".goals", more); else if (File.Exists(StateFile(slot) + ".goals")) File.Delete(StateFile(slot) + ".goals"); }) && ok;
+            bool ok = false; return Do(() => { Warm(); int n = (int)F<SizeCall>("retro_serialize_size")(); if (n == 0) return; var b = new byte[n]; var pin = GCHandle.Alloc(b, GCHandleType.Pinned); try { for (int again = 0; again < 6; again++) { ok = F<KeepCall>("retro_serialize")(pin.AddrOfPinnedObject(), (UIntPtr)n); if (!ok || Quiet == null || Quiet(b)) break; for (int i = 0; i < 6 && !stop; i++) Frame(); } } finally { pin.Free(); } if (!ok) return; Write(StateFile(slot), b); var more = Aside == null ? null : Aside(); if (more != null) Write(StateFile(slot) + ".goals", more); else if (File.Exists(StateFile(slot) + ".goals")) File.Delete(StateFile(slot) + ".goals"); }) && ok;
         }
         public bool Fetch(int slot)
         {
-            bool ok = false; string f = StateFile(slot); return File.Exists(f) && Do(() => { Warm(); var b = File.ReadAllBytes(f); var pin = GCHandle.Alloc(b, GCHandleType.Pinned); try { ok = F<KeepCall>("retro_unserialize")(pin.AddrOfPinnedObject(), (UIntPtr)b.Length); } finally { pin.Free(); } if (ok && Astate != null) Astate(File.Exists(f + ".goals") ? File.ReadAllBytes(f + ".goals") : null); }) && ok;
+            bool ok = false; string f = StateFile(slot); return File.Exists(f) && Do(() => { Warm(); var b = File.ReadAllBytes(f); if (Ready != null && !Ready(b)) return; var pin = GCHandle.Alloc(b, GCHandleType.Pinned); try { ok = F<KeepCall>("retro_unserialize")(pin.AddrOfPinnedObject(), (UIntPtr)b.Length); } finally { pin.Free(); } if (ok && Astate != null) Astate(File.Exists(f + ".goals") ? File.ReadAllBytes(f + ".goals") : null); }) && ok;
         }
         public bool Reset() { return Do(() => { F<Plain>("retro_reset")(); if (Restarted != null) Restarted(); }); }
         public int Discs(out int now) { int n = 0, at = 0; Do(() => n = Inside.co_discs(out at)); now = at; return n; }
