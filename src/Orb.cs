@@ -159,10 +159,10 @@ namespace Lounge
         }
     }
 
-    // A small glass eye beside each choice. It lights up with the selection.
+    // A small glass bead beside each choice. It lights up with the selection.
     class Pod : Canvas
     {
-        readonly Ellipse fire, eye; public const double D = 78;
+        readonly Ellipse fire; public const double D = 78;
         public Pod()
         {
             IsHitTestVisible = false; Func<double, double, double, double, Brush, Ellipse> e = (cx, cy, w, h, b) => { var x = new Ellipse { Width = w, Height = h, Fill = b }; Children.Add(Ui.At(x, cx - w / 2, cy - h / 2)); return x; };
@@ -170,7 +170,7 @@ namespace Lounge
             e(-3, 4, D * 1.12, D * 1.06, Ui.B(60, 90, 200, 40)); e(0, 0, D, D, glass);
             var hot = new RadialGradientBrush(); hot.GradientStops.Add(new GradientStop(Color.FromArgb(255, 255, 246, 150), 0)); hot.GradientStops.Add(new GradientStop(Color.FromArgb(235, 238, 190, 34), .4)); hot.GradientStops.Add(new GradientStop(Color.FromArgb(0, 170, 200, 10), 1)); hot.Freeze();
             fire = e(0, 0, D * .92, D * .92, hot); fire.Opacity = 0;
-            eye = e(2, 3, 22, 22, Ui.B(230, 2, 10, 0)); eye.Stroke = Ui.B(200, 120, 220, 60); eye.StrokeThickness = 2.5; e(-14, -19, 20, 10, Ui.B(110, 230, 255, 200));
+            e(-14, -19, 20, 10, Ui.B(110, 230, 255, 200));
         }
         public void Light(bool on) { Ui.To(fire, OpacityProperty, on ? 1 : 0, on ? 140 : 260); }
     }
