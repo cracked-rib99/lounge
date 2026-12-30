@@ -1,6 +1,6 @@
 # Lounge
 
-A fullscreen, controller-first game launcher for this PC, styled after the original Xbox dashboard. One native `Lounge.exe`, no services, nothing running in the background.
+A fullscreen, controller-first game launcher for Windows, styled after the original Xbox dashboard. One native `Lounge.exe`, no services, nothing running in the background.
 
 ## Where games come from
 
@@ -203,5 +203,7 @@ Lounge stands on the work of others. Thank you to:
 
 **Services**
 - [RetroAchievements](https://retroachievements.org), [TheGamesDB](https://thegamesdb.net), Steam, GOG and Discord.
+
+Lounge's own code is under the MIT licence (`LICENSE`). The parts named above keep their own licences, and the logos are not covered by it.
 
 Lounge is a fan project. It is not made, approved or supported by Microsoft, Sony, Nintendo, Sega, Atari, SNK, Valve, GOG, Electronic Arts, Epic Games, Ubisoft, Discord or anyone else named here. All names, logos and box art belong to their owners. Lounge comes without games, BIOS files or keys.
