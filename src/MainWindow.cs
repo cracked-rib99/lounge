@@ -21,7 +21,7 @@ using Path = System.IO.Path;
 [assembly: AssemblyProduct("Lounge")]
 [assembly: AssemblyDescription("Fullscreen game launcher")]
 [assembly: AssemblyCompany("Personal build")]
-[assembly: AssemblyVersion("2.2.1.0")]
+[assembly: AssemblyVersion("2.3.0.0")]
 
 namespace Lounge
 {
