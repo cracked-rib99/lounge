@@ -95,7 +95,7 @@ namespace Lounge
         public void AddMenu()
         {
             Sound.Ok(); menu.Show("Add games", "Your files stay where they are. Lounge only remembers them.", () => new List<MenuItemDef> {
-                I("One game", () => Browse("Pick the game", null, Consoles.Playable, Picked), "Any PC or console game", true), I("A folder of games", PickConsole, "For one console", true), I("Consoles and emulators", ConsolesMenu, null, true) });
+                I("One game", () => Browse("Pick the game", null, Consoles.Playable, Picked), "Any PC or console game", true), I("A folder of games", PickConsole, "For one console", true) });
         }
         void PickConsole()
         {
@@ -142,7 +142,7 @@ namespace Lounge
         // ---- consoles and their emulators
         void ConsolesMenu()
         {
-            menu.Show("Consoles and emulators", "", () => { var set = Store.Config().Consoles; return Consoles.All.AsEnumerable().Reverse().OrderBy(k => set.Any(c => c.Name == k.Name) ? 0 : 1).Select(k => { var c = set.FirstOrDefault(x => x.Name == k.Name); return I(k.Name, () => ConsoleMenu(k), Player.On(k.Name) ? "Lounge" : c != null && PlayedBy(c) != null ? PlayedBy(c) : NoCore(k.Name) ? "Download" : c == null ? "" : "No emulator", true); }).ToList(); });
+            menu.Show("Consoles", "Choose one for its settings, its games and what plays them.", () => { var set = Store.Config().Consoles; return Consoles.All.AsEnumerable().Reverse().OrderBy(k => set.Any(c => c.Name == k.Name) ? 0 : 1).Select(k => { var c = set.FirstOrDefault(x => x.Name == k.Name); return I(k.Name, () => ConsoleMenu(k), Player.On(k.Name) ? "Lounge" : c != null && PlayedBy(c) != null ? PlayedBy(c) : NoCore(k.Name) ? "Download" : c == null ? "" : "No emulator", true); }).ToList(); });
         }
         static string PlayedBy(ConsoleConfig c) { string e = Environment.ExpandEnvironmentVariables(c.Exe ?? ""); return e == "" ? null : File.Exists(e) ? System.IO.Path.GetFileNameWithoutExtension(e) : "Missing"; }
         // Where the emulators for the consoles without a core are to be had.

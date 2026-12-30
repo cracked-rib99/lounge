@@ -546,7 +546,7 @@ namespace Lounge
         public void SystemMenu()
         {
             menu.CloseAll(); Sound.Ok();
-            menu.Show("Settings", Visible.Count + " games", () =>
+            menu.Show("Settings", "", () =>
             {
                 var m = new List<MenuItemDef>();
                 if (runner.Current != null && runner.Seen)
@@ -554,14 +554,13 @@ namespace Lounge
                     m.Add(I("Return to game", () => runner.Resume(), null)); m.Add(I("Quit game", () => { var name = runner.Current.Title; Toast(runner.Quit(false) ? "Asked " + name + " to close" : name + " has no window to close. Try Force quit."); }));
                     m.Add(I("Force quit", () => Confirm("Force quit " + runner.Current.Title + "?", "Anything not saved will be lost.", "Force quit", () => runner.Quit(true)), null, true));
                 }
-                m.Add(I("Add games", AddMenu, null, true));
-                m.Add(I("Library", LibraryMenu, null, true));
-                m.Add(I("Cores and emulators", PlayersMenu, Cores.Busy ? "Working" : null, true));
-                m.Add(I("Accounts", AccountsMenu, null, true));
+                m.Add(I("Game library and cores", LibraryMenu, Cores.Busy ? "Working" : Visible.Count + " games", true));
+                m.Add(I("Controllers", PadSettings, null, true));
                 m.Add(I("Notifications", NewsMenu, Store.Settings.Notices ? "On" : "Off", true));
+                m.Add(I("Accounts", AccountsMenu, null, true));
                 m.Add(I("Sounds", SoundMenu, null, true));
                 m.Add(I("Start-up and screensaver", StartMenu, null, true));
-                m.Add(I("More", MoreMenu, Frames.On ? "Recording" : null, true));
+                m.Add(I("Advanced", MoreMenu, Frames.On ? "Recording" : null, true));
                 return m;
             });
         }
@@ -574,9 +573,14 @@ namespace Lounge
         void PlayersMenu()
         {
             menu.Show("Cores and emulators", "What plays the games of old consoles.", () => new List<MenuItemDef> {
-                I("Cores", CoresMenu, Cores.Busy ? "Working" : Player.Kinds.Count(Cores.Here) + " of " + Player.Kinds.Length, true), I("Emulators", EmulatorsMenu, null, true),
+                I("Consoles", ConsolesMenu, "What plays each one", true), I("Cores", CoresMenu, Cores.Busy ? "Working" : Player.Kinds.Count(Cores.Here) + " of " + Player.Kinds.Length, true), I("Emulators", EmulatorsMenu, null, true), Firm(),
                 I("Automatic game settings", () => { Store.Settings.AutoGames = !Store.Settings.AutoGames; Store.SaveSettings(); if (Store.Settings.AutoGames) UpdateGames(false); }, Store.Settings.AutoGames ? "On" : "Off", true),
                 I("Update game settings", () => UpdateGames(true), AutoGames.Busy ? "Updating" : AutoGames.When == 0 ? "Never" : Ui.Ago(AutoGames.When), true) });
+        }
+        void PadSettings()
+        {
+            menu.Show("Controllers", "", () => new List<MenuItemDef> {
+                I("Controller buttons", PadsMenu, "For each console", true), I("Home button", () => { Store.Settings.Home = !Store.Settings.Home; Store.SaveSettings(); }, Store.Settings.Home ? "Opens the overlay" : "Left alone", true) });
         }
         void AccountsMenu()
         {
@@ -586,8 +590,7 @@ namespace Lounge
         }
         void MoreMenu()
         {
-            menu.Show("More", "", () => new List<MenuItemDef> {
-                I("Home button", () => { Store.Settings.Home = !Store.Settings.Home; Store.SaveSettings(); }, Store.Settings.Home ? "Opens the overlay" : "Left alone", true),
+            menu.Show("Advanced", "", () => new List<MenuItemDef> {
                 I("Update anti-cheat list", UpdateAntiCheat, AntiCheat.Busy ? "Updating" : AntiCheat.When == 0 ? "Built-in copy" : Ui.Ago(AntiCheat.When)), I("Record stutter", RecordFrames, Frames.On ? "Recording" : "30 seconds") });
         }
         void UpdateAntiCheat()

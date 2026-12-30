@@ -64,12 +64,13 @@ namespace Lounge
     {
         void EmulatorsMenu()
         {
-            menu.Show("Emulators", "Their settings, features and system files.", () =>
+            menu.Show("Emulators", "The settings and features of the separate programs.", () =>
             {
-                var m = EmuSettings.Present().Select(p => I(EmuSettings.Title(Emulator.Name(p.Key)), () => EmuMenu(p.Key), string.Join(", ", p.Value), true)).ToList(); int gone = Firmware.All().Count(f => f.Need && !f.There);
-                m.Add(I("Controller buttons", PadsMenu, null, true)); m.Add(I("BIOS and system files", () => FirmMenu(null), gone == 0 ? "All there" : gone + " missing", true)); m.Add(I("Consoles and emulators", ConsolesMenu, null, true)); return m;
+                var m = EmuSettings.Present().Select(p => I(EmuSettings.Title(Emulator.Name(p.Key)), () => EmuMenu(p.Key), string.Join(", ", p.Value), true)).ToList();
+                if (m.Count == 0) m.Add(I("No emulator is chosen yet", () => { menu.Back(); ConsolesMenu(); }, "Consoles", true)); return m;
             });
         }
+        MenuItemDef Firm() { int gone = Firmware.All().Count(f => f.Need && !f.There); return I("BIOS and system files", () => FirmMenu(null), gone == 0 ? "All there" : gone + " missing", true); }
         public void EmuMenu(string exe)
         {
             string name = EmuSettings.Title(Emulator.Name(exe)); var plays = EmuSettings.Present().Where(p => p.Key.Equals(exe, StringComparison.OrdinalIgnoreCase)).SelectMany(p => p.Value).ToList(); var main = EmuSettings.Files(exe)[0];

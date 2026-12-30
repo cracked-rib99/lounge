@@ -90,10 +90,10 @@ namespace Lounge
         }
         void NoticeList()
         {
-            Notices.Unseen = 0; page[0].Reload(); menu.Show("Notifications", Notices.All.Count == 0 ? "Nothing yet. They are kept here until Lounge closes." : "Kept here until Lounge closes.", () =>
+            Notices.Unseen = 0; page[0].Reload(); menu.Show("Recent notifications", Notices.All.Count == 0 ? "Nothing yet. They are kept here until Lounge closes." : "Kept here until Lounge closes.", () =>
             {
                 var m = Notices.All.Select(n => I(n.Text == "" ? n.Title : n.Title + ": " + n.Text, () => { if (n.Open != null) { menu.CloseAll(); n.Open(); } }, Notices.Ago(n.When), true)).ToList();
-                if (m.Count > 0) m.Add(I("Clear the list", () => Notices.All.Clear(), null, true)); m.Add(I("Settings", NewsMenu, null, true)); return m;
+                m.Add(m.Count > 0 ? I("Clear the list", () => Notices.All.Clear(), null, true) : I("Back", () => menu.Back(), null, true)); return m;
             });
         }
     }

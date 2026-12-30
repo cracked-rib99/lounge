@@ -15,7 +15,7 @@ namespace Lounge
         public void ExtrasMenu()
         {
             menu.CloseAll(); menu.Show("Extras", "", () => new List<MenuItemDef> {
-                I("Surprise me", () => Surprise(null)), I("Collections", ShelvesMenu, Shelves.All.Count == 0 ? "" : Shelves.All.Count.ToString(), true), I("Achievements", () => Go(6)), I("Notifications", NoticeList, Notices.Unseen > 0 ? Notices.Unseen + " new" : "", true), I("Pictures", () => Go(4)), I("Play history", () => Go(5)), I("Save data", () => OpenSaves(null)) });
+                I("Surprise me", () => Surprise(null)), I("Collections", ShelvesMenu, Shelves.All.Count == 0 ? "" : Shelves.All.Count.ToString(), true), I("Achievements", () => Go(6)), I("Recent notifications", NoticeList, Notices.Unseen > 0 ? Notices.Unseen + " new" : "", true), I("Pictures", () => Go(4)), I("Play history", () => Go(5)), I("Save data", () => OpenSaves(null)) });
         }
 
         // ---- a game picked by chance. Ones never played come up more often.
@@ -97,10 +97,11 @@ namespace Lounge
 
         void LibraryMenu()
         {
-            menu.Show("Library", Visible.Count + " games", () => { int bare = All.Count(g => g.Cover == null && Consoles.Of(g.Platform) == null); var m = new List<MenuItemDef> {
-                I("Sort by", () => ((ListPage)page[1]).NextSort(), Store.Settings.Sort, true), I("Rescan library", () => { Toast("Looking for games"); Rescan(true); }), I("Hidden games", () => { Store.Settings.ShowHidden = !Store.Settings.ShowHidden; Store.SaveSettings(); Changed(); }, Store.Settings.ShowHidden ? "Shown" : "Not shown", true),
-                I("Ready to play", ReadyMenu, Unready() == 0 ? "All ready" : Unready() + " games cannot start", true), I("Copy saves after playing", () => { Store.Settings.Backups = !Store.Settings.Backups; Store.SaveSettings(); }, Store.Settings.Backups ? "On" : "Off", true) };
-                if (bare > 0) m.Insert(2, I("Find missing covers", () => Confirm("Find " + bare + " missing covers?", "This looks them up online: GOG games by their ID on GOG, the rest by title in the Steam store search.", "Search online", FindCovers), bare.ToString(), true)); return m; });
+            menu.Show("Game library and cores", Visible.Count + " games", () => { int bare = All.Count(g => g.Cover == null && Consoles.Of(g.Platform) == null); var m = new List<MenuItemDef> {
+                I("Add games", AddMenu, null, true), I("Cores and emulators", PlayersMenu, Cores.Busy ? "Working" : null, true), I("Ready to play", ReadyMenu, Unready() == 0 ? "All ready" : Unready() + " games cannot start", true),
+                I("Rescan library", () => { Toast("Looking for games"); Rescan(true); }), I("Sort by", () => ((ListPage)page[1]).NextSort(), Store.Settings.Sort, true), I("Hidden games", () => { Store.Settings.ShowHidden = !Store.Settings.ShowHidden; Store.SaveSettings(); Changed(); }, Store.Settings.ShowHidden ? "Shown" : "Not shown", true),
+                I("Copy saves after playing", () => { Store.Settings.Backups = !Store.Settings.Backups; Store.SaveSettings(); }, Store.Settings.Backups ? "On" : "Off", true) };
+                if (bare > 0) m.Insert(4, I("Find missing covers", () => Confirm("Find " + bare + " missing covers?", "This looks them up online: GOG games by their ID on GOG, the rest by title in the Steam store search.", "Search online", FindCovers), bare.ToString(), true)); return m; });
         }
         void StartMenu()
         {
