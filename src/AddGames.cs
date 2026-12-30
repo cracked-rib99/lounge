@@ -159,6 +159,7 @@ namespace Lounge
                 string[] site; if (own == null && PlayedBy(c) == null && Sites.TryGetValue(k.Name, out site)) m.Insert(0, I("Get " + site[0], () => { try { if (!test) global::System.Diagnostics.Process.Start("https://" + site[1] + "/"); Toast("Its page is open in your browser. Come back here to choose the emulator"); } catch (global::System.ComponentModel.Win32Exception) { Toast("Open " + site[1] + " in your browser"); } }, site[1], true));
                 if (Player.Has(k.Name)) m.Insert(0, I("Played by", () => { if (Player.Now != null) { Toast("Quit the game first"); return; } bool on = Player.On(k.Name); if (on && PlayedBy(c) == null) { Toast("There is no other emulator set for " + k.Name); return; } Player.Use(k.Name, !on); Rescan(false); }, Player.On(k.Name) ? "Lounge" : PlayedBy(c) == "mednafen" ? "Mednafen" : PlayedBy(c) ?? "None yet", true));
                 if (Stage.Can(k.Name) || Player.On(k.Name)) m.Insert(1, I("Picture", () => Stage.Frame(k.Name, !Stage.Framed(k.Name)), Stage.Say(k.Name), true));
+                if (own != null) m.Add(I("Save data", () => OpenSaves(k.Name)));
                 foreach (var f in c.Folders) { string dir = f; m.Add(I(dir, () => Confirm("Stop using this folder?", dir + "\nIts games leave the list. No files are deleted.", "Stop using it", () => { var x = Store.Console(k.Name); x.Folders.Remove(dir); if (SaveConsole(x)) Rescan(true); }), "Remove", true)); }
                 return m;
             });

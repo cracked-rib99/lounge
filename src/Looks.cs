@@ -41,6 +41,12 @@ namespace Lounge
                 Glow = a, Rim = C(0xB4BDC4), Cap = C(0xDDE3E7), Hair = C(accent, 60), Shade = C(0xE6EAED, 214), Sheet1 = C(0xFFFFFF), Sheet2 = C(0xEDF0F2), Back = new[] { C(b0), C(b1), C(b2) }, Round = round, Shell = C(shell), Print = C(print), Far = far, Near = near, Badge = badge, Font = font };
         }
 
+        // The save data screen: the grey mist of the PlayStation 2's browser.
+        public static readonly Look Browser = Dark("Browser", 0xC4D2EC, 0x3A435A, 0x1A2031, 0x98A3BA, 0x4E5970, 0x141926, .3, 0x2A3144, 0x141926,
+            p => { p.Fog(960, 420, 900, C(0xD8E2F4, 70)); p.Fog(250, 900, 620, C(0xAFC0DE, 60)); p.Fog(1700, 860, 560, C(0x93A6CC, 60)); p.Fog(1560, 120, 420, C(0xE6EDFA, 50)); },
+            p => { p.Fog(420, 300, 300, C(0xF2F6FF, 34)); p.Fog(1180, 780, 360, C(0xE6EEFF, 30)); p.Fog(1640, 420, 240, C(0xFFFFFF, 28)); p.Fog(700, 960, 260, C(0xDDE8FF, 30)); },
+            p => { p.Plate(104, 132, 10, C(0x232A3A)); p.Plate(80, 62, 5, C(0x9FB2D8), 0, -22); for (int i = 0; i < 4; i++) p.Plate(62, 4, 1, C(0x0C101A), 0, 28 + i * 9); }, "Segoe UI Variable Display, Segoe UI Light, Segoe UI");
+
         static Dictionary<string, Look> all;
         public static Look For(string platform)
         {

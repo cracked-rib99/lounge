@@ -269,13 +269,13 @@ namespace Lounge
         public static bool OnScreen;                             // tests only: use the real screen and focus
         public MainWindow(bool test)
         {
-            this.test = test; Title = "Lounge"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; Background = Brushes.Black;
+            this.test = test; SaveShelf.Locked = test; Title = "Lounge"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; Background = Brushes.Black;
             WindowStartupLocation = WindowStartupLocation.Manual; UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
             if (test) { if (OnScreen) { Left = Top = 0; Width = SystemParameters.PrimaryScreenWidth; Height = SystemParameters.PrimaryScreenHeight; } else { Left = -9000; Top = 0; Width = Big ? SystemParameters.PrimaryScreenWidth : 1920; Height = Big ? SystemParameters.PrimaryScreenHeight : 1080; ShowActivated = false; if (Scanlines.As != null) SourceInitialized += (s, e) => { var m = PresentationSource.FromVisual(this).CompositionTarget.TransformFromDevice; Width = Scanlines.As[0] * m.M11; Height = Scanlines.As[1] * m.M22; }; } ShowInTaskbar = false; runner.DryRun = true; Sound.Mute = true; Ui.NoAnim = true; }
             else { Left = 0; Top = 0; Width = SystemParameters.PrimaryScreenWidth; Height = SystemParameters.PrimaryScreenHeight; }
             root.Children.Add(new Backdrop { IsHitTestVisible = false }); root.Children.Add(scenery);
             var orbs = new Canvas { IsHitTestVisible = false }; orbs.Children.Add(Orb); orbs.Children.Add(badge); root.Children.Add(intro.Veil); root.Children.Add(orbs); root.Children.Add(burst); root.Children.Add(intro.Sparks);
-            page = new Page[] { new HubPage(this), new ListPage(this), new SearchPage(this), new SystemsPage(this), new PicturesPage(this), new HistoryPage(this), new AchievementsPage(this) };
+            page = new Page[] { new HubPage(this), new ListPage(this), new SearchPage(this), new SystemsPage(this), new PicturesPage(this), new HistoryPage(this), new AchievementsPage(this), new SavesPage(this) };
             foreach (var p in page) { p.Visibility = Visibility.Hidden; pages.Children.Add(p); }
             root.Children.Add(pages);
 
@@ -351,7 +351,7 @@ namespace Lounge
             var g = runner.Current; if (over.Open) return true; if (g == null || !runner.Seen) return false;
             EndStarting(); panel.Close(); Wear(Look.For(g.Platform)); over.Show(g, playingSince); return true;
         }
-        Look Own { get { return tab == 1 ? ((ListPage)page[1]).Worn : Look.Xbox; } }     // what the open page wears
+        Look Own { get { return tab == 1 ? ((ListPage)page[1]).Worn : tab == 7 ? Look.Browser : Look.Xbox; } }     // what the open page wears
 
         // Dresses the whole screen for a platform.
         readonly Scenery scenery = new Scenery(); readonly Badge badge = new Badge();
@@ -389,6 +389,8 @@ namespace Lounge
         void PlaceOrb(int ms = 620) { clock.Size(tab == 0 ? 1.3 : 1, ms); Ui.To(corner, TranslateTransform.YProperty, tab == 0 ? 22 : 0, ms); if (tab == 0) MoveOrb(480, 540, 470, ms); else MoveOrb(156, 118, 80, ms); }
         void EndStarting() { if (starting.Visibility != Visibility.Visible) return; if (stage.Holding) stage.LetGo(false); starting.Visibility = Visibility.Collapsed; pages.Visibility = hints.Visibility = Visibility.Visible; Wear(Own); PlaceOrb(); HoldSign(); Hear(); page[tab].Arrive(); }
 
+        public bool GameOn { get { return runner.Current != null || Player.Now != null; } }
+        public void OpenSaves(string console) { ((SavesPage)page[7]).Want = console; Go(7); }
         public Game Playing { get { return runner != null && runner.Seen ? runner.Current : null; } }      // the game that runs, also while Lounge is in front
         void Status()
         {
@@ -419,7 +421,7 @@ namespace Lounge
         public void OpenList(string filter, int from = 0) { var l = (ListPage)page[1]; l.From = from; l.Showing = true; l.Open(filter); Go(1); }
         public void Go(int n)
         {
-            bool moved = page[n].Visibility != Visibility.Visible || n != tab; tab = n; menu.CloseAll(); var list = (ListPage)page[1]; list.Showing = n == 1; Wear(n == 1 ? list.Worn : Look.Xbox); PlaceOrb(); HoldSign();
+            bool moved = page[n].Visibility != Visibility.Visible || n != tab; tab = n; menu.CloseAll(); var list = (ListPage)page[1]; list.Showing = n == 1; Wear(Own); Bare(n == 7); PlaceOrb(); HoldSign();
             for (int i = 0; i < page.Length; i++) if (i == n) { page[i].BeginAnimation(OpacityProperty, null); page[i].Visibility = Visibility.Visible; } else page[i].Visibility = Visibility.Hidden;      // at once: fading a whole page out makes the screen wait, and the next one is coming in anyway
             page[n].Entered(); if (moved) page[n].Arrive(); Hear(); ShowHints(); if (moved) Ui.From(hints, OpacityProperty, 0, 1, 300, 260);
         }
@@ -672,7 +674,7 @@ namespace Lounge
                 return hits.Count == 0 ? "TheGamesDB has nothing by that name" : null;
             });
         }
-        void Confirm(string t, string s, string yes, Action run) { menu.Show(t, s, () => new List<MenuItemDef> { I("Cancel", () => menu.Back(), null, true), I(yes, run) }); }
+        public void Confirm(string t, string s, string yes, Action run) { menu.Show(t, s, () => new List<MenuItemDef> { I("Cancel", () => menu.Back(), null, true), I(yes, run) }); }
         void Shutdown(string how) { if (!test) Process.Start(new ProcessStartInfo("shutdown.exe", how + " /t 0") { CreateNoWindow = true, UseShellExecute = false }); }
         void ToggleStartup()
         {
@@ -762,6 +764,7 @@ namespace Lounge
                 else if (s == "mixer") { bool q; Mixer.Pretend = false; int v = Mixer.Get("Discord", out q); Mixer.Pretend = true; Store.Log("Test: Discord " + (v >= 0 ? "found" : "missing")); }      // reads the real one, changes nothing
                 else if (s.StartsWith("mixer:")) { bool q; Mixer.Pretend = false; string app = s.Substring(6); int a = Mixer.Get(app, out q); Mixer.Set(app, 30, true); int b = Mixer.Get(app, out q); Mixer.Set(app, a, false); Mixer.Pretend = true; Store.Log("Test: " + app + " " + a + ", then " + b + (q ? " muted" : "")); }      // only for a helper of the test
                 else if (s == "pads") PadArt.Proof(dir);
+                else if (s.StartsWith("cards:")) { SaveShelf.System = s.Substring(6); SaveShelf.Locked = false; }
                 else if (s == "coresdone") { while (Cores.Busy) await Task.Delay(50); await Task.Delay(300); Store.Log("cores: " + string.Join(" | ", Player.Kinds.Select(u => u.File + " " + Cores.Say(u) + " " + Cores.Built(u) + (Cores.HasOld(u) ? " +old" : "")))); }
                 else if (s == "hints") { var c = Player.Now.core; Store.Log("Buttons: " + string.Join("; ", c.Hints) + " | " + c.Frames + " frames"); }
                 else if (s.StartsWith("hold:")) { var v = s.Split(':'); await Task.Run(() => Player.Now.Hold(int.Parse(v[1]), int.Parse(v[2]))); }
@@ -809,6 +812,7 @@ namespace Lounge
                 else if (s.StartsWith("note:")) Store.Log(s.Substring(5) + ": " + string.Join(", ", All.GroupBy(g => g.Platform).Select(x => x.Key + " " + x.Count())));
                 else if (s == "keyboard") { var k = OwnedWindows.Count + Application.Current.Windows.Count; Store.Log("windows " + k + ", naming " + naming.Open); }
                 else if (s.StartsWith("list:")) OpenList(s.Substring(5));
+                else if (s.StartsWith("saves:")) OpenSaves(s.Length > 6 ? s.Substring(6) : null);
                 else if (s.StartsWith("pick:")) { menu.CloseAll(); Picked(s.Substring(5)); }
                 else if (s.StartsWith("press:")) { var c = pads.Catch; if (c == null) throw new ArgumentException("nothing waits for a button"); pads.Catch = null; c(s.Substring(6)); }
                 else if (s.StartsWith("name:")) naming.Set(s.Substring(5));
