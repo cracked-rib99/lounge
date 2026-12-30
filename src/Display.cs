@@ -135,7 +135,7 @@ return float4(c * level, 1); }";
         Sharpen sharp; Neural art; ulong doing; bool sharpened, noSharp, noArt;
         void Enlarge(Core c)
         {
-            if (!c.Hard || device == IntPtr.Zero) return; bool on = c.BetterHud && !noArt; Inside.co_hud(on ? 1 : 0); if (!on) { if (art != null) art.Stop(); return; }
+            if (!c.Hard || device == IntPtr.Zero) return; Inside.co_far(c.FarPlain ? 1 : 0); bool on = c.BetterHud && !noArt; Inside.co_hud(on ? 1 : 0); if (!on) { if (art != null) art.Stop(); return; }
             try
             {
                 if (!Neural.Ready) return; if (art == null) art = new Neural(); if (!art.Working) { int w, h; var from = Inside.co_hud_next(out w, out h, out doing); if (from == IntPtr.Zero) return; art.Take(device, context, from, w, h); }

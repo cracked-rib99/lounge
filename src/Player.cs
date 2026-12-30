@@ -92,10 +92,13 @@ namespace Lounge
         // Lounge's own, kept and shown like those of the core. The first value is the usual one.
         const string Hud = "lounge_hud", Edges = "lounge_sharpen";
         static readonly Core.Choice[] none = { }, ours = { new Core.Choice { Key = Hud, Text = "AI HUD", Values = new[] { "enabled", "disabled" } }, new Core.Choice { Key = Edges, Text = "Sharpening", Values = new[] { "enabled", "disabled" } } };
-        static Core.Choice[] Ours(Unit u) { return u.File == "pcsx2" || u.File == "dolphin" || u.File == "xemu" || u.File == "ppsspp" || u.File == "flycast" ? ours : none; }
+        // Scarface blurs what is far away with a copy of the picture at half the console's size. Beside the finer picture of today that looks like blocks, so it is left out.
+        const string Far = "lounge_scarface_blur"; static readonly Core.Choice[] ours2 = ours.Concat(new[] { new Core.Choice { Key = Far, Text = "Scarface distance blur", Values = new[] { "disabled", "enabled" } } }).ToArray();
+        static bool Blurs(Game g) { return g != null && g.Platform == "PlayStation 2" && global::System.Text.RegularExpressions.Regex.IsMatch(g.Title + " " + Path.GetFileName(g.Rom), "Scarface", global::System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
+        static Core.Choice[] Ours(Unit u) { return u.File == "pcsx2" ? ours2 : u.File == "dolphin" || u.File == "xemu" || u.File == "ppsspp" || u.File == "flycast" ? ours : none; }
         static bool Knows(Player n, Core.Choice c) { return n.core.Choices.Any(x => x.Key == c.Key) || Ours(n.unit).Any(x => x.Key == c.Key); }
         // Tells the game's thread, which asks for every picture.
-        volatile int slack = Slack.Usual, extra; internal void Look() { slack = Slack.All; extra = Slack.Extra(unit, Game); if (Ours(unit).Length == 0) return; core.BetterHud = Value(Hud, Game) != "disabled"; core.Sharper = Value(Edges, Game) != "disabled"; }
+        volatile int slack = Slack.Usual, extra; internal void Look() { slack = Slack.All; extra = Slack.Extra(unit, Game); if (Ours(unit).Length == 0) return; core.BetterHud = Value(Hud, Game) != "disabled"; core.Sharper = Value(Edges, Game) != "disabled"; core.FarPlain = Blurs(Game) && Value(Far, Game) != "enabled"; }
         static List<Core.Choice> Fitting(List<Core.Choice> l) { if (l != null) foreach (var c in l) { string[] fit; if (Fit.TryGetValue(c.Key, out fit)) { var v = fit.Where(x => c.Values.Contains(x)).ToArray(); if (v.Length > 0) c.Values = v; } } return l; }
         // Some options are only read when a game starts. until: what those had then, once they are changed.
         readonly Dictionary<string, string> until = new Dictionary<string, string>(); const string Later = "This takes effect when the game starts again";
@@ -235,7 +238,7 @@ namespace Lounge
             k.Tools.Add(new Emulator.Tool { Text = "Smooth picture", Show = () => Store.Settings.SmoothCore ? "On" : "Off", Run = () => { Store.Settings.SmoothCore = !Store.Settings.SmoothCore; Store.SaveSettings(); } });
             if (Scanlines.Fits) k.Tools.Add(new Emulator.Tool { Text = "Scanlines", Show = () => Scanlines.Say, Run = Scanlines.Turn });
             if (Shapes(platform)) { k.Tools.Add(new Emulator.Tool { Text = "Picture shape", Show = () => Shape2(platform), Run = () => { string t = Widen(platform); if (t != null && Told != null) Told(t); } }); k.Tools.Add(new Emulator.Tool { Text = "Side art", Show = () => Store.Settings.SideArt ? "On" : "Off", Run = () => { Store.Settings.SideArt = !Store.Settings.SideArt; Store.SaveSettings(); } }); }
-            var now = Now; if (now != null && now.unit == u) foreach (var c in u.Main.Select(m => Fitting(now.core.Choices).Concat(Ours(u)).FirstOrDefault(x => x.Key == m)).Where(x => x != null)) { var o = c; k.Tools.Add(new Emulator.Tool { Text = Title(o), Show = () => Say(o), Run = () => Next(o) }); }
+            var now = Now; if (now != null && now.unit == u) foreach (var c in (Blurs(now.Game) ? u.Main.Concat(new[] { Far }) : u.Main).Select(m => Fitting(now.core.Choices).Concat(Ours(u)).FirstOrDefault(x => x.Key == m)).Where(x => x != null)) { var o = c; k.Tools.Add(new Emulator.Tool { Text = Title(o), Show = () => Say(o), Run = () => Next(o) }); }
             int disc = 0, discs = now != null && now.unit == u ? now.core.Discs(out disc) : 0; if (discs > 1) k.Tools.Add(new Emulator.Tool { Text = "Disc", Show = () => { var p = n(); int at = 0; if (p != null) p.core.Discs(out at); return (at + 1) + " of " + discs; }, Run = () => { var p = n(); int at; if (p != null) { p.core.Discs(out at); p.core.Disc((at + 1) % discs); } } });
             k.Tools.Add(new Emulator.Tool { Text = "Reset the console", Ask = true, Run = () => { if (n() != null) n().core.Reset(); } }); return k;
         }

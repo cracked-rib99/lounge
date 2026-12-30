@@ -117,7 +117,20 @@ OUT int co_hud_count(void) { return count; }
 /* For the log: how many flat textures there were in all, and why the others stayed as they are. */
 OUT void co_hud_why(int *to) { int i, n = 0; for (i = 0; i < ARTS; i++) if (arts[i].seen) n++; to[0] = n; memcpy(to + 1, &why, sizeof why); }
 
-static void STDMETHODCALLTYPE draw_indexed(ID3D11DeviceContext *c, UINT n, UINT s, INT b) { now_draw.n = n; now_draw.start = s; now_draw.base = b; now_draw.indexed = 1; ID3D11ShaderResourceView *old = swap(); real->DrawIndexed(who, n, s, b); back(old); }
+/* Some games blur what is far away: a copy of the picture at half its size, laid over everything beyond some distance. It is as coarse as on the console, which shows in blocks beside
+   a picture drawn four times as fine. Without that one step the distance is as sharp as the rest. Known by: many flat strips, only over what is farther, nothing written to the depth, a source of exactly half the size. */
+static volatile int far_plain; OUT void co_far(int plain) { far_plain = plain; }
+static int size_view(ID3D11View *v, D3D11_TEXTURE2D_DESC *d) { ID3D11Resource *r = NULL; D3D11_RESOURCE_DIMENSION k; if (!v) return 0; ID3D11View_GetResource(v, &r); ID3D11Resource_GetType(r, &k); if (k == D3D11_RESOURCE_DIMENSION_TEXTURE2D) ID3D11Texture2D_GetDesc((ID3D11Texture2D *)r, d); ID3D11Resource_Release(r); return k == D3D11_RESOURCE_DIMENSION_TEXTURE2D; }
+static int far_blur(UINT n)
+{
+  ID3D11DepthStencilState *z = NULL; D3D11_DEPTH_STENCIL_DESC d; UINT ref; ID3D11BlendState *m = NULL; D3D11_BLEND_DESC b; float f[4]; ID3D11ShaderResourceView *v = NULL; ID3D11RenderTargetView *t = NULL; D3D11_TEXTURE2D_DESC from, to; int same;
+  if (!far_plain || hud_quiet || n < 60 || n > 240 || n % 6) return 0;
+  real->OMGetDepthStencilState(who, &z, &ref); if (!z) return 0; ID3D11DepthStencilState_GetDesc(z, &d); ID3D11DepthStencilState_Release(z); if (!d.DepthEnable || d.DepthFunc != D3D11_COMPARISON_GREATER || d.DepthWriteMask) return 0;
+  real->OMGetBlendState(who, &m, f, &ref); if (!m) return 0; ID3D11BlendState_GetDesc(m, &b); ID3D11BlendState_Release(m); if (!b.RenderTarget[0].BlendEnable) return 0;
+  real->PSGetShaderResources(who, 0, 1, &v); real->OMGetRenderTargets(who, 1, &t, NULL); same = size_view((ID3D11View *)v, &from) && size_view((ID3D11View *)t, &to) && from.Width * 2 == to.Width && from.Height * 2 == to.Height;
+  if (v) ID3D11ShaderResourceView_Release(v); if (t) ID3D11RenderTargetView_Release(t); return same;
+}
+static void STDMETHODCALLTYPE draw_indexed(ID3D11DeviceContext *c, UINT n, UINT s, INT b) { if (far_blur(n)) return; now_draw.n = n; now_draw.start = s; now_draw.base = b; now_draw.indexed = 1; ID3D11ShaderResourceView *old = swap(); real->DrawIndexed(who, n, s, b); back(old); }
 static void STDMETHODCALLTYPE draw_plain(ID3D11DeviceContext *c, UINT n, UINT s) { now_draw.n = n; now_draw.start = s; now_draw.base = 0; now_draw.indexed = 0; ID3D11ShaderResourceView *old = swap(); real->Draw(who, n, s); back(old); }
 static void STDMETHODCALLTYPE draw_many(ID3D11DeviceContext *c, UINT n, UINT k, UINT s, INT b, UINT i) { now_draw.n = 0; ID3D11ShaderResourceView *old = swap(); real->DrawIndexedInstanced(who, n, k, s, b, i); back(old); }
 static void STDMETHODCALLTYPE update(ID3D11DeviceContext *c, ID3D11Resource *r, UINT sub, const D3D11_BOX *box, const void *p, UINT row, UINT depth)
