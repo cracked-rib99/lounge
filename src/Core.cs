@@ -110,7 +110,7 @@ namespace Lounge
                 }
                 else if (!si.Path) data = File.ReadAllBytes(path); Rom = data; Loadable = path;
                 var g = new GameInfo { Path = Text(path) }; if (!si.Path) { var pin = GCHandle.Alloc(data, GCHandleType.Pinned); pins.Add(pin); g.Data = pin.AddrOfPinnedObject(); g.Size = (UIntPtr)data.Length; }
-                if (Before != null) Before(dll); if (!F<LoadCall>("retro_load_game")(ref g)) throw new InvalidDataException(Name + " cannot play this file"); open = true;
+                if (Before != null) Before(dll); if (!F<LoadCall>("retro_load_game")(ref g)) throw new InvalidDataException(bare ? "Protected disc: " + Path.GetFileNameWithoutExtension(path) + ".sbi is missing" : Name + " cannot play this file"); open = true;
                 var port = F<PortCall>("retro_set_controller_port_device"); if (Port != 0) { port(0, (uint)Port); port(1, (uint)Port); }
                 AvInfo av; F<AvCall>("retro_get_system_av_info")(out av); heavy = Inside.co_begin(ref av) != 0; New(av, true); if (Rate <= 0) Rate = 44100; run = At_("retro_run"); LoadSave();
                 Speaker.Mute = false; speaker = new Speaker((int)Math.Round(Rate), Silent); told = true; if (Loaded != null) Loaded(); ahead.Start(path); ready(null); Loop(); Flush(); Store.Log("Played " + Pace); return null;
@@ -196,7 +196,7 @@ namespace Lounge
         }
 
         // ---- what the core says and asks, see native\core.c
-        void Said(int level, IntPtr text) { try { if (chatter++ < 60) Store.Log("Core: " + Read(text)); } catch (Exception) { } } int chatter;
+        void Said(int level, IntPtr text) { try { string s = Read(text) ?? ""; if (s.IndexOf("libcrypt", StringComparison.OrdinalIgnoreCase) >= 0 && s.Contains("SBI")) bare = true; if (chatter++ < 60) Store.Log("Core: " + s); } catch (Exception) { } } int chatter; bool bare;     // bare: a PlayStation disc with copy protection, without the data an ordinary image leaves out
         int Asked(uint what, IntPtr data)
         {
             try
