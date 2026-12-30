@@ -162,6 +162,7 @@ namespace Lounge
             finally { if (read > 0) Save(); }
         }
         // Every game here that has achievements, played or not, with the ones the site remembers from elsewhere.
+        static readonly Dictionary<string, string> theirs = new Dictionary<string, string> { { "Genesis/Mega Drive", "Sega Genesis" }, { "SNES/Super Famicom", "Super Nintendo" }, { "NES/Famicom", "NES" }, { "PlayStation Portable", "PSP" } };       // what the site calls them
         public static List<SteamGame> Known(List<Game> games)
         {
             var l = new List<SteamGame>(); if (!Ready) return l; var seen = new HashSet<string>();
@@ -170,7 +171,7 @@ namespace Lounge
                 int id = Find(g); if (id <= 0 || !seen.Add("ra:" + id)) continue; SteamGame s = null; lock (gate) { Set have; if (Kept.Games.TryGetValue(id.ToString(), out have) && have.Max > 0) s = Show(have); else { Catalog c; int most = 0; if (Kept.Lists.TryGetValue(ids[g.Platform].ToString(), out c) && c.Most != null) c.Most.TryGetValue(id.ToString(), out most); if (have == null || most > 0) s = new SteamGame { App = "ra:" + id, Most = most }; } }
                 if (s == null) continue; s.Name = Regex.Replace(g.Title, @"[\s\-(]*\bDis[ck] \d.*$", "", RegexOptions.IgnoreCase); s.Console = g.Platform; l.Add(s);
             }
-            l.AddRange(Games().Where(s => !seen.Contains(s.App))); return l;
+            foreach (var s in Games().Where(s => !seen.Contains(s.App))) { string own; if (theirs.TryGetValue(s.Console ?? "", out own)) s.Console = own; l.Add(s); } return l;
         }
         public static List<Unlock> Recent(int minutes)
         {

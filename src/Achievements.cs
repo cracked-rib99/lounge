@@ -102,7 +102,8 @@ namespace Lounge
     {
         class Source { public string Name, Value; public List<Medal> Medals; public string App, Console; public int Retro; public long Last; }
         const int Lines = 12, Cards = 7; readonly TextBlock head = Ui.Head("Achievements", 50), sub = Ui.T("", 24, Ui.Dim), place = Ui.T("", 24, Ui.Dim), about = Ui.T("", 24, Ui.Body); readonly StackPanel left = new StackPanel(), right = new StackPanel(); readonly Grid one, two; readonly List<Capsule> rows = new List<Capsule>();
-        static readonly string[] Groups = { "PC games", "Console games" }; int group; readonly StackPanel tabs = new StackPanel { Orientation = Orientation.Horizontal };
+        static readonly string[] Groups = { "PC games", "Console games" }; int group; string only;       // only: the one console that is shown, null for all
+        List<KeyValuePair<string, int>> consoles = new List<KeyValuePair<string, int>>(); readonly StackPanel tabs = new StackPanel { Orientation = Orientation.Horizontal };
         List<Source> all = new List<Source>(); int index, top, at, first; bool inside; public string Want;       // Want: the game to open with
         readonly System.Windows.Threading.DispatcherTimer dwell = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) }; int asking; readonly HashSet<int> failed = new HashSet<int>(); bool badges;
 
@@ -113,13 +114,13 @@ namespace Lounge
             dwell.Tick += (s, e) => { dwell.Stop(); Look2(); };
             for (int i = 0; i < Lines; i++) { int n = i; var c = new Capsule(56, 25, true); rows.Add(c); left.Children.Add(c); c.MouseLeftButtonUp += (s, e) => { if (top + n < all.Count) { inside = false; index = top + n; at = first = 0; Sound.Move(); Fill(); } }; }
         }
-        public override string[] Hints { get { return inside ? new[] { "Left|Games", "Back|Back" } : all.Count == 0 ? new[] { "PrevFilter+NextFilter|PC or consoles", "Back|Back" } : new[] { "Right|Look closer", "PrevFilter+NextFilter|PC or consoles", "Back|Back" }; } }
+        public override string[] Hints { get { return inside ? new[] { "Left|Games", "Back|Back" } : all.Count == 0 ? new[] { "PrevFilter+NextFilter|PC or consoles", "Back|Back" } : group == 1 && consoles.Count > 1 ? new[] { "Right|Look closer", "Options|Choose console", "PrevFilter+NextFilter|PC or consoles", "Back|Back" } : new[] { "Right|Look closer", "PrevFilter+NextFilter|PC or consoles", "Back|Back" }; } }
         public override void Reload() { if (IsVisible) { Gather(); Fill(); } }
-        public override void Entered() { inside = false; at = first = 0; failed.Clear(); if (Want != null) group = Want.StartsWith("ra:") ? 1 : 0; Gather(); if (all.Count == 0 && Want == null) { group = 1 - group; Gather(); if (all.Count == 0) { group = 0; Gather(); } } Host.RetroSync(); Host.RetroSurvey(); if (Want != null) { index = Math.Max(0, all.FindIndex(s => s.App == Want)); Want = null; } Fill(); }
+        public override void Entered() { inside = false; at = first = 0; only = null; failed.Clear(); if (Want != null) group = Want.StartsWith("ra:") ? 1 : 0; Gather(); if (all.Count == 0 && Want == null) { group = 1 - group; Gather(); if (all.Count == 0) { group = 0; Gather(); } } Host.RetroSync(); Host.RetroSurvey(); if (Want != null) { index = Math.Max(0, all.FindIndex(s => s.App == Want)); Want = null; } Fill(); }
         public override void Arrive() { Ui.SlideIn(head, -80, 320, 120); Ui.SlideIn(tabs, -80, 320, 160); Ui.SlideIn(sub, -80, 320, 190); Ui.Unfold(one, 300, 100); Ui.Unfold(two, 300, 190); }
         void Gather()
         {
-            string keep = index < all.Count ? all[index].App ?? "" : ""; var old = group == 1 ? Retro.Known(Host.Shown()) : new List<SteamGame>(); var steam = group == 0 ? SteamMedals.All(Host.All) : new List<SteamGame>();
+            string keep = index < all.Count ? all[index].App ?? "" : ""; var old = group == 1 ? Retro.Known(Host.Shown()) : new List<SteamGame>(); consoles = Consoles.All.Select(k => k.Name).Where(k => old.Any(g => g.Console == k)).Select(k => new KeyValuePair<string, int>(k, old.Count(g => g.Console == k))).ToList(); if (only != null) old = old.Where(g => g.Console == only).ToList(); var steam = group == 0 ? SteamMedals.All(Host.All) : new List<SteamGame>();
             Func<IEnumerable<Medal>, List<Medal>> sort = l => l.OrderByDescending(m => m.Got).ThenByDescending(m => m.When).ThenByDescending(m => m.Got ? 0 : (double)m.Have / m.Need).ToList();
             all = new List<Source>(); Func<int, int, string> count = (a, b) => b == 0 ? "" : a >= b ? "All " + a : a + " of " + b;
             all.AddRange((group == 0 ? steam.Select(g => new Source { Name = g.Name, App = g.App, Value = count(g.Got, g.Medals.Count), Medals = sort(g.Medals), Last = g.Last }) : old.Select(g => new Source { Name = g.Name, App = g.App, Value = count(g.Have, g.Most), Medals = sort(g.Medals), Last = g.Seen, Console = g.Console, Retro = int.Parse(g.App.Substring(3)) })).OrderByDescending(s => s.Last).ThenBy(s => s.Name));
@@ -128,8 +129,11 @@ namespace Lounge
         void Tabs()
         {
             tabs.Children.Clear(); for (int i = 0; i < Groups.Length; i++) { int n = i; bool on = i == group; var b = new Border { Child = Ui.T(Groups[i], 21, on ? Ui.Ink : Ui.Dim, on), CornerRadius = new CornerRadius(19 * Look.Now.Round), Height = 38, Padding = new Thickness(18, 6, 18, 0), Background = on ? Ui.Lit : Ui.Glass, Margin = new Thickness(0, 0, 8, 0), Cursor = Cursors.Hand }; b.MouseLeftButtonUp += (o, e) => { if (group != n) Switch(); }; tabs.Children.Add(b); }
+            if (group == 0 || consoles.Count < 2) return; var pick = new Border { Child = Ui.T(only ?? "All consoles", 21, only == null ? Ui.Dim : Ui.Bright, only != null), CornerRadius = new CornerRadius(19 * Look.Now.Round), Height = 38, Padding = new Thickness(18, 6, 18, 0), Background = Ui.Glass, BorderBrush = Ui.Edge, BorderThickness = new Thickness(1.5), Margin = new Thickness(16, 0, 8, 0), Cursor = Cursors.Hand }; pick.MouseLeftButtonUp += (o, e) => Choose(); tabs.Children.Add(pick);
         }
-        void Switch() { group = 1 - group; inside = false; index = top = at = first = 0; all = new List<Source>(); Sound.Move(); Gather(); Fill(); }
+        void Choose() { Sound.Ok(); Host.PickOne("Show", new[] { new KeyValuePair<string, int>("All consoles", consoles.Sum(k => k.Value)) }.Concat(consoles).ToList(), only ?? "All consoles", s => Only(s == "All consoles" ? null : s)); }
+        void Only(string console) { only = console; inside = false; index = top = at = first = 0; all = new List<Source>(); Gather(); Fill(); }
+        void Switch() { group = 1 - group; only = null; inside = false; index = top = at = first = 0; all = new List<Source>(); Sound.Move(); Gather(); Fill(); }
         void Fill()
         {
             if (all.Count == 0)
@@ -163,6 +167,7 @@ namespace Lounge
             if (a == Act.PrevFilter || a == Act.NextFilter) { Switch(); return; } if (all.Count == 0) { if (a == Act.Back) { Sound.Back(); Host.Go(0); } return; } int n = inside ? all[index].Medals.Count : all.Count;
             if (a == Act.Up || a == Act.Down) { int d = a == Act.Up ? n - 1 : 1; if (inside) at = (at + d) % n; else { index = (index + d) % n; at = first = 0; } if (inside && at == 0) first = 0; Sound.Move(); Fill(); }
             else if (a == Act.PrevTab || a == Act.NextTab) { int d = (inside ? Cards : Lines) * (a == Act.PrevTab ? -1 : 1); if (inside) at = Math.Max(0, Math.Min(n - 1, at + d)); else { index = Math.Max(0, Math.Min(n - 1, index + d)); at = first = 0; } Sound.Move(); Fill(); }
+            else if (a == Act.Options && !inside && group == 1 && consoles.Count > 1) Choose();
             else if (!inside && (a == Act.Right || a == Act.Accept)) { if (all[index].Medals.Count == 0) return; inside = true; Sound.Ok(); Fill(); } else if (inside && (a == Act.Left || a == Act.Back)) { inside = false; Sound.Back(); Fill(); }
             else if (a == Act.Back) { Sound.Back(); Host.Go(0); }
         }

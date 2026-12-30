@@ -495,6 +495,8 @@ namespace Lounge
             if (g == null) return; g.State.Fav = !g.State.Fav; Store.SaveStates(); Sound.Ok(); Toast(g.State.Fav ? "Added to favourites" : "Removed from favourites"); Changed();
         }
         static MenuItemDef I(string t, Action run, string value = null, bool keep = false) { return new MenuItemDef { Text = t, Run = run, Value = value, Keep = keep }; }
+        // A short list to choose one from, each with a count.
+        public void PickOne(string title, List<KeyValuePair<string, int>> l, string now, Action<string> pick) { menu.Show(title, "", () => l.Select(x => I(x.Key == now ? "\u25CF  " + x.Key : x.Key, () => pick(x.Key), x.Value.ToString("N0"))).ToList()); }
         public void GameMenu(Game g)
         {
             if (g == null) return; Sound.Ok(); bool looking = Retro.Ready && Retro.Covers(g) && !Retro.Bare(g), failed = false; if (looking) RetroLoad(g, true, ok => { looking = false; failed = !ok; menu.Refresh(); });
