@@ -829,6 +829,7 @@ namespace Lounge
                 else if (s.StartsWith("toast:")) { var v = s.Split(':'); Heard(new Toasts.Item { Key = v[1], App = v[2], Title = v[3], Text = v[4] }); }
                 else if (s == "next") Notices.Skip();
                 else if (s == "live") Notices.Test = false; else if (s == "cards") Store.Log("cards: " + Notices.All.Count + ", new " + Notices.Unseen + ", showing " + Notices.Showing);
+                else if (s.StartsWith("say:")) Notices.Post(new Notice { Kind = Alert.Lounge, Icon = "\uE73E", Title = s.Substring(4) });
                 else if (s.StartsWith("nshot:")) { await Task.Delay(250); var v = Notices.View; if (v == null) Store.Log("no card"); else { v.UpdateLayout(); var r = new RenderTargetBitmap(1000, 190, 96, 96, PixelFormats.Pbgra32); r.Render(v); var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(r)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) enc.Save(f); } }
                 else if (s.StartsWith("choose:")) menu.Pick(s.Substring(7));
                 else if (s.StartsWith("note:")) Store.Log(s.Substring(5) + ": " + string.Join(", ", All.GroupBy(g => g.Platform).Select(x => x.Key + " " + x.Count())));

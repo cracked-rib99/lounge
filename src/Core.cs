@@ -133,7 +133,7 @@ namespace Lounge
         void New(AvInfo av, bool all)
         {
             shape = av.Shape; Aspect = Ratio(); if (!all) return; if (av.Fps > 10 && av.Fps < 300) Fps = av.Fps; else if (Fps == 0) Fps = 60;
-            if (av.Rate > 0 && speaker != null && Math.Abs(av.Rate - Rate) > 1) { speaker.Close(); speaker = new Speaker((int)Math.Round(av.Rate), Silent); } if (av.Rate > 0) Rate = av.Rate;
+            if (av.Rate > 0 && speaker != null && Math.Abs(av.Rate - Rate) > 1) { speaker.Close(); speaker = new Speaker((int)Math.Round(av.Rate), Silent) { Age = speaker.Age }; } if (av.Rate > 0) Rate = av.Rate;
         }
         // One frame of the game: its picture and its sound.
         void Frame()
@@ -295,9 +295,11 @@ namespace Lounge
         }
         // The player's own volume for games. The ear hears steps evenly when they are squared, and a change glides so that it does not click.
         public static volatile bool Mute; double gain = -1;
+        // A game's sound rises together with its picture. The first moment stays silent, as a console being switched on, or put back to a kept place, can crackle. Age: seconds of sound so far.
+        public double Age; const double Rise = Display.Rise / 1000.0, Hush = .4;
         void Loud(short[] d, int n)
         {
-            double to = Mute ? 0 : Math.Max(0, Math.Min(100, Store.Settings.GameVolume)) / 100.0; to *= to; if (gain < 0) gain = to; if (gain == 1 && to == 1) return;
+            double to = Mute ? 0 : Math.Max(0, Math.Min(100, Store.Settings.GameVolume)) / 100.0; to *= to; if (Age < Rise) { Age += n / (double)rate; double up = Math.Max(0, Math.Min(1, (Age - Hush) / (Rise - Hush))); to *= up * up; } if (gain < 0) gain = to; if (gain == 1 && to == 1) return;
             double step = (to - gain) / n; for (int i = 0; i < n; i++) { gain += step; d[i * 2] = (short)(d[i * 2] * gain); d[i * 2 + 1] = (short)(d[i * 2 + 1] * gain); } gain = to;
         }
         void Put(short[] data, int n) { if (data != null && n > 0) Loud(data, n); IntPtr p; if (n <= 0 || render.GetBuffer(n, out p) != 0) return; if (data != null && !silent) Marshal.Copy(data, 0, p, n * 2); render.ReleaseBuffer(n, data == null || silent ? 2 : 0); }
