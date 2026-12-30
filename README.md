@@ -8,13 +8,15 @@ A fullscreen, controller-first game launcher for Windows, styled after the origi
 |---|---|
 | Steam, GOG, Epic, Ubisoft, Xbox app, EA | Installed games are detected automatically |
 | Anything else on PC | Put a shortcut in `Desktop\GAMES` |
-| PlayStation 2 | Disc images in `F:\PS2\DVD`, played with PCSX2 |
-| Xbox | Disc images in `F:\XBOX`, played with xemu, which needs files from an Xbox |
-| NES, Super Nintendo, Sega Genesis | `F:\NES`, `F:\SNES`, `F:\Sega Genesis`, played by Lounge itself, or with Mednafen |
-| GameCube | `F:\GC`, played with Dolphin |
-| PlayStation | `F:\PSX`, played with DuckStation, which needs a BIOS (one from a PlayStation 2 works too) |
-| Nintendo 64, PSP | `F:\N64`, `F:\PSP`, played with RMG and PPSSPP |
+| PlayStation 2 | Disc images in `D:\Games\PS2\DVD`, played with PCSX2 |
+| Xbox | Disc images in `D:\Games\XBOX`, played with xemu, which needs files from an Xbox |
+| NES, Super Nintendo, Sega Genesis | `D:\Games\NES`, `D:\Games\SNES`, `D:\Games\Sega Genesis`, played by Lounge itself, or with Mednafen |
+| GameCube | `D:\Games\GC`, played with Dolphin |
+| PlayStation | `D:\Games\PSX`, played with DuckStation, which needs a BIOS (one from a PlayStation 2 works too) |
+| Nintendo 64, PSP | `D:\Games\N64`, `D:\Games\PSP`, played with RMG and PPSSPP |
 | Added by hand | **Settings > Game library and cores > Add games**, or the last tile in Systems |
+
+The console folders are examples. Yours can be anywhere: choose them under **Settings > Game library and cores > Add games**.
 
 28 consoles are known, from the Atari 2600 to the Switch. **Add games** takes one file, or a folder for a console; **Settings > Game library and cores > Cores and emulators > Consoles** sets which program plays each. Common emulators are started full screen; any other is given the file. A console without an emulator still lists its games, and asks for one when you start a game. Lounge never moves or deletes game files.
 
