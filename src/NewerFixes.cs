@@ -112,6 +112,27 @@ namespace Lounge
             }
             catch (Exception e) { Store.Log("Newer fixes: " + e.Message); }
         }
+        // The core turns the programs of the PlayStation 2's vector units into its own and keeps notes on each. When the 32 MB for those notes are full, it forgets everything and starts over. Jak 3 fills them
+        // eighteen times a second, long before the 61 MB for the programs themselves, and falls to a quarter of its speed. Four times the room for notes ends that. Memory is only taken as far as it is used.
+        public static void Room(IntPtr dll)
+        {
+            try
+            {
+                int pe = Marshal.ReadInt32(dll, 0x3c), n = (ushort)Marshal.ReadInt16(dll, pe + 6), sections = pe + 24 + (ushort)Marshal.ReadInt16(dll, pe + 20); long at = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    int h = sections + i * 40, size = Marshal.ReadInt32(dll, h + 8), rva = Marshal.ReadInt32(dll, h + 12); if ((Marshal.ReadInt32(dll, h + 36) & 0x20000000) == 0) continue; var b = new byte[size]; Marshal.Copy(IntPtr.Add(dll, rva), b, 0, size);
+                    var first = new byte[] { 0xB9, 0, 0, 0, 1, 0x48, 0x89, 0x86 };      // mov ecx, 16 MB; mov [rsi + ...], rax; mov eax, 32 MB; cmovne ecx, eax
+                    for (int p = Find(b, first, 0, size - 32); p >= 0; p = Find(b, first, p + 1, size - 32))
+                        if (b[p + 12] == 0xB8 && BitConverter.ToInt32(b, p + 13) == 0x2000000 && b[p + 17] == 0x0F && b[p + 18] == 0x45 && b[p + 19] == 0xC8) { if (at != 0) { Store.Log("Room for vector programs: more than one place"); return; } at = (long)dll + rva + p + 13; }
+                }
+                uint was; if (at == 0) { Store.Log("Room for vector programs: this core has its own"); return; }
+                if (!VirtualProtect((IntPtr)at, (IntPtr)4, 0x40, out was)) return; Marshal.WriteInt32((IntPtr)at, 0x8000000); VirtualProtect((IntPtr)at, (IntPtr)4, was, out was); FlushInstructionCache((IntPtr)(-1), (IntPtr)at, (IntPtr)4); Store.Log("Room for vector programs: 128 MB");
+            }
+            catch (Exception e) { Store.Log("Room for vector programs: " + e.Message); }
+        }
+        [DllImport("kernel32")] static extern bool VirtualProtect(IntPtr at, IntPtr size, uint how, out uint was);
+        [DllImport("kernel32")] static extern bool FlushInstructionCache(IntPtr process, IntPtr at, IntPtr size);
         static long Flag(IntPtr dll)
         {
             int pe = Marshal.ReadInt32(dll, 0x3c), n = (ushort)Marshal.ReadInt16(dll, pe + 6), sections = pe + 24 + (ushort)Marshal.ReadInt16(dll, pe + 20); byte[] code = null; int codeAt = 0; long name = 0; var word = Encoding.ASCII.GetBytes(Option + "\0"); var writable = new List<Tuple<long, long>>();
