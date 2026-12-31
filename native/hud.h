@@ -7,3 +7,4 @@ void hud_frame(void);                                   /* a picture is finished
 extern int hud_quiet;                                   /* Lounge itself is drawing */
 void hud_start(void);                                   /* the core goes on */
 ID3D11Device *hud_device(ID3D11Device *d);
+struct swapped { const char *name; void *with; }; extern const struct swapped disc_calls[];      int disc_can(void);      /* disc.c */

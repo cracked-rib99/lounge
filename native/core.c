@@ -245,7 +245,7 @@ OUT int co_guard(HMODULE dll, fell_fn f, int xbox)
 {
   unsigned char *m = (unsigned char *)dll; IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(m + ((IMAGE_DOS_HEADER *)m)->e_lfanew); fell = f; ending = 0; swap_import(m, nt, "_assert", (void *)gave_up); swap_import(m, nt, "abort", (void *)gave_up_plain);
   if (xbox & 4) { swap_import(m, nt, "GetProcAddress", (void *)look_up); swap_import(m, nt, "wglGetProcAddress", (void *)look_up_gl); }
-  SetUnhandledExceptionFilter(crashed); if (!xbox) return 0;
+  SetUnhandledExceptionFilter(crashed); if (xbox == 8) { const struct swapped *s; if (!disc_can()) return 0; for (s = disc_calls; s->name; s++) swap_import(m, nt, s->name, s->with); return 0; } if (!xbox) return 0;
   /* An error OpenGL still remembers from an earlier call is no reason to end the game either. */
   { int errors = !(xbox & 2) ? 0 : skip_check(m, nt, "glGetError() == GL_NO_ERROR", 0x85), wide = !(xbox & 1) ? 0 : skip_check(m, nt, "surface->pitch >= (surface->width * surface->fmt.bytes_per_pixel)", 0x82); return wide | errors << 8; }
 }
