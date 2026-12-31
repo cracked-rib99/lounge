@@ -12,7 +12,7 @@ namespace Lounge
     // it: an entry with a word the core does not know stays as it was. The core reads the result from cores\system\pcsx2\resources\GameIndex.yaml.
     static class NewerFixes
     {
-        public const string Option = "pcsx2_use_external_gameindex"; const string Mark = "# Made by Lounge "; const int Way = 6;
+        public const string Option = "pcsx2_use_external_gameindex"; const string Mark = "# Made by Lounge "; const int Way = 8;
         static readonly object gate = new object(); static HashSet<string> newer; static DateTime read;
         public static string Raw { get { return Path.Combine(Store.DataDir, "GameIndex.yaml"); } }
         static string Made { get { return Path.Combine(Player.SystemDir, "pcsx2", "resources", "GameIndex.yaml"); } }
@@ -90,14 +90,19 @@ namespace Lounge
             new[] { small, "SLUS-20579 SLES-51258 SLES-51260 SLKA-25004 SLPM-65538 SLPM-66615 SLPS-25203" } }.SelectMany(x => x.Skip(1).SelectMany(y => y.Split(' ')).Select(y => new { y, fix = x[0] })).ToDictionary(x => x.y, x => x.fix);
         static string Found(string id, string t)
         {
-            string add; if (!found.TryGetValue(id, out add) || t.Contains(add)) return t; int at = t.IndexOf("\n  gsHWFixes:"); if (at < 0) return t.TrimEnd('\n') + "\n  gsHWFixes:\n    " + add + " # Lounge\n"; at = t.IndexOf('\n', at + 1); return t.Substring(0, at) + "\n    " + add + " # Lounge" + t.Substring(at);
+            string add; return !found.TryGetValue(id, out add) || t.Contains(add) ? t : Put(t, add);
         }
+        // PCSX2 plays the films of some games with its other way of drawing, which this core cannot switch to: such a film sends its picture in small blocks, and with every block the whole texture went to the
+        // graphics card again. Ace Combat 5 took 70 ms for a picture. For these games only the part that is used is sent. The core's own list has their mark taken out, the newer one still has it.
+        const string Films = "- SoftwareRendererFMVHack", Sent = "texturePreloading:";
+        static string Put(string t, string add) { int at = t.IndexOf("\n  gsHWFixes:"); if (at < 0) return t.TrimEnd('\n') + "\n  gsHWFixes:\n    " + add + " # Lounge\n"; at = t.IndexOf('\n', at + 1); return t.Substring(0, at) + "\n    " + add + " # Lounge" + t.Substring(at); }
         static string Merge(string old, string fresh, List<string> changed)
         {
             if (!old.EndsWith("\n")) old += "\n"; if (!fresh.EndsWith("\n")) fresh += "\n"; var a = Games(old); var b = Games(fresh); if (b.Count < 5000) throw new InvalidDataException("the newer list has only " + b.Count + " games");
             var known = new HashSet<string>(a.Values.SelectMany(Words)); var take = new Dictionary<string, string>();
             foreach (var x in b) { string was; var w = Words(x.Value); if (Tied(x.Value) || !w.IsSubsetOf(known)) continue; if (a.TryGetValue(x.Key, out was) && (Tied(was) || w.SetEquals(Words(was)))) continue; string v = was == null ? x.Value : Drawn(was, Kept(was, x.Value)); if (was != null && Words(v).SetEquals(Words(was))) continue; take[x.Key] = v; if (was != null || w.Count > 0) changed.Add(x.Key); }
             foreach (var id in found.Keys) { string t; if (take.TryGetValue(id, out t) || a.TryGetValue(id, out t)) { take[id] = Found(id, t); if (!changed.Contains(id)) changed.Add(id); } }
+            foreach (var x in b.Where(y => y.Value.Contains(Films))) { string t; if (!take.TryGetValue(x.Key, out t) && !a.TryGetValue(x.Key, out t) || t.Contains(Sent)) continue; take[x.Key] = Put(t, Sent + " 1"); if (!changed.Contains(x.Key)) changed.Add(x.Key); }
             string made = game.Replace(old, m => { string v; return take.TryGetValue(m.Groups[1].Value, out v) ? v : m.Value; }); return made + string.Concat(take.Where(x => !a.ContainsKey(x.Key)).Select(x => x.Value));
         }
 

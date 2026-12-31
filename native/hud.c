@@ -31,10 +31,21 @@ static struct art *find(unsigned long long sum)
   unsigned i = (unsigned)(sum >> 20) % ARTS, n; struct art *old = NULL; for (n = 0; n < 16; n++) { struct art *a = &arts[(i + n) % ARTS]; if (a->sum == sum) return a; if (!a->sum) { old = a; break; } if ((a->state != 2 || !a->from) && (!old || a->last < old->last)) old = a; }
   if (!old) return NULL; clear(old); old->sum = sum; return old;
 }
-static unsigned long long sum_of(ID3D11Resource *r) { unsigned long long v = 0; UINT n = sizeof v; if (FAILED(ID3D11Resource_GetPrivateData(r, &tag, &n, &v)) || n != sizeof v) v = 0; return v; }
+#define UNKNOWN 2ull                                    /* instead of a sum: too much came in one picture to add it all up */
+#define ENOUGH (32u << 20)                             /* bytes added up in one picture. A film can send the same large texture hundreds of times for one picture; nothing flat to be enlarged does that */
+static unsigned added;
+static unsigned long long mark_of(ID3D11Resource *r) { unsigned long long v = 0; UINT n = sizeof v; if (FAILED(ID3D11Resource_GetPrivateData(r, &tag, &n, &v)) || n != sizeof v) v = 0; return v; }
+static unsigned long long sum_of(ID3D11Resource *r) { unsigned long long v = mark_of(r); return v == UNKNOWN ? 0 : v; }
 static void note_sum(ID3D11Resource *r, unsigned long long v) { ID3D11Resource_SetPrivateData(r, &tag, v ? sizeof v : 0, v ? &v : NULL); }
-static unsigned long long add_up(unsigned long long v, const unsigned char *p, UINT row, UINT wide, UINT high) { UINT x, y; for (y = 0; y < high; y++, p += row) for (x = 0; x + 8 <= wide; x += 8) { v = (v ^ *(const unsigned long long *)(p + x)) * 0x9E3779B97F4A7C15ull; v ^= v >> 29; } return v ? v : 1; }
-static void note_copy(ID3D11Resource *r) { if (!hud_quiet && sum_of(r)) note_sum(r, 0); }          /* something else is in it now */
+static unsigned long long add_up(unsigned long long v, const unsigned char *p, UINT row, UINT wide, UINT high)
+{
+  const unsigned long long k = 0x9E3779B97F4A7C15ull; unsigned long long a = v, b = v ^ k, c = v + k, d = ~v; UINT x, y; if (added >= ENOUGH) return UNKNOWN; added += wide * high;
+#define ADD(s, at) s = (s ^ *(const unsigned long long *)(p + (at))) * k, s ^= s >> 29
+  for (y = 0; y < high; y++, p += row) { for (x = 0; x + 32 <= wide; x += 32) { ADD(a, x); ADD(b, x + 8); ADD(c, x + 16); ADD(d, x + 24); } for (; x + 8 <= wide; x += 8) ADD(a, x); }      /* four sums side by side: the processor does them at the same time */
+#undef ADD
+  v = a; v = (v ^ b) * k; v ^= v >> 29; v = (v ^ c) * k; v ^= v >> 29; v = (v ^ d) * k; v ^= v >> 29; return v > UNKNOWN ? v : 3;
+}
+static void note_copy(ID3D11Resource *r) { if (!hud_quiet && mark_of(r)) note_sum(r, 0); }          /* something else is in it now */
 static int other8(DXGI_FORMAT f) { return f == DXGI_FORMAT_B8G8R8A8_UNORM || f == DXGI_FORMAT_B8G8R8X8_UNORM ? 4 : f == DXGI_FORMAT_B5G6R5_UNORM || f == DXGI_FORMAT_B5G5R5A1_UNORM || f == DXGI_FORMAT_B4G4R4A4_UNORM ? 2 : 0; }      /* what the PSP core uses besides: bytes for each point */
 static int plain8(DXGI_FORMAT f) { return f == DXGI_FORMAT_R8G8B8A8_UNORM || f == DXGI_FORMAT_R8G8B8A8_TYPELESS; }
 /* Some games draw a part of what is flat with depth after all, such as the map in a radar. So whatever comes after the world counts too: from the first flat draw on that has only a few others behind it. */
@@ -135,7 +146,7 @@ static void STDMETHODCALLTYPE draw_plain(ID3D11DeviceContext *c, UINT n, UINT s)
 static void STDMETHODCALLTYPE draw_many(ID3D11DeviceContext *c, UINT n, UINT k, UINT s, INT b, UINT i) { now_draw.n = 0; ID3D11ShaderResourceView *old = swap(); real->DrawIndexedInstanced(who, n, k, s, b, i); back(old); }
 static void STDMETHODCALLTYPE update(ID3D11DeviceContext *c, ID3D11Resource *r, UINT sub, const D3D11_BOX *box, const void *p, UINT row, UINT depth)
 {
-  if (!hud_quiet && p) { D3D11_RESOURCE_DIMENSION t; ID3D11Resource_GetType(r, &t); if (t == D3D11_RESOURCE_DIMENSION_TEXTURE2D) { D3D11_TEXTURE2D_DESC d; ID3D11Texture2D_GetDesc((ID3D11Texture2D *)r, &d); int each = plain8(d.Format) ? 4 : other8(d.Format); if (sub == 0 && each) { UINT wide = box ? box->right - box->left : d.Width, h = box ? box->bottom - box->top : d.Height; int all = wide == d.Width && h == d.Height; unsigned long long v = all ? (unsigned long long)wide << 32 | h : sum_of(r) ^ ((unsigned long long)box->left << 32 | box->top) * 31; if (each != 4 || !plain8(d.Format)) v ^= (unsigned long long)d.Format << 20; note_sum(r, add_up(v, p, row, wide * each, h)); } } }
+  if (!hud_quiet && p) { D3D11_RESOURCE_DIMENSION t; ID3D11Resource_GetType(r, &t); if (t == D3D11_RESOURCE_DIMENSION_TEXTURE2D) { D3D11_TEXTURE2D_DESC d; ID3D11Texture2D_GetDesc((ID3D11Texture2D *)r, &d); int each = plain8(d.Format) ? 4 : other8(d.Format); if (sub == 0 && each) { UINT wide = box ? box->right - box->left : d.Width, h = box ? box->bottom - box->top : d.Height; int all = wide == d.Width && h == d.Height; unsigned long long v = all ? (unsigned long long)wide << 32 | h : sum_of(r) ^ ((unsigned long long)box->left << 32 | box->top) * 31; if (each != 4 || !plain8(d.Format)) v ^= (unsigned long long)d.Format << 20; note_sum(r, !all && mark_of(r) == UNKNOWN ? UNKNOWN : add_up(v, p, row, wide * each, h)); } } }
   real->UpdateSubresource(who, r, sub, box, p, row, depth);
 }
 static HRESULT STDMETHODCALLTYPE map(ID3D11DeviceContext *c, ID3D11Resource *r, UINT sub, D3D11_MAP kind, UINT flags, D3D11_MAPPED_SUBRESOURCE *m)
@@ -324,4 +335,4 @@ static ID3D11ShaderResourceView *from_pixels(struct art *a)
 }
 void hud_off(void) { int i; for (i = 0; i < ARTS; i++) clear(&arts[i]); memset(progs, 0, sizeof progs); if (watch == 3) { memset(texs, 0, sizeof texs); dev = NULL; } who = NULL; memset(&why, 0, sizeof why); total = 0; count = bigger = drawn = flat2d = 0; open_res = open_num = NULL; }
 void hud_start(void) { hud_quiet = 0; }
-void hud_frame(void) { turn = 0; if (watch == 3) { now++; return; } if (watch == 2) drawn = 0; else if (bigger) look_back(); now++; }
+void hud_frame(void) { turn = 0; added = 0; if (watch == 3) { now++; return; } if (watch == 2) drawn = 0; else if (bigger) look_back(); now++; }
