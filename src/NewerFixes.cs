@@ -12,7 +12,7 @@ namespace Lounge
     // it: an entry with a word the core does not know stays as it was. The core reads the result from cores\system\pcsx2\resources\GameIndex.yaml.
     static class NewerFixes
     {
-        public const string Option = "pcsx2_use_external_gameindex"; const string Mark = "# Made by Lounge "; const int Way = 3;
+        public const string Option = "pcsx2_use_external_gameindex"; const string Mark = "# Made by Lounge "; const int Way = 5;
         static readonly object gate = new object(); static HashSet<string> newer; static DateTime read;
         public static string Raw { get { return Path.Combine(Store.DataDir, "GameIndex.yaml"); } }
         static string Made { get { return Path.Combine(Player.SystemDir, "pcsx2", "resources", "GameIndex.yaml"); } }
@@ -75,8 +75,20 @@ namespace Lounge
             }
             return fresh;
         }
-        // What neither list knows: found by trying every game. The Getaway stays black in this core while depths are turned into pictures and back.
-        static readonly Dictionary<string, string> found = new Dictionary<string, string> { { "SCUS-97133", "disableDepthSupport: 1" }, { "SCES-51159", "disableDepthSupport: 1" } };
+        // The newer list gave up framebuffer conversion for a way that only the newer PCSX2 can draw; here it strews Prisoner of Azkaban with dark specks. Those games keep all drawing fixes of the core's own list.
+        static string Drawn(string was, string fresh)
+        {
+            const string old = "cpuFramebufferConversion"; if (!was.Contains(old) || fresh.Contains(old)) return fresh; string own = Part(was); string now = Part(fresh); return now == "" ? fresh.TrimEnd('\n') + own + "\n" : fresh.Replace(now, own);
+        }
+        static string Part(string t) { return Regex.Match(t, @"\n  gsHWFixes:[^\n]*(\n    [^\n]*)*").Value; }
+        // What neither list knows: found by trying every game. While depths are turned into pictures and back, The Getaway stays black in this core, Driver: Parallel Lines writes its dialogs as solid bars and
+        // Undercover's main menu is red and green. The blur around Nightfire's rifle scope comes out in big squares above the console's own resolution unless the small pictures it is made of are drawn as the
+        // console did. Black bars stand in the picture of Order of the Phoenix unless its films are turned into pictures by the processor.
+        const string flat = "disableDepthSupport: 1", small = "cpuSpriteRenderBW: 2\n    cpuSpriteRenderLevel: 2", films = "cpuFramebufferConversion: 1";
+        static readonly Dictionary<string, string> found = new[] {
+            new[] { flat, "SCUS-97133 SCES-51159", "SLED-53954 SLES-53556 SLES-54027 SLKA-25341 SLPM-66567 SLUS-21271 SLUS-21399 SLUS-29185", "SLES-55349 SLES-55350 SLES-55351 SLES-55352 SLES-55353 SLKA-25446 SLPM-55127 SLPM-55244 SLUS-21801" },
+            new[] { small, "SLUS-20579 SLES-51258 SLES-51260 SLKA-25004 SLPM-65538 SLPM-66615 SLPS-25203" },
+            new[] { films, "SLES-54778 SLES-54779 SLES-54781 SLKA-25271 SLPM-66886 SLUS-21619" } }.SelectMany(x => x.Skip(1).SelectMany(y => y.Split(' ')).Select(y => new { y, fix = x[0] })).ToDictionary(x => x.y, x => x.fix);
         static string Found(string id, string t)
         {
             string add; if (!found.TryGetValue(id, out add) || t.Contains(add)) return t; int at = t.IndexOf("\n  gsHWFixes:"); if (at < 0) return t.TrimEnd('\n') + "\n  gsHWFixes:\n    " + add + " # Lounge\n"; at = t.IndexOf('\n', at + 1); return t.Substring(0, at) + "\n    " + add + " # Lounge" + t.Substring(at);
@@ -85,7 +97,7 @@ namespace Lounge
         {
             if (!old.EndsWith("\n")) old += "\n"; if (!fresh.EndsWith("\n")) fresh += "\n"; var a = Games(old); var b = Games(fresh); if (b.Count < 5000) throw new InvalidDataException("the newer list has only " + b.Count + " games");
             var known = new HashSet<string>(a.Values.SelectMany(Words)); var take = new Dictionary<string, string>();
-            foreach (var x in b) { string was; var w = Words(x.Value); if (Tied(x.Value) || !w.IsSubsetOf(known)) continue; if (a.TryGetValue(x.Key, out was) && (Tied(was) || w.SetEquals(Words(was)))) continue; string v = was == null ? x.Value : Kept(was, x.Value); if (was != null && Words(v).SetEquals(Words(was))) continue; take[x.Key] = v; if (was != null || w.Count > 0) changed.Add(x.Key); }
+            foreach (var x in b) { string was; var w = Words(x.Value); if (Tied(x.Value) || !w.IsSubsetOf(known)) continue; if (a.TryGetValue(x.Key, out was) && (Tied(was) || w.SetEquals(Words(was)))) continue; string v = was == null ? x.Value : Drawn(was, Kept(was, x.Value)); if (was != null && Words(v).SetEquals(Words(was))) continue; take[x.Key] = v; if (was != null || w.Count > 0) changed.Add(x.Key); }
             foreach (var id in found.Keys) { string t; if (take.TryGetValue(id, out t) || a.TryGetValue(id, out t)) { take[id] = Found(id, t); if (!changed.Contains(id)) changed.Add(id); } }
             string made = game.Replace(old, m => { string v; return take.TryGetValue(m.Groups[1].Value, out v) ? v : m.Value; }); return made + string.Concat(take.Where(x => !a.ContainsKey(x.Key)).Select(x => x.Value));
         }
