@@ -138,8 +138,17 @@ namespace Lounge
         // One frame of the game: its picture and its sound.
         void Frame()
         {
-            if (Changed) { Changed = false; Values(); } Inside.co_run(run, Fast ? 1 : 0); Frames++; if (Wipe != null) Film(); var av = new AvInfo(); int n = Inside.co_av(ref av); if (n != 0) New(av, n == 1);
+            if (Changed) { Changed = false; Values(); } Inside.co_run(run, Fast ? 1 : 0); Frames++; if (Wipe != null) Film(); if (Parts != IntPtr.Zero) Sift(); var av = new AvInfo(); int n = Inside.co_av(ref av); if (n != 0) New(av, n == 1);
             Inside.Picture p; Inside.co_picture(out p); if (p.Fresh != seen) { seen = p.Fresh; Take(p); } if (Each != null) Each();
+        }
+        // Where the PlayStation 2 core keeps how much of a texture it sends: 2 all of it, 1 what is drawn. Some films (184 games, such as Ace Combat 4 and 5) send their picture in small blocks, and with every
+        // block all of the texture went to the graphics card, 160 MB for a picture. With 1 they are quick, but then the core now and then draws parts of a game's world with an empty texture, for one picture.
+        // So it is 1 only during such a film: few draws, up to 45 for a picture, where play has a thousand.
+        public IntPtr Parts; bool partly; int calm;
+        void Sift()
+        {
+            int k = Inside.co_sent(), n = Inside.co_drew(); if (n < 200 && k > (partly ? 5000 : 40000)) { calm = 0; if (!partly && Marshal.ReadInt32(Parts) == 2) { partly = true; Marshal.WriteInt32(Parts, 1); } }
+            else if (partly && (n >= 200 || ++calm > 120)) { partly = false; Marshal.WriteInt32(Parts, 2); }
         }
         // In the films of Harry Potter and the Order of the Phoenix the core kept showing leftovers of the menu before them as black bars. It lets go of all it keeps on the graphics card when a certain setting
         // changes, so that setting goes back and forth once a second while a film plays: it sends 450 KB and more to the graphics card for a picture, a menu under 70. A film draws its picture anew each time, so nothing is missed.

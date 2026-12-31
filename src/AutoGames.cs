@@ -46,7 +46,7 @@ namespace Lounge
         {
             Dictionary<string, string> d; return g == null || g.Serial == null || !Store.Settings.AutoGames || g.State.NoAuto || !Covers(g.Platform) || !Get().TryGetValue(Key(g.Platform, g.Serial), out d) ? none : d;
         }
-        public static int Count(IEnumerable<Game> all) { return all.Count(g => Player.Can(g) && (Of(g).Count > 0 || NewerFixes.Has(g))); }
+        public static int Count(IEnumerable<Game> all) { return all.Count(g => Player.Can(g) && (Of(g).Count > 0 || NewerFixes.Has(g) || Profiles.Of(g).Any(f => Profiles.Used(g, f)))); }
 
         // ---- fetching
         // Null when nothing newer was there, else what to say. "now" does not wait for the week to pass.
@@ -122,12 +122,12 @@ namespace Lounge
         void OneGame(Game g, bool all = false)
         {
             var u = Player.Of(g.Platform); var list = Player.Listed(u); if (list == null) { Toast("Quit the game first"); return; }
-            menu.Show(all ? "All settings for this game" : "Settings for this game", g.Title + (all ? "" : ". All else goes as set for " + u.Name + "."), () =>
+            menu.Show(all ? "All settings for this game" : "Game profile", g.Title + (all ? "" : ". All else goes as set for " + u.Name + "."), () =>
             {
                 var m = new List<MenuItemDef>(); var auto = list.Where(c => Player.From(c, g) == 2).ToList(); bool flat = Player.Shapes(u.Platform) && AutoGames.Of(g).ContainsKey(AutoGames.Flat); int known = list.Count(c => Player.Automatic(c, g)) + (flat ? 1 : 0);
                 if (!all)
                 {
-                    if (AutoGames.Covers(g.Platform)) m.Add(I("Automatic settings", () => Player.Auto(g), !Store.Settings.AutoGames ? "Off for all games" : g.State.NoAuto ? "Off" : AutoGames.When == 0 ? "No list yet" : known == 0 ? NewerFixes.Has(g) ? "On, newer fixes" : "On, none needed" : "On, " + known + (known == 1 ? " setting" : " settings") + (NewerFixes.Has(g) ? ", newer fixes" : ""), true));
+                    ProfileItems(g, m, known);
                     if (Player.Shapes(u.Platform)) m.Add(I("Picture shape", () => Player.Turn(g), Player.TurnSay(g), true));
                 }
                 var show = all ? list : auto.Concat(list.Where(c => Player.From(c, g) == 1)).Concat(u.Main.Select(k => list.FirstOrDefault(c => c.Key == k)).Where(c => c != null)).Distinct().ToList();

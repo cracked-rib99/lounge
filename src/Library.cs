@@ -28,7 +28,7 @@ namespace Lounge
         public long LastPlayed { get { return Math.Max(BaseLast, State.Last); } }
     }
 
-    public class GameState { public bool Fav, Hidden, NoPause, NoAuto; public Dictionary<string, string> Core; public string SaveDir; public long Last, Seconds; public int Slot; public Dictionary<string, long> Saved = new Dictionary<string, long>(); }      // Saved: when the overlay last saved to each slot
+    public class GameState { public bool Fav, Hidden, NoPause, NoAuto; public Dictionary<string, string> Core; public List<string> Off; public string SaveDir; public long Last, Seconds; public int Slot; public Dictionary<string, long> Saved = new Dictionary<string, long>(); }      // Saved: when the overlay last saved to each slot
 
     public class ConsoleConfig
     {

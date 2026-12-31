@@ -507,7 +507,7 @@ namespace Lounge
                 if (Player.HasPlace(g) && runner.Current == null) m.Insert(1, I("Start from the beginning", () => Confirm("Start from the beginning?", "The place Lounge kept when you quit is dropped. Saves made in the game and your save states stay.", "Start", () => { if (Player.DropPlace(g)) Play(g); else Toast("The kept place could not be dropped"); }), null, true));
                 if (GamesDb.Ready && !GamesDb.Busy) m.Add(I("Look up on TheGamesDB", () => DbPick(g)));
                 m.Add(I("Set cover", () => CoverMenu(g), MyArt.Has(g, false) || MyArt.Has(g, true) ? "Yours" : null, true));
-                if (Player.Can(g)) m.Add(I("Settings for this game", () => OneGame(g), Player.Of(g.Platform).Name, true));
+                if (Player.Can(g)) m.Add(I("Game profile", () => OneGame(g), Profiles.Sum(g), true));
                 var keys = Protected.Discs(g); if (keys.Count > 0) m.Add(I("Protection file", () => ProtectMenu(g), keys.All(Protected.Has) ? "In place" : "Missing", true));
                 if (GameSettings.Can(g)) m.Add(I("Settings for this game", () => GameSettingsMenu(g), EmuSettings.Title(Emulator.Name(g.Target)), true));
                 m.Add(I("Collections", () => GameShelves(g), string.Join(", ", Shelves.All.Where(s => s.Games.Contains(g.Id)).Select(s => s.Name)), true)); m.Add(I("Game music", () => MusicMenu(g), Tunes.Of(g) == null ? null : "On", true)); m.Add(Player.Can(g) ? I("Saved games", () => OpenSaves(null, g)) : I("Saved games", () => SavesMenu(g), null, true));
@@ -597,6 +597,7 @@ namespace Lounge
         {
             menu.Show("Cores and emulators", "What plays the games of old consoles.", () => new List<MenuItemDef> {
                 I("Consoles", ConsolesMenu, "What plays each one", true), I("Cores", CoresMenu, Cores.Busy ? "Working" : Player.Kinds.Count(Cores.Here) + " of " + Player.Kinds.Length, true), I("Emulators", EmulatorsMenu, null, true), Firm(),
+                I("Game profiles", ProfilesMenu, null, true),
                 I("Automatic game settings", () => { Store.Settings.AutoGames = !Store.Settings.AutoGames; Store.SaveSettings(); if (Store.Settings.AutoGames) UpdateGames(false); }, Store.Settings.AutoGames ? "On" : "Off", true),
                 I("Update game settings", () => UpdateGames(true), AutoGames.Busy ? "Updating" : AutoGames.When == 0 ? "Never" : Ui.Ago(AutoGames.When), true) });
         }
@@ -809,6 +810,7 @@ namespace Lounge
                 else if (s.StartsWith("opt:")) { var o = s.Substring(4).Split(new[] { '=' }, 2); var n = Player.Now; var c = n.core.Choices.First(x => x.Key == o[0]); Player.Own(n.Game, c, o[1] == "" ? null : o[1]); }
                 else if (s == "games") Store.Log("games: " + await AutoGames.Update(true) + ", " + AutoGames.Count(All));
                 else if (s.StartsWith("start:")) { runner.Inner = true; Play(All.First(g => g.Rom != null && g.Rom.IndexOf(s.Substring(6), StringComparison.OrdinalIgnoreCase) >= 0)); }     // with or without a core
+                else if (s == "profiles") ProfilesMenu();
                 else if (s.StartsWith("own:")) { var g = All.First(x => Player.Can(x) && x.Rom.IndexOf(s.Substring(4), StringComparison.OrdinalIgnoreCase) >= 0); OneGame(g); }
                 else if (s == "again") { for (int i = 0; i < 300 && InGame; i++) await Task.Delay(20); for (int i = 0; i < 400 && !InGame; i++) await Task.Delay(50); Store.Log("again in game " + InGame + ", toast: " + toastText.Text); }
                 else if (s.StartsWith("down:")) { int b = int.Parse(s.Substring(5)); Player.Now.Press2(b); }

@@ -155,9 +155,9 @@ static void STDMETHODCALLTYPE set_targets(ID3D11DeviceContext *c, UINT n, ID3D11
   if (twin.t && !hud_quiet) { ID3D11Resource *r = NULL; twin.bound = 0; if (n && t && t[0]) { ID3D11RenderTargetView_GetResource(t[0], &r); twin.bound = r == (ID3D11Resource *)twin.t; ID3D11Resource_Release(r); } }
   real->OMSetRenderTargets(who, n, t, z);
 }
-static unsigned sending; static int sent; OUT int co_sent(void) { return sent; }      /* how much the core sent to its textures for the last picture, in KB */
-static void STDMETHODCALLTYPE draw_indexed(ID3D11DeviceContext *c, UINT n, UINT s, INT b) { if (twin.bound) twin_drawn(n + 4); if (far_blur(n)) return; now_draw.n = n; now_draw.start = s; now_draw.base = b; now_draw.indexed = 1; ID3D11ShaderResourceView *old = swap(); real->DrawIndexed(who, n, s, b); back(old); }
-static void STDMETHODCALLTYPE draw_plain(ID3D11DeviceContext *c, UINT n, UINT s) { if (twin.bound) twin_drawn(n); now_draw.n = n; now_draw.start = s; now_draw.base = 0; now_draw.indexed = 0; ID3D11ShaderResourceView *old = swap(); real->Draw(who, n, s); back(old); }
+static unsigned sending; static int sent, drew, drawing; OUT int co_sent(void) { return sent; } OUT int co_drew(void) { return drew; }      /* how much the core sent to its textures for the last picture, in KB */
+static void STDMETHODCALLTYPE draw_indexed(ID3D11DeviceContext *c, UINT n, UINT s, INT b) { if (twin.bound) twin_drawn(n + 4); if (far_blur(n)) return; now_draw.n = n; now_draw.start = s; now_draw.base = b; now_draw.indexed = 1; ID3D11ShaderResourceView *old = swap(); drawing++; real->DrawIndexed(who, n, s, b); back(old); }
+static void STDMETHODCALLTYPE draw_plain(ID3D11DeviceContext *c, UINT n, UINT s) { if (twin.bound) twin_drawn(n); now_draw.n = n; now_draw.start = s; now_draw.base = 0; now_draw.indexed = 0; ID3D11ShaderResourceView *old = swap(); drawing++; real->Draw(who, n, s); back(old); }
 static void STDMETHODCALLTYPE draw_many(ID3D11DeviceContext *c, UINT n, UINT k, UINT s, INT b, UINT i) { now_draw.n = 0; ID3D11ShaderResourceView *old = swap(); real->DrawIndexedInstanced(who, n, k, s, b, i); back(old); }
 static void STDMETHODCALLTYPE update(ID3D11DeviceContext *c, ID3D11Resource *r, UINT sub, const D3D11_BOX *box, const void *p, UINT row, UINT depth)
 {
@@ -379,4 +379,4 @@ static ID3D11ShaderResourceView *from_pixels(struct art *a)
 }
 void hud_off(void) { int i; twin_none(); spare_all(); spared = 0; for (i = 0; i < ARTS; i++) clear(&arts[i]); memset(progs, 0, sizeof progs); if (watch == 3) { memset(texs, 0, sizeof texs); dev = NULL; } who = NULL; memset(&why, 0, sizeof why); total = 0; count = bigger = drawn = flat2d = 0; open_res = open_num = NULL; }
 void hud_start(void) { hud_quiet = 0; }
-void hud_frame(void) { twin_none(); spare_old(); turn = 0; added = 0; sent = sending >> 10; sending = 0; if (watch == 3) { now++; return; } if (watch == 2) drawn = 0; else if (bigger) look_back(); now++; }
+void hud_frame(void) { twin_none(); spare_old(); turn = 0; added = 0; sent = sending >> 10; sending = 0; drew = drawing; drawing = 0; if (watch == 3) { now++; return; } if (watch == 2) drawn = 0; else if (bigger) look_back(); now++; }

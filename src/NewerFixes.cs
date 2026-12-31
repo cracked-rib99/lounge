@@ -12,7 +12,7 @@ namespace Lounge
     // it: an entry with a word the core does not know stays as it was. The core reads the result from cores\system\pcsx2\resources\GameIndex.yaml.
     static class NewerFixes
     {
-        public const string Option = "pcsx2_use_external_gameindex"; const string Mark = "# Made by Lounge "; const int Way = 10;
+        public const string Option = "pcsx2_use_external_gameindex"; const string Mark = "# Made by Lounge ", Less = " without "; const int Way = 12;
         static readonly object gate = new object(); static HashSet<string> newer; static DateTime read;
         public static string Raw { get { return Path.Combine(Store.DataDir, "GameIndex.yaml"); } }
         static string Made { get { return Path.Combine(Player.SystemDir, "pcsx2", "resources", "GameIndex.yaml"); } }
@@ -31,15 +31,16 @@ namespace Lounge
         static bool Mine() { using (var r = new StreamReader(Made)) return (r.ReadLine() ?? "").StartsWith(Mark); }
 
         // Builds the list anew when the core or the newer list has changed. A list the player put there is left alone.
-        public static void Build(string dll)
+        // A game that goes without one of Lounge's fixes gets a list made for it; that list stays until a game needs it otherwise.
+        public static void Build(string dll, Game g = null)
         {
             lock (gate) try
             {
-                if (!File.Exists(dll) || !File.Exists(Raw)) return; var a = new FileInfo(dll); var b = new FileInfo(Raw); string stamp = Mark + Way + " " + a.Length + " " + a.LastWriteTimeUtc.Ticks + " " + b.Length + " " + b.LastWriteTimeUtc.Ticks;
-                if (File.Exists(Made)) using (var r = new StreamReader(Made)) { string first = r.ReadLine() ?? ""; if (first == stamp || !first.StartsWith(Mark)) return; }
+                if (!File.Exists(dll) || !File.Exists(Raw)) return; var a = new FileInfo(dll); var b = new FileInfo(Raw); string without = g == null ? "" : Profiles.Without(g), stamp = Mark + Way + " " + a.Length + " " + a.LastWriteTimeUtc.Ticks + " " + b.Length + " " + b.LastWriteTimeUtc.Ticks;
+                if (File.Exists(Made)) using (var r = new StreamReader(Made)) { string first = r.ReadLine() ?? ""; if (!first.StartsWith(Mark)) return; int at = first.IndexOf(Less); string less = at < 0 ? "" : first.Substring(at + Less.Length); if ((at < 0 ? first : first.Substring(0, at)) == stamp && (g == null || g.Serial == null || (less.StartsWith(g.Serial.ToUpperInvariant() + ":") ? less : "") == without)) return; }
                 string old = Own(File.ReadAllBytes(dll)); if (old == null) { Store.Log("Newer fixes: the core's own list was not found"); File.Delete(Made); return; }
-                var changed = new List<string>(); string text = Merge(old, File.ReadAllText(Raw).Replace("\r", ""), changed); Directory.CreateDirectory(Path.GetDirectoryName(Made));
-                File.WriteAllText(Made + ".new", stamp + "\n# " + string.Join(" ", changed.Select(x => x.ToUpperInvariant())) + "\n" + text, new UTF8Encoding(false)); File.Delete(Made); File.Move(Made + ".new", Made); Store.Log("Newer fixes for " + changed.Count + " PlayStation 2 games");
+                var changed = new List<string>(); string text = Merge(old, File.ReadAllText(Raw).Replace("\r", ""), changed, without); Directory.CreateDirectory(Path.GetDirectoryName(Made));
+                File.WriteAllText(Made + ".new", stamp + (without == "" ? "" : Less + without) + "\n# " + string.Join(" ", changed.Select(x => x.ToUpperInvariant())) + "\n" + text, new UTF8Encoding(false)); File.Delete(Made); File.Move(Made + ".new", Made); Store.Log("Newer fixes for " + changed.Count + " PlayStation 2 games");
             }
             catch (Exception e) { Store.Log("Newer fixes: " + e.Message); }
         }
@@ -81,29 +82,37 @@ namespace Lounge
             const string old = "cpuFramebufferConversion"; if (!was.Contains(old) || fresh.Contains(old)) return fresh; string own = Part(was); string now = Part(fresh); return now == "" ? fresh.TrimEnd('\n') + own + "\n" : fresh.Replace(now, own);
         }
         static string Part(string t) { return Regex.Match(t, @"\n  gsHWFixes:[^\n]*(\n    [^\n]*)*").Value; }
-        // What neither list knows: found by trying every game. While depths are turned into pictures and back, The Getaway stays black in this core, Driver: Parallel Lines writes its dialogs as solid bars and
-        // Undercover's main menu is red and green. The blur around Nightfire's rifle scope comes out in big squares above the console's own resolution unless the small pictures it is made of are drawn as the
-        // console did; the clouds of Ace Combat 5 and Zero turn into tiles of white blocks for the same reason. The photo behind Driv3r's menus is noise when its colours are looked up on the processor.
-        const string flat = "disableDepthSupport: 1", small = "cpuSpriteRenderBW: 2\n    cpuSpriteRenderLevel: 2", colours = "gpuPaletteConversion: 1";
-        static readonly Dictionary<string, string> found = new[] {
-            new[] { flat, "SCUS-97133 SCES-51159", "SLED-53954 SLES-53556 SLES-54027 SLKA-25341 SLPM-66567 SLUS-21271 SLUS-21399 SLUS-29185", "SLES-55349 SLES-55350 SLES-55351 SLES-55352 SLES-55353 SLKA-25446 SLPM-55127 SLPM-55244 SLUS-21801" },
-            new[] { small, "SLUS-20579 SLES-51258 SLES-51260 SLKA-25004 SLPM-65538 SLPM-66615 SLPS-25203", "SLUS-20851 SCES-52424 SCED-53081 SCED-53115 SCAJ-20104 SCAJ-20136 SCKA-20042 SCKA-20082 SLPS-25418 SLPS-73218", "SLUS-21346 SCES-54041 SCAJ-20173 SCKA-20070 SCKA-20133 SLPS-25629 SLPS-73250" },
-            new[] { colours, "SLUS-20587 SLES-50876 SLES-52153 SLKA-25196 SLPM-61092 SLPM-65741" } }.SelectMany(x => x.Skip(1).SelectMany(y => y.Split(' ')).Select(y => new { y, fix = x[0] })).ToDictionary(x => x.y, x => x.fix);
-        static string Found(string id, string t)
+        // What neither list knows is in profiles.txt, unless the player has switched it off for the game.
+        static string Found(string id, string t, string without)
         {
-            string add; return !found.TryGetValue(id, out add) || t.Contains("\n    " + add.Split(':')[0] + ":") ? t : Put(t, add);
+            foreach (var f in Profiles.Lines(id)) { if (without.StartsWith(id + ":") && without.Substring(id.Length + 1).Split(',').Contains(f.Name)) continue; foreach (var add in f.Listed.Reverse()) if (!t.Contains("\n    " + add.Split(':')[0] + ":")) t = Put(t, add); }
+            return t;
         }
-        // PCSX2 plays the films of some games with its other way of drawing, which this core cannot switch to: such a film sends its picture in small blocks, and with every block the whole texture went to the
-        // graphics card again. Ace Combat 5 took 70 ms for a picture. For these games only the part that is used is sent. The core's own list has their mark taken out, the newer one still has it.
-        const string Films = "- SoftwareRendererFMVHack", Sent = "texturePreloading:";
+        // What the list in use says about a game, for its profile: the setting in words, and the reason where one is given.
+        static string about; static List<KeyValuePair<string, string>> said = new List<KeyValuePair<string, string>>();
+        public static List<KeyValuePair<string, string>> Lines(Game g)
+        {
+            var none = new List<KeyValuePair<string, string>>(); if (g.Platform != "PlayStation 2" || g.Serial == null) return none;
+            lock (gate) try
+            {
+                if (!File.Exists(Made)) return none; string id = g.Serial.ToUpperInvariant(), now = id + File.GetLastWriteTimeUtc(Made).Ticks; if (now == about) return said;
+                string group = null; var l = none; bool inside = false; foreach (var raw in File.ReadLines(Made))
+                {
+                    if (raw.Length == 0) continue; if (raw[0] != ' ') { if (inside) break; inside = raw.StartsWith(id + ":", StringComparison.OrdinalIgnoreCase); continue; } if (!inside) continue;
+                    string t = Bare(raw); if (t.Length < 3) continue; if (t[2] != ' ') { group = t.Trim().TrimEnd(':'); continue; } if (Array.IndexOf(groups, group) < 0 || !t.StartsWith("    ")) continue;
+                    int at = raw.IndexOf(" #"); string why = at < 0 ? "" : raw.Substring(at + 2).Trim(); if (why == "Lounge" || Profiles.Lines(id).Any(f => f.Listed.Contains(t.Trim()))) continue; t = t.Trim().TrimStart('-', ' ').Replace(":", ""); t = Regex.Replace(t, "(?<=[a-z])(?=[A-Z])", " "); l.Add(new KeyValuePair<string, string>(char.ToUpperInvariant(t[0]) + t.Substring(1), why));
+                }
+                about = now; return said = l;
+            }
+            catch (IOException) { return none; }
+        }
         static string Put(string t, string add) { int at = t.IndexOf("\n  gsHWFixes:"); if (at < 0) return t.TrimEnd('\n') + "\n  gsHWFixes:\n    " + add + " # Lounge\n"; at = t.IndexOf('\n', at + 1); return t.Substring(0, at) + "\n    " + add + " # Lounge" + t.Substring(at); }
-        static string Merge(string old, string fresh, List<string> changed)
+        static string Merge(string old, string fresh, List<string> changed, string without)
         {
             if (!old.EndsWith("\n")) old += "\n"; if (!fresh.EndsWith("\n")) fresh += "\n"; var a = Games(old); var b = Games(fresh); if (b.Count < 5000) throw new InvalidDataException("the newer list has only " + b.Count + " games");
             var known = new HashSet<string>(a.Values.SelectMany(Words)); var take = new Dictionary<string, string>();
             foreach (var x in b) { string was; var w = Words(x.Value); if (Tied(x.Value) || !w.IsSubsetOf(known)) continue; if (a.TryGetValue(x.Key, out was) && (Tied(was) || w.SetEquals(Words(was)))) continue; string v = was == null ? x.Value : Drawn(was, Kept(was, x.Value)); if (was != null && Words(v).SetEquals(Words(was))) continue; take[x.Key] = v; if (was != null || w.Count > 0) changed.Add(x.Key); }
-            foreach (var id in found.Keys) { string t; if (take.TryGetValue(id, out t) || a.TryGetValue(id, out t)) { take[id] = Found(id, t); if (!changed.Contains(id)) changed.Add(id); } }
-            foreach (var x in b.Where(y => y.Value.Contains(Films))) { string t; if (!take.TryGetValue(x.Key, out t) && !a.TryGetValue(x.Key, out t) || t.Contains(Sent)) continue; take[x.Key] = Put(t, Sent + " 1"); if (!changed.Contains(x.Key)) changed.Add(x.Key); }
+            foreach (var id in Profiles.Listed) { string t; if (take.TryGetValue(id, out t) || a.TryGetValue(id, out t)) { take[id] = Found(id, t, without); if (!changed.Contains(id)) changed.Add(id); } }
             string made = game.Replace(old, m => { string v; return take.TryGetValue(m.Groups[1].Value, out v) ? v : m.Value; }); return made + string.Concat(take.Where(x => !a.ContainsKey(x.Key)).Select(x => x.Value));
         }
 
@@ -136,6 +145,22 @@ namespace Lounge
                 if (!VirtualProtect((IntPtr)at, (IntPtr)4, 0x40, out was)) return; Marshal.WriteInt32((IntPtr)at, 0x8000000); VirtualProtect((IntPtr)at, (IntPtr)4, was, out was); FlushInstructionCache((IntPtr)(-1), (IntPtr)at, (IntPtr)4); Store.Log("Room for vector programs: 128 MB");
             }
             catch (Exception e) { Store.Log("Room for vector programs: " + e.Message); }
+        }
+        // Core.Parts: read by the start of one function, right after it has made room for itself. Nothing when that looks different or is there twice, as it may be in another build of the core.
+        public static IntPtr Parts(IntPtr dll)
+        {
+            try
+            {
+                int pe = Marshal.ReadInt32(dll, 0x3c), n = (ushort)Marshal.ReadInt16(dll, pe + 6), sections = pe + 24 + (ushort)Marshal.ReadInt16(dll, pe + 20); long at = 0; var writable = new List<Tuple<long, long>>();
+                for (int i = 0; i < n; i++)
+                {
+                    int h = sections + i * 40, size = Marshal.ReadInt32(dll, h + 8), rva = Marshal.ReadInt32(dll, h + 12); uint what = (uint)Marshal.ReadInt32(dll, h + 36); if ((what & 0x80000000) != 0) writable.Add(Tuple.Create((long)rva, (long)rva + size)); if ((what & 0x20000000) == 0) continue;
+                    var b = new byte[size]; Marshal.Copy(IntPtr.Add(dll, rva), b, 0, size); byte[] first = { 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x30, 0x8B, 0x15 }, then = { 0x4C, 0x8D, 0x05 }, last = { 0x4C, 0x8B, 0xE9, 0x48, 0x81, 0xC1, 0, 1, 0, 0 };      // push r13, r14, r15; sub rsp, 48; mov edx, [it]; lea r8, ...; mov r13, rcx; add rcx, 256
+                    for (int p = Find(b, first, 0, size - 40); p >= 0; p = Find(b, first, p + 1, size - 40)) if (then.SequenceEqual(b.Skip(p + 16).Take(3)) && last.SequenceEqual(b.Skip(p + 23).Take(10))) { if (at != 0) { Store.Log("Films in blocks: more than one place"); return IntPtr.Zero; } at = rva + p + 16L + BitConverter.ToInt32(b, p + 12); }
+                }
+                if (at == 0 || (at & 3) != 0 || !writable.Any(w => at >= w.Item1 && at + 4 <= w.Item2)) { Store.Log("Films in blocks: this core has its own way"); return IntPtr.Zero; } return (IntPtr)((long)dll + at);
+            }
+            catch (Exception e) { Store.Log("Films in blocks: " + e.Message); return IntPtr.Zero; }
         }
         [DllImport("kernel32")] static extern bool VirtualProtect(IntPtr at, IntPtr size, uint how, out uint was);
         [DllImport("kernel32")] static extern bool FlushInstructionCache(IntPtr process, IntPtr at, IntPtr size);

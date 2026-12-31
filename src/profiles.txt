@@ -1,0 +1,19 @@
+# What single games need, found by trying them in Lounge. Every line shows up in the game's profile, with a switch of its own.
+# Between tabs: console, disc numbers (or ~ and what the file or title says), what to do, name, reason.
+# fix: lines for the PlayStation 2 core's list of games. set: an option of the core. own: something Lounge does itself. note: a fault nothing helps against yet.
+PlayStation 2	SLUS-20851 SCES-52424 SCED-53081 SCED-53115 SCAJ-20104 SCAJ-20136 SCKA-20042 SCKA-20082 SLPS-25418 SLPS-73218	fix cpuSpriteRenderBW: 2, cpuSpriteRenderLevel: 2	Clouds	No more tiles of white blocks
+PlayStation 2	SLUS-21346 SCES-54041 SCAJ-20173 SCKA-20070 SCKA-20133 SLPS-25629 SLPS-73250	fix cpuSpriteRenderBW: 2, cpuSpriteRenderLevel: 2	Clouds	No more tiles of grey blocks
+PlayStation 2	SLUS-20579 SLES-51258 SLES-51260 SLKA-25004 SLPM-65538 SLPM-66615 SLPS-25203	fix cpuSpriteRenderBW: 2, cpuSpriteRenderLevel: 2	Rifle scope	No big squares in the blur around the scope
+PlayStation 2	SLUS-20587 SLES-50876 SLES-52153 SLKA-25196 SLPM-61092 SLPM-65741	fix gpuPaletteConversion: 1	Menu picture	No noise behind the menus
+PlayStation 2	SCUS-97133 SCES-51159	fix disableDepthSupport: 1	Black screen	The picture no longer stays black
+PlayStation 2	SCUS-97133 SCES-51159	set pcsx2_ee_cycle_skip=Mild Underclock	Full speed	Skips a little of the processor's work
+PlayStation 2	SLED-53954 SLES-53556 SLES-54027 SLKA-25341 SLPM-66567 SLUS-21271 SLUS-21399 SLUS-29185	fix disableDepthSupport: 1	Dialogs	Text no longer turns into solid bars
+PlayStation 2	SLES-55349 SLES-55350 SLES-55351 SLES-55352 SLES-55353 SLKA-25446 SLPM-55127 SLPM-55244 SLUS-21801	fix disableDepthSupport: 1	Main menu	No red and green picture in the main menu
+PlayStation 2	SLES-55349 SLES-55350 SLES-55351 SLES-55352 SLES-55353 SLKA-25446 SLPM-55127 SLPM-55244 SLUS-21801	set pcsx2_ee_cycle_skip=Mild Underclock	Full speed	Skips a little of the processor's work
+PlayStation 2	SLUS-20890 SLES-52761 SLED-52891	set pcsx2_hw_download_mode=Disable Readbacks	Street walls	Walls no longer turn black in every other fight
+PlayStation 2	~Order of the Ph	own films	Films	No black bars in the films
+PlayStation 2	~Scarface	own blur	Distance blur	Left out, it looks like blocks
+Xbox	~(Grand Theft Auto|GTA)[ _.-]*(III|3)(?![A-Za-z0-9])	own 4:3	Always 4:3	In 16:9 the right edge would be missing
+PlayStation 2	SLUS-21385	note	Dark streets, ghost picture	No setting helps; only software drawing is right, and too slow
+PlayStation 2	SLUS-21355	note	Hard edge around lights	No setting helps; only software drawing is right, and too slow
+Xbox	~Conker	note	Black patches in one menu	Only at "Xbox Live & Co", with every setting

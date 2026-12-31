@@ -72,11 +72,7 @@ namespace Lounge
         // ---- the core's own settings
         // What a core starts with, unless Lounge begins elsewhere: a television hid the outer lines of the NES, and games leave rubbish there.
         // The PlayStation 2 adds in its own way, which the core only copies when asked to. Without that, shadows and roads in the GTA games have gaps, Killzone and Baldur's Gate turn white.
-        // The Getaway and Need for Speed: Undercover keep the core so busy that they fall to three quarters of the speed. With a little of the processor's work skipped they run in full.
-        const string Skip = "pcsx2_ee_cycle_skip"; static readonly global::System.Text.RegularExpressions.Regex heavy = new global::System.Text.RegularExpressions.Regex(@"^(SCUS.?971.?33|SCES.?511.?59|SLUS.?218.?01|SLES.?553.?(49|5[0-3])|SLKA.?254.?46|SLPM.?55[12].?(27|44))$");
-        // Rocky Legends reads its freshly loaded street back out of the graphics memory. At that moment the core first put the old, black picture it still held for that place over the walls, in every other fight.
-        const string Fetch = "pcsx2_hw_download_mode"; static readonly global::System.Text.RegularExpressions.Regex rocky = new global::System.Text.RegularExpressions.Regex(@"^(SLUS.?208.?90|SLES.?527.?61|SLED.?528.?91)$");
-        static string First(string key, Game g) { string v; if (key == "pcsx2_bios") return Bring.Ps2Bios; if (key == Skip) return g != null && g.Platform == "PlayStation 2" && g.Serial != null && heavy.IsMatch(g.Serial) ? "Mild Underclock" : null; if (key == Fetch) return g != null && g.Platform == "PlayStation 2" && g.Serial != null && rocky.IsMatch(g.Serial) ? "Disable Readbacks" : null; if (key == "geolith_system_type") return File.Exists(Path.Combine(SystemDir, "aes.zip")) ? null : "mvs"; foreach (var u in Units) if (u.Start.TryGetValue(key, out v)) return v; return null; }
+        static string First(string key, Game g) { string v; if (key == "pcsx2_bios") return Bring.Ps2Bios; if (key == "geolith_system_type") return File.Exists(Path.Combine(SystemDir, "aes.zip")) ? null : "mvs"; foreach (var u in Units) if (u.Start.TryGetValue(key, out v)) return v; return null; }
         public static string Value(string key) { var n = Now; return Value(key, n == null ? null : n.Game); }
         public static string Value(string key, Game g) { string v; return OwnOf(key, g, out v) || AutoOf(key, g, out v) ? v : Usual(key, g); }
         static bool Fits(string key, string v) { string[] fit; return !Fit.TryGetValue(key, out fit) || Array.IndexOf(fit, v) >= 0; }
@@ -85,7 +81,7 @@ namespace Lounge
         static bool AutoOf(string key, Game g, out string v)
         {
             if (key == "pcsx2_bios") return (v = g == null || g.Platform != "PlayStation 2" ? null : Ps2Region.For(g.Serial, Usual(key, g))) != null;
-            if (!AutoGames.Of(g).TryGetValue(key, out v) || !Fits(key, v)) { v = null; return false; } string was = Usual(key, g); if (v == was) return false;
+            if (!Profiles.Option(g, key, out v) && !AutoGames.Of(g).TryGetValue(key, out v) || !Fits(key, v)) { v = null; return false; } string was = Usual(key, g); if (v == was) return false;
             return key != AutoGames.Blend || Array.IndexOf(AutoGames.Blends, v) > (was == null ? 1 : Array.IndexOf(AutoGames.Blends, was));
         }
         // What the player set for the console, or what Lounge starts with.
@@ -97,7 +93,7 @@ namespace Lounge
         static readonly Core.Choice[] none = { }, ours = { new Core.Choice { Key = Hud, Text = "AI HUD", Values = new[] { "enabled", "disabled" } }, new Core.Choice { Key = Edges, Text = "Sharpening", Values = new[] { "enabled", "disabled" } } };
         // Scarface blurs what is far away with a copy of the picture at half the console's size. Beside the finer picture of today that looks like blocks, so it is left out.
         const string Far = "lounge_scarface_blur"; static readonly Core.Choice[] ours2 = ours.Concat(new[] { new Core.Choice { Key = Far, Text = "Scarface distance blur", Values = new[] { "disabled", "enabled" } } }).ToArray();
-        static bool Blurs(Game g) { return g != null && g.Platform == "PlayStation 2" && global::System.Text.RegularExpressions.Regex.IsMatch(g.Title + " " + Path.GetFileName(g.Rom), "Scarface", global::System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
+        static bool Blurs(Game g) { return Profiles.Does(g, "blur"); }
         static Core.Choice[] Ours(Unit u) { return u.File == "pcsx2" ? ours2 : u.File == "dolphin" || u.File == "xemu" || u.File == "ppsspp" || u.File == "flycast" ? ours : none; }
         static bool Knows(Player n, Core.Choice c) { return n.core.Choices.Any(x => x.Key == c.Key) || Ours(n.unit).Any(x => x.Key == c.Key); }
         // Tells the game's thread, which asks for every picture.
@@ -126,7 +122,7 @@ namespace Lounge
         public static bool CanGoOn { get { var n = Now; return n != null && n.unit.Platform != "Xbox" && !new[] { "pcsx2_bios", "pcsx2_system_memory", "pcsx2_fastboot" }.Any(k => ("|" + Waiting).Contains("|" + k + "=")); } }
         static bool Late(Player n) { return n.unit.Late && n.wide != WideFor(n.Game); }
         // What a single game needs. GTA III lays its picture out 720 wide when the Xbox says the television is wide, but shows 640 of it: the right edge is missing.
-        static bool Narrow(Game g) { return g.Platform == "Xbox" && global::System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(g.Rom), @"(Grand Theft Auto|GTA)[ _.-]*(III|3)(?![A-Za-z0-9])", global::System.Text.RegularExpressions.RegexOptions.IgnoreCase); }
+        static bool Narrow(Game g) { return Profiles.Does(g, "4:3"); }
         // The shape of the picture: 4:3 like the televisions of the time, or 16:9. The PSP is wide by itself. Late: the console asks only when it starts.
         public static bool Shapes(string platform) { return On(platform) && Of(platform).Shape.Length > 0; }
         public static bool Wide(string platform) { return Store.Settings.Wide.Contains(platform); }
@@ -158,6 +154,9 @@ namespace Lounge
         static void Set(Game g, string key, string v) { var d = g.State.Core == null ? new Dictionary<string, string>() : new Dictionary<string, string>(g.State.Core); if (v == null) d.Remove(key); else d[key] = v; g.State.Core = d.Count == 0 ? null : d; Store.SaveStates(); }
         static void Fresh(Game g, Action change) { var n = Now; bool here = n != null && n.Game == g; if (here) foreach (var c in n.core.Choices) Note(c); change(); Store.SaveStates(); if (here) { if (!n.unit.Late) n.wide = WideFor(g); n.core.Changed = true; } }
         public static void Auto(Game g) { Fresh(g, () => g.State.NoAuto = !g.State.NoAuto); }
+        public static void TurnFix(Game g, Fix f) { Fresh(g, () => { if (Profiles.Whole(g)) Profiles.Turn(g, f); else if (g.State.NoAuto) g.State.NoAuto = false; }); var n = Now; if (n != null && n.Game == g && (f.Listed.Length > 0 || n.unit.Late && f.What == "own 4:3") && Told != null) Told(Later); if (n != null && n.Game == g) n.Look(); }
+        // Whether the player chose something else for what a fix sets.
+        public static bool Instead(Game g, Fix f) { string v; return Profiles.Used(g, f) && (f.Option != null && OwnOf(f.Option, g, out v) && v != f.Value || f.What == "own blur" && Value(Far, g) == "enabled"); }
         public static void Drop(Game g, List<Core.Choice> l) { Fresh(g, () => g.State.Core = null); }
         // The picture's shape for one game: as for the console, 4:3, 16:9.
         const string Form = "shape"; static string Formed(Game g) { string v; return g != null && g.State.Core != null && g.State.Core.TryGetValue(Form, out v) ? v : null; }
@@ -199,7 +198,7 @@ namespace Lounge
         public static volatile Player Now;
         public readonly Game Game; readonly Unit unit; public readonly Core core; public volatile bool Shown; public Func<bool> Typing = () => false; bool failed;
         volatile Tuple<Press, string>[][] map; readonly int[] pad = { -1, -1 }; long looked = -9999; readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew(); readonly int[] buzz = new int[2]; volatile bool calm; int pretend = -1;
-        public Player(Game g) { Game = g; unit = Of(g.Platform); wide = WideFor(g); core = new Core(Dll(unit)) { Want = key => Shaped(key) ?? Value(key, g), Older = size => Bring.Older(Game, size), Port = unit.Port, Stays = unit.Stays, Ear = unit.File == "flycast", Watched = unit.File == "xemu" ? 3 : unit.File == "dolphin" ? 2 : unit.File == "ppsspp" ? 4 : unit.File == "flycast" ? 5 : Ours(unit).Length > 0 ? 1 : 0 }; Look(); if (unit.File == "pcsx2") core.Before = dll => { if (From(core.Choices.FirstOrDefault(c => c.Key == "pcsx2_bios") ?? new Core.Choice { Key = "", Values = new[] { "" } }, g) == 2) Store.Log("Region: played with " + Value("pcsx2_bios", g)); NewerFixes.Build(Dll(unit)); NewerFixes.Room(dll); if ((g.Title + " " + Path.GetFileName(g.Rom)).IndexOf("Order of the Ph", StringComparison.OrdinalIgnoreCase) >= 0) core.Wipe = "pcsx2_trilinear_filtering"; NewerFixes.Choose(dll, g, Value(NewerFixes.Option, g) == "enabled"); }; if (unit.File == "xemu") core.Before = dll => { string own = Path.Combine(SystemDir, "xemu", "xbox_eeprom.bin"), f = XboxRegion.For(g.Rom) ?? (File.Exists(own) ? own : ""); Inside.co_set(Inside.Text("xemu_eeprom_path"), Inside.Text(f)); }; if (unit.File == "xemu") { core.Ready = b => XboxState.Ready(b, Path.Combine(SystemDir, "xemu", "xbox_hdd.qcow2")); core.Quiet = XboxState.Quiet; } core.Poll = Poll; core.Each = Shake; core.Rested = Still; Goals = new Goals(core, g.Platform, g.Rom); core.Loaded = Goals.Begin; core.Leaving = Goals.End; core.Aside = Goals.Aside; core.Astate = Goals.Astate; core.Restarted = Goals.Reset; Learn(); }
+        public Player(Game g) { Game = g; unit = Of(g.Platform); wide = WideFor(g); core = new Core(Dll(unit)) { Want = key => Shaped(key) ?? Value(key, g), Older = size => Bring.Older(Game, size), Port = unit.Port, Stays = unit.Stays, Ear = unit.File == "flycast", Watched = unit.File == "xemu" ? 3 : unit.File == "dolphin" ? 2 : unit.File == "ppsspp" ? 4 : unit.File == "flycast" ? 5 : Ours(unit).Length > 0 ? 1 : 0 }; Look(); if (unit.File == "pcsx2") core.Before = dll => { if (From(core.Choices.FirstOrDefault(c => c.Key == "pcsx2_bios") ?? new Core.Choice { Key = "", Values = new[] { "" } }, g) == 2) Store.Log("Region: played with " + Value("pcsx2_bios", g)); NewerFixes.Build(Dll(unit), g); NewerFixes.Room(dll); core.Parts = NewerFixes.Parts(dll); if (Profiles.Does(g, "films")) core.Wipe = "pcsx2_trilinear_filtering"; NewerFixes.Choose(dll, g, Value(NewerFixes.Option, g) == "enabled"); }; if (unit.File == "xemu") core.Before = dll => { string own = Path.Combine(SystemDir, "xemu", "xbox_eeprom.bin"), f = XboxRegion.For(g.Rom) ?? (File.Exists(own) ? own : ""); Inside.co_set(Inside.Text("xemu_eeprom_path"), Inside.Text(f)); }; if (unit.File == "xemu") { core.Ready = b => XboxState.Ready(b, Path.Combine(SystemDir, "xemu", "xbox_hdd.qcow2")); core.Quiet = XboxState.Quiet; } core.Poll = Poll; core.Each = Shake; core.Rested = Still; Goals = new Goals(core, g.Platform, g.Rom); core.Loaded = Goals.Begin; core.Leaving = Goals.End; core.Aside = Goals.Aside; core.Astate = Goals.Astate; core.Restarted = Goals.Reset; Learn(); }
         void Learn() { map = new[] { 1, 2 }.Select(n => unit.Buttons.Select(p => Tuple.Create(p, Button(unit, n, p))).ToArray()).ToArray(); }
         // ready: null, or what went wrong. ended comes only after a start that went well.
         public void Start(Func<bool> go, Action<string> ready, Action<string> ended)
