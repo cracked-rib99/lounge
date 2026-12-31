@@ -141,11 +141,13 @@ static int far_blur(UINT n)
   real->PSGetShaderResources(who, 0, 1, &v); real->OMGetRenderTargets(who, 1, &t, NULL); same = size_view((ID3D11View *)v, &from) && size_view((ID3D11View *)t, &to) && from.Width * 2 == to.Width && from.Height * 2 == to.Height;
   if (v) ID3D11ShaderResourceView_Release(v); if (t) ID3D11RenderTargetView_Release(t); return same;
 }
+static unsigned sending; static int sent; OUT int co_sent(void) { return sent; }      /* how much the core sent to its textures for the last picture, in KB */
 static void STDMETHODCALLTYPE draw_indexed(ID3D11DeviceContext *c, UINT n, UINT s, INT b) { if (far_blur(n)) return; now_draw.n = n; now_draw.start = s; now_draw.base = b; now_draw.indexed = 1; ID3D11ShaderResourceView *old = swap(); real->DrawIndexed(who, n, s, b); back(old); }
 static void STDMETHODCALLTYPE draw_plain(ID3D11DeviceContext *c, UINT n, UINT s) { now_draw.n = n; now_draw.start = s; now_draw.base = 0; now_draw.indexed = 0; ID3D11ShaderResourceView *old = swap(); real->Draw(who, n, s); back(old); }
 static void STDMETHODCALLTYPE draw_many(ID3D11DeviceContext *c, UINT n, UINT k, UINT s, INT b, UINT i) { now_draw.n = 0; ID3D11ShaderResourceView *old = swap(); real->DrawIndexedInstanced(who, n, k, s, b, i); back(old); }
 static void STDMETHODCALLTYPE update(ID3D11DeviceContext *c, ID3D11Resource *r, UINT sub, const D3D11_BOX *box, const void *p, UINT row, UINT depth)
 {
+  if (p && row && !hud_quiet) sending += row * (box ? box->bottom - box->top : 256);
   if (!hud_quiet && p) { D3D11_RESOURCE_DIMENSION t; ID3D11Resource_GetType(r, &t); if (t == D3D11_RESOURCE_DIMENSION_TEXTURE2D) { D3D11_TEXTURE2D_DESC d; ID3D11Texture2D_GetDesc((ID3D11Texture2D *)r, &d); int each = plain8(d.Format) ? 4 : other8(d.Format); if (sub == 0 && each) { UINT wide = box ? box->right - box->left : d.Width, h = box ? box->bottom - box->top : d.Height; int all = wide == d.Width && h == d.Height; unsigned long long v = all ? (unsigned long long)wide << 32 | h : sum_of(r) ^ ((unsigned long long)box->left << 32 | box->top) * 31; if (each != 4 || !plain8(d.Format)) v ^= (unsigned long long)d.Format << 20; note_sum(r, !all && mark_of(r) == UNKNOWN ? UNKNOWN : add_up(v, p, row, wide * each, h)); } } }
   real->UpdateSubresource(who, r, sub, box, p, row, depth);
 }
@@ -156,7 +158,7 @@ static HRESULT STDMETHODCALLTYPE map(ID3D11DeviceContext *c, ID3D11Resource *r, 
 static void STDMETHODCALLTYPE unmap(ID3D11DeviceContext *c, ID3D11Resource *r, UINT sub)
 {
   if (open_num == r) { projection(open_map.pData); open_num = NULL; }
-  if (open_res == r && sub == 0) { D3D11_TEXTURE2D_DESC d; ID3D11Texture2D_GetDesc((ID3D11Texture2D *)r, &d); open_res = NULL; if (plain8(d.Format)) note_sum(r, add_up((unsigned long long)d.Width << 32 | d.Height, open_map.pData, open_map.RowPitch, d.Width * 4, d.Height)); }
+  if (open_res == r && sub == 0) { D3D11_TEXTURE2D_DESC d; ID3D11Texture2D_GetDesc((ID3D11Texture2D *)r, &d); open_res = NULL; sending += open_map.RowPitch * d.Height; if (plain8(d.Format)) note_sum(r, add_up((unsigned long long)d.Width << 32 | d.Height, open_map.pData, open_map.RowPitch, d.Width * 4, d.Height)); }
   real->Unmap(who, r, sub);
 }
 static void STDMETHODCALLTYPE copy_all(ID3D11DeviceContext *c, ID3D11Resource *to, ID3D11Resource *from) { note_copy(to); real->CopyResource(who, to, from); }
@@ -335,4 +337,4 @@ static ID3D11ShaderResourceView *from_pixels(struct art *a)
 }
 void hud_off(void) { int i; for (i = 0; i < ARTS; i++) clear(&arts[i]); memset(progs, 0, sizeof progs); if (watch == 3) { memset(texs, 0, sizeof texs); dev = NULL; } who = NULL; memset(&why, 0, sizeof why); total = 0; count = bigger = drawn = flat2d = 0; open_res = open_num = NULL; }
 void hud_start(void) { hud_quiet = 0; }
-void hud_frame(void) { turn = 0; added = 0; if (watch == 3) { now++; return; } if (watch == 2) drawn = 0; else if (bigger) look_back(); now++; }
+void hud_frame(void) { turn = 0; added = 0; sent = sending >> 10; sending = 0; if (watch == 3) { now++; return; } if (watch == 2) drawn = 0; else if (bigger) look_back(); now++; }

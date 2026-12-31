@@ -49,7 +49,7 @@ namespace Lounge
         public Func<string, string> Want;                             // the chosen value of an option, or null
         public Action Poll; public Func<bool> Go; public Action<string> Ended;      // Ended: null, or what went wrong. On the core's thread
         public Action Loaded, Each, Rested, Leaving, Restarted; public Func<byte[]> Aside; public Func<byte[], bool> Ready, Quiet; public Action<byte[]> Astate; public int Port; public bool Stays, Ear;       // for the achievements: a game is there, after each frame, while it rests, before it goes; and what is kept beside a state. Port: the kind of controller. Stays: the core cannot be unloaded, it would wait for itself forever
-        public volatile bool Fast, Changed, BetterHud, Sharper, FarPlain; public int Watched; public double Aspect = 4 / 3.0; public double Fps; public long Frames; public double Rate, Fill;
+        public string Wipe; public volatile bool Fast, Changed, BetterHud, Sharper, FarPlain; public int Watched; public double Aspect = 4 / 3.0; public double Fps; public long Frames; public double Rate, Fill;
         // The latest picture: in Picture, or on the graphics card when Hard. Then it is TexWide by TexHigh there, and Wide by High of it are used.
         public readonly object Gate = new object(); public byte[] Picture = new byte[0]; public int Wide, High, Pitch, Fresh; public PixelFormat Format = PixelFormats.Bgr555; public volatile bool Hard; public IntPtr View; public int TexWide, TexHigh; public bool Flip;
 
@@ -138,8 +138,20 @@ namespace Lounge
         // One frame of the game: its picture and its sound.
         void Frame()
         {
-            if (Changed) { Changed = false; Values(); } Inside.co_run(run, Fast ? 1 : 0); Frames++; var av = new AvInfo(); int n = Inside.co_av(ref av); if (n != 0) New(av, n == 1);
+            if (Changed) { Changed = false; Values(); } Inside.co_run(run, Fast ? 1 : 0); Frames++; if (Wipe != null) Film(); var av = new AvInfo(); int n = Inside.co_av(ref av); if (n != 0) New(av, n == 1);
             Inside.Picture p; Inside.co_picture(out p); if (p.Fresh != seen) { seen = p.Fresh; Take(p); } if (Each != null) Each();
+        }
+        // In the films of Harry Potter and the Order of the Phoenix the core kept showing leftovers of the menu before them as black bars. It lets go of all it keeps on the graphics card when a certain setting
+        // changes, so that setting goes back and forth once a second while a film plays: it sends 450 KB and more to the graphics card for a picture, a menu under 70. A film draws its picture anew each time, so nothing is missed.
+        int sent, sinceWipe, wiped; bool wipeOff;
+        void Film()
+        {
+            sent += Inside.co_sent(); if (++sinceWipe < 30) return; bool film = sent > 30 * 250; sent = sinceWipe = 0; if (!film) { wiped = 0; if (wipeOff) Turn(); return; } if (wiped++ % 2 == 0) Turn();
+        }
+        void Turn()
+        {
+            var c = Choices.FirstOrDefault(x => x.Key == Wipe); if (c == null || c.Values.Length < 2) { Wipe = null; return; } string want = Want == null ? null : Want(c.Key); if (want == null || !c.Values.Contains(want)) want = c.Values[0];
+            wipeOff = !wipeOff; Inside.co_set(Inside.Text(c.Key), Inside.Text(wipeOff ? c.Values.First(x => x != want) : want));
         }
         void Take(Inside.Picture p)
         {

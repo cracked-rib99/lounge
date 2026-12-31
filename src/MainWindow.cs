@@ -806,7 +806,7 @@ namespace Lounge
                 else if (s == "direct" || s == "beat") { direct = true; Display.Beat = s == "beat"; }
                 else if (s.StartsWith("gshot:")) { var got = new TaskCompletionSource<BitmapSource>(); display.Wanted = b => got.TrySetResult(b); if (await Task.WhenAny(got.Task, Task.Delay(3000)) == got.Task) { var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(got.Task.Result)); using (var f = File.Create(Path.Combine(dir, s.Substring(6) + ".png"))) e.Save(f); } else Store.Log("no picture"); }
                 else if (s == "choices") foreach (var c in Player.Now.core.Choices) Store.Log("choice " + c.Key + " | " + c.Text + " | " + string.Join(" ; ", c.Values) + " | " + Player.Value(c.Key, Player.Now.Game));
-                else if (s.StartsWith("opt:")) { var v = s.Substring(4).Split('='); Store.Settings.CoreOptions[v[0]] = v[1]; Player.Now.core.Changed = true; }
+                else if (s.StartsWith("opt:")) { var o = s.Substring(4).Split(new[] { '=' }, 2); var n = Player.Now; var c = n.core.Choices.First(x => x.Key == o[0]); Player.Own(n.Game, c, o[1] == "" ? null : o[1]); }
                 else if (s == "games") Store.Log("games: " + await AutoGames.Update(true) + ", " + AutoGames.Count(All));
                 else if (s.StartsWith("start:")) { runner.Inner = true; Play(All.First(g => g.Rom != null && g.Rom.IndexOf(s.Substring(6), StringComparison.OrdinalIgnoreCase) >= 0)); }     // with or without a core
                 else if (s.StartsWith("own:")) { var g = All.First(x => Player.Can(x) && x.Rom.IndexOf(s.Substring(4), StringComparison.OrdinalIgnoreCase) >= 0); OneGame(g); }
@@ -869,6 +869,7 @@ namespace Lounge
                 else if (s.StartsWith("stick:")) { var v = s.Split(':'); float x, y; PadReader.Ease(int.Parse(v[1]), int.Parse(v[2]), out x, out y); testStick = new Vector(x, y); if (x != 0 || y != 0) Stick(); }
                 else if (s == "real") runner.DryRun = false;
                 else if (s == "focus") { bool was = front, ok = Native.Focus(handle); await Task.Delay(200); Store.Log("focus: before=" + was + " returned=" + ok + " active=" + front); }
+                else if (s.StartsWith("opt:")) { var o = s.Substring(4).Split(new[] { '=' }, 2); var n = Player.Now; var c = n.core.Choices.First(x => x.Key == o[0]); Player.Own(n.Game, c, o[1] == "" ? null : o[1]); }
                 else if (s.StartsWith("wait:")) await Task.Delay(int.Parse(s.Substring(5)));
                 else if (s.StartsWith("pad:")) FromPad((Act)Enum.Parse(typeof(Act), s.Substring(4)));
                 else Handle((Act)Enum.Parse(typeof(Act), s));
