@@ -72,7 +72,9 @@ namespace Lounge
         // ---- the core's own settings
         // What a core starts with, unless Lounge begins elsewhere: a television hid the outer lines of the NES, and games leave rubbish there.
         // The PlayStation 2 adds in its own way, which the core only copies when asked to. Without that, shadows and roads in the GTA games have gaps, Killzone and Baldur's Gate turn white.
-        static string First(string key, Game g) { string v; if (key == "pcsx2_bios") return Bring.Ps2Bios; if (key == "geolith_system_type") return File.Exists(Path.Combine(SystemDir, "aes.zip")) ? null : "mvs"; foreach (var u in Units) if (u.Start.TryGetValue(key, out v)) return v; return null; }
+        // The Getaway and Need for Speed: Undercover keep the core so busy that they fall to three quarters of the speed. With a little of the processor's work skipped they run in full.
+        const string Skip = "pcsx2_ee_cycle_skip"; static readonly global::System.Text.RegularExpressions.Regex heavy = new global::System.Text.RegularExpressions.Regex(@"^(SCUS.?971.?33|SCES.?511.?59|SLUS.?218.?01|SLES.?553.?(49|5[0-3])|SLKA.?254.?46|SLPM.?55[12].?(27|44))$");
+        static string First(string key, Game g) { string v; if (key == "pcsx2_bios") return Bring.Ps2Bios; if (key == Skip) return g != null && g.Platform == "PlayStation 2" && g.Serial != null && heavy.IsMatch(g.Serial) ? "Mild Underclock" : null; if (key == "geolith_system_type") return File.Exists(Path.Combine(SystemDir, "aes.zip")) ? null : "mvs"; foreach (var u in Units) if (u.Start.TryGetValue(key, out v)) return v; return null; }
         public static string Value(string key) { var n = Now; return Value(key, n == null ? null : n.Game); }
         public static string Value(string key, Game g) { string v; return OwnOf(key, g, out v) || AutoOf(key, g, out v) ? v : Usual(key, g); }
         static bool Fits(string key, string v) { string[] fit; return !Fit.TryGetValue(key, out fit) || Array.IndexOf(fit, v) >= 0; }
