@@ -141,9 +141,23 @@ static int far_blur(UINT n)
   real->PSGetShaderResources(who, 0, 1, &v); real->OMGetRenderTargets(who, 1, &t, NULL); same = size_view((ID3D11View *)v, &from) && size_view((ID3D11View *)t, &to) && from.Width * 2 == to.Width && from.Height * 2 == to.Height;
   if (v) ID3D11ShaderResourceView_Release(v); if (t) ID3D11RenderTargetView_Release(t); return same;
 }
+/* The picture handed out last (see make_texture). fresh: nothing was drawn into it since; run: how often in a row such a picture got a copy of the same one, and nothing else. */
+static struct { ID3D11Texture2D *t; D3D11_TEXTURE2D_DESC d; ID3D11Resource *from; int fresh, run, bound; } twin;
+static void twin_none(void) { memset(&twin, 0, sizeof twin); }
+static void twin_drawn(UINT n)
+{
+  ID3D11ShaderResourceView *v = NULL; ID3D11Resource *r = NULL; if (hud_quiet) return; if (!twin.fresh || n != 4) { twin_none(); return; }
+  real->PSGetShaderResources(who, 0, 1, &v); if (v) { ID3D11ShaderResourceView_GetResource(v, &r); ID3D11ShaderResourceView_Release(v); } if (!r) { twin_none(); return; }
+  ID3D11Resource_Release(r); if (r == twin.from) twin.run++; else { twin.from = r; twin.run = 1; } twin.fresh = 0;
+}
+static void STDMETHODCALLTYPE set_targets(ID3D11DeviceContext *c, UINT n, ID3D11RenderTargetView *const *t, ID3D11DepthStencilView *z)
+{
+  if (twin.t && !hud_quiet) { ID3D11Resource *r = NULL; twin.bound = 0; if (n && t && t[0]) { ID3D11RenderTargetView_GetResource(t[0], &r); twin.bound = r == (ID3D11Resource *)twin.t; ID3D11Resource_Release(r); } }
+  real->OMSetRenderTargets(who, n, t, z);
+}
 static unsigned sending; static int sent; OUT int co_sent(void) { return sent; }      /* how much the core sent to its textures for the last picture, in KB */
-static void STDMETHODCALLTYPE draw_indexed(ID3D11DeviceContext *c, UINT n, UINT s, INT b) { if (far_blur(n)) return; now_draw.n = n; now_draw.start = s; now_draw.base = b; now_draw.indexed = 1; ID3D11ShaderResourceView *old = swap(); real->DrawIndexed(who, n, s, b); back(old); }
-static void STDMETHODCALLTYPE draw_plain(ID3D11DeviceContext *c, UINT n, UINT s) { now_draw.n = n; now_draw.start = s; now_draw.base = 0; now_draw.indexed = 0; ID3D11ShaderResourceView *old = swap(); real->Draw(who, n, s); back(old); }
+static void STDMETHODCALLTYPE draw_indexed(ID3D11DeviceContext *c, UINT n, UINT s, INT b) { if (twin.bound) twin_drawn(n + 4); if (far_blur(n)) return; now_draw.n = n; now_draw.start = s; now_draw.base = b; now_draw.indexed = 1; ID3D11ShaderResourceView *old = swap(); real->DrawIndexed(who, n, s, b); back(old); }
+static void STDMETHODCALLTYPE draw_plain(ID3D11DeviceContext *c, UINT n, UINT s) { if (twin.bound) twin_drawn(n); now_draw.n = n; now_draw.start = s; now_draw.base = 0; now_draw.indexed = 0; ID3D11ShaderResourceView *old = swap(); real->Draw(who, n, s); back(old); }
 static void STDMETHODCALLTYPE draw_many(ID3D11DeviceContext *c, UINT n, UINT k, UINT s, INT b, UINT i) { now_draw.n = 0; ID3D11ShaderResourceView *old = swap(); real->DrawIndexedInstanced(who, n, k, s, b, i); back(old); }
 static void STDMETHODCALLTYPE update(ID3D11DeviceContext *c, ID3D11Resource *r, UINT sub, const D3D11_BOX *box, const void *p, UINT row, UINT depth)
 {
@@ -172,9 +186,37 @@ static HRESULT STDMETHODCALLTYPE query(ID3D11DeviceContext *c, REFIID id, void *
    a layout of its own, with four numbers for a corner instead of three; that is how nearly all games draw what is flat. */
 #define KINDS 32
 static ID3D11InputLayout *kinds[KINDS]; static int kinds_n; static struct { ID3D11DeviceVtbl *table; ID3D11Device *to; } proxy_dev; static void *table_dev[ROOM]; static ID3D11Device *maker;
+/* The PlayStation 2 core throws away large pictures it draws into as soon as it holds many of them, and makes new ones right after. Metal Gear Solid 3 has it make a hundred of 64 MB for every
+   picture of a radio call, which leaves two pictures a second. So those are kept here for a moment and handed out again: one that nobody else holds is free.
+   Mostly they are not even different: the call bends the screen in a hundred small tiles, and for every tile the core makes the same copy of the whole screen. When that has happened a few times in a
+   row, each into a new picture and with nothing else drawn there, the next one gets the picture of the last: what it held is no longer needed, or the same. */
+#define SPARES 24
+#define ALIKE 4
+#define SPARE_MOST (1536ll << 20)
+static struct { ID3D11Texture2D *t; D3D11_TEXTURE2D_DESC d; long long size; int last; } spares[SPARES]; static long long spare_total; static int spared;
+OUT int co_spared(void) { return spared; }
+static int spare_free(int i) { ID3D11Texture2D_AddRef(spares[i].t); return ID3D11Texture2D_Release(spares[i].t) == 1; }
+static void spare_drop(int i) { ID3D11Texture2D_Release(spares[i].t); spares[i].t = NULL; spare_total -= spares[i].size; }
+static void spare_all(void) { int i; for (i = 0; i < SPARES; i++) if (spares[i].t) spare_drop(i); }
+static void spare_old(void) { int i; for (i = 0; i < SPARES; i++) if (spares[i].t) { if (!spare_free(i)) spares[i].last = now; else if (now - spares[i].last > 120) spare_drop(i); } }
+static int spare_fits(const D3D11_TEXTURE2D_DESC *d, const D3D11_SUBRESOURCE_DATA *s) { return watch == 1 && !hud_quiet && !s && d->Usage == D3D11_USAGE_DEFAULT && d->BindFlags & (D3D11_BIND_RENDER_TARGET | D3D11_BIND_DEPTH_STENCIL) && d->MipLevels == 1 && d->ArraySize == 1 && d->SampleDesc.Count == 1 && !d->MiscFlags && (long long)d->Width * d->Height >= 2048 * 1024; }
+static ID3D11Texture2D *spare_take(const D3D11_TEXTURE2D_DESC *d)
+{
+  int i; for (i = 0; i < SPARES; i++) if (spares[i].t && !memcmp(&spares[i].d, d, sizeof *d) && spare_free(i)) { spares[i].last = now; spared++; ID3D11Texture2D_SetPrivateData(spares[i].t, &tag, 0, NULL); ID3D11Texture2D_AddRef(spares[i].t); return spares[i].t; } return NULL;
+}
+static void spare_keep(const D3D11_TEXTURE2D_DESC *d, ID3D11Texture2D *t)
+{
+  long long size = (long long)d->Width * d->Height * 4; int i, at = -1; for (i = 0; i < SPARES; i++) if (!spares[i].t) at = i; else if (spare_total + size > SPARE_MOST && spare_free(i)) { spare_drop(i); at = i; }
+  if (at < 0 || spare_total + size > SPARE_MOST) return; ID3D11Texture2D_AddRef(t); spares[at].t = t; spares[at].d = *d; spares[at].size = size; spares[at].last = now; spare_total += size;
+}
+static int spare_twin(const D3D11_TEXTURE2D_DESC *d, ID3D11Texture2D **to)
+{
+  if (!twin.t || twin.fresh || twin.run < ALIKE || memcmp(&twin.d, d, sizeof *d)) return 0; twin.fresh = 1; spared++; ID3D11Texture2D_AddRef(twin.t); *to = twin.t; return 1;
+}
+static void spare_new(const D3D11_TEXTURE2D_DESC *d, ID3D11Texture2D *t) { if (twin.fresh || memcmp(&twin.d, d, sizeof *d)) { twin.run = 0; twin.from = NULL; } twin.t = t; twin.d = *d; twin.fresh = 1; }
 static HRESULT STDMETHODCALLTYPE make_texture(ID3D11Device *c, const D3D11_TEXTURE2D_DESC *d, const D3D11_SUBRESOURCE_DATA *s, ID3D11Texture2D **to)
 {
-  HRESULT r = maker->lpVtbl->CreateTexture2D(maker, d, s, to); int each;
+  HRESULT r; int each, fits = to && d && spare_fits(d, s); if (fits && spare_twin(d, to)) return S_OK; if (fits && (*to = spare_take(d))) { spare_new(d, *to); return S_OK; } r = maker->lpVtbl->CreateTexture2D(maker, d, s, to); if (fits && SUCCEEDED(r)) { spare_keep(d, *to); spare_new(d, *to); }
   if (watch == 4 && SUCCEEDED(r) && to && *to && !hud_quiet && s && s->pSysMem && d->ArraySize == 1 && (each = plain8(d->Format) ? 4 : other8(d->Format))) note_sum((ID3D11Resource *)*to, add_up(((unsigned long long)d->Width << 32 | d->Height) ^ (unsigned long long)d->Format << 20, s->pSysMem, s->SysMemPitch, d->Width * each, d->Height));
   return r;
 }
@@ -231,7 +273,7 @@ ID3D11DeviceContext *hud_on(ID3D11Device *d, ID3D11DeviceContext *c)
   if (!proxy.table)
   {
     if (!stubs(table)) { who = NULL; return c; }
-    t->IASetInputLayout = set_layout; t->PSSetShader = set_shader; t->QueryInterface = query; t->DrawIndexed = draw_indexed; t->Draw = draw_plain; t->DrawIndexedInstanced = draw_many; t->UpdateSubresource = update; t->Map = map; t->Unmap = unmap; t->CopySubresourceRegion = copy_part; t->CopyResource = copy_all; proxy.table = t;
+    t->IASetInputLayout = set_layout; t->PSSetShader = set_shader; t->QueryInterface = query; t->DrawIndexed = draw_indexed; t->Draw = draw_plain; t->DrawIndexedInstanced = draw_many; t->UpdateSubresource = update; t->Map = map; t->Unmap = unmap; t->CopySubresourceRegion = copy_part; t->CopyResource = copy_all; t->OMSetRenderTargets = set_targets; proxy.table = t;
   }
   proxy.to = c; return (ID3D11DeviceContext *)&proxy;
 }
@@ -335,6 +377,6 @@ static ID3D11ShaderResourceView *from_pixels(struct art *a)
   D3D11_TEXTURE2D_DESC d; D3D11_SUBRESOURCE_DATA s; ID3D11Texture2D *t = NULL; ID3D11ShaderResourceView *v; memset(&d, 0, sizeof d); d.Width = a->w; d.Height = a->h; d.MipLevels = d.ArraySize = d.SampleDesc.Count = 1; d.Format = DXGI_FORMAT_R8G8B8A8_UNORM; d.Usage = D3D11_USAGE_IMMUTABLE; d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
   s.pSysMem = a->pixels; s.SysMemPitch = a->w * 4; s.SysMemSlicePitch = 0; if (!dev || FAILED(ID3D11Device_CreateTexture2D(dev, &d, &s, &t))) return NULL; v = seen_as((ID3D11Resource *)t, 0); ID3D11Texture2D_Release(t); return v;
 }
-void hud_off(void) { int i; for (i = 0; i < ARTS; i++) clear(&arts[i]); memset(progs, 0, sizeof progs); if (watch == 3) { memset(texs, 0, sizeof texs); dev = NULL; } who = NULL; memset(&why, 0, sizeof why); total = 0; count = bigger = drawn = flat2d = 0; open_res = open_num = NULL; }
+void hud_off(void) { int i; twin_none(); spare_all(); spared = 0; for (i = 0; i < ARTS; i++) clear(&arts[i]); memset(progs, 0, sizeof progs); if (watch == 3) { memset(texs, 0, sizeof texs); dev = NULL; } who = NULL; memset(&why, 0, sizeof why); total = 0; count = bigger = drawn = flat2d = 0; open_res = open_num = NULL; }
 void hud_start(void) { hud_quiet = 0; }
-void hud_frame(void) { turn = 0; added = 0; sent = sending >> 10; sending = 0; if (watch == 3) { now++; return; } if (watch == 2) drawn = 0; else if (bigger) look_back(); now++; }
+void hud_frame(void) { twin_none(); spare_old(); turn = 0; added = 0; sent = sending >> 10; sending = 0; if (watch == 3) { now++; return; } if (watch == 2) drawn = 0; else if (bigger) look_back(); now++; }
