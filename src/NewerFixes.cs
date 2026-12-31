@@ -83,11 +83,11 @@ namespace Lounge
         static string Part(string t) { return Regex.Match(t, @"\n  gsHWFixes:[^\n]*(\n    [^\n]*)*").Value; }
         // What neither list knows: found by trying every game. While depths are turned into pictures and back, The Getaway stays black in this core, Driver: Parallel Lines writes its dialogs as solid bars and
         // Undercover's main menu is red and green. The blur around Nightfire's rifle scope comes out in big squares above the console's own resolution unless the small pictures it is made of are drawn as the
-        // console did; the clouds of Ace Combat 5 turn into tiles of white blocks for the same reason. The photo behind Driv3r's menus is noise when its colours are looked up on the processor.
+        // console did; the clouds of Ace Combat 5 and Zero turn into tiles of white blocks for the same reason. The photo behind Driv3r's menus is noise when its colours are looked up on the processor.
         const string flat = "disableDepthSupport: 1", small = "cpuSpriteRenderBW: 2\n    cpuSpriteRenderLevel: 2", colours = "gpuPaletteConversion: 1";
         static readonly Dictionary<string, string> found = new[] {
             new[] { flat, "SCUS-97133 SCES-51159", "SLED-53954 SLES-53556 SLES-54027 SLKA-25341 SLPM-66567 SLUS-21271 SLUS-21399 SLUS-29185", "SLES-55349 SLES-55350 SLES-55351 SLES-55352 SLES-55353 SLKA-25446 SLPM-55127 SLPM-55244 SLUS-21801" },
-            new[] { small, "SLUS-20579 SLES-51258 SLES-51260 SLKA-25004 SLPM-65538 SLPM-66615 SLPS-25203", "SLUS-20851 SCES-52424 SCED-53081 SCED-53115 SCAJ-20104 SCAJ-20136 SCKA-20042 SCKA-20082 SLPS-25418 SLPS-73218" },
+            new[] { small, "SLUS-20579 SLES-51258 SLES-51260 SLKA-25004 SLPM-65538 SLPM-66615 SLPS-25203", "SLUS-20851 SCES-52424 SCED-53081 SCED-53115 SCAJ-20104 SCAJ-20136 SCKA-20042 SCKA-20082 SLPS-25418 SLPS-73218", "SLUS-21346 SCES-54041 SCAJ-20173 SCKA-20070 SCKA-20133 SLPS-25629 SLPS-73250" },
             new[] { colours, "SLUS-20587 SLES-50876 SLES-52153 SLKA-25196 SLPM-61092 SLPM-65741" } }.SelectMany(x => x.Skip(1).SelectMany(y => y.Split(' ')).Select(y => new { y, fix = x[0] })).ToDictionary(x => x.y, x => x.fix);
         static string Found(string id, string t)
         {
