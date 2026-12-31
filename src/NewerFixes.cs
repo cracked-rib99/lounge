@@ -12,7 +12,7 @@ namespace Lounge
     // it: an entry with a word the core does not know stays as it was. The core reads the result from cores\system\pcsx2\resources\GameIndex.yaml.
     static class NewerFixes
     {
-        public const string Option = "pcsx2_use_external_gameindex"; const string Mark = "# Made by Lounge "; const int Way = 5;
+        public const string Option = "pcsx2_use_external_gameindex"; const string Mark = "# Made by Lounge "; const int Way = 6;
         static readonly object gate = new object(); static HashSet<string> newer; static DateTime read;
         public static string Raw { get { return Path.Combine(Store.DataDir, "GameIndex.yaml"); } }
         static string Made { get { return Path.Combine(Player.SystemDir, "pcsx2", "resources", "GameIndex.yaml"); } }
@@ -83,12 +83,11 @@ namespace Lounge
         static string Part(string t) { return Regex.Match(t, @"\n  gsHWFixes:[^\n]*(\n    [^\n]*)*").Value; }
         // What neither list knows: found by trying every game. While depths are turned into pictures and back, The Getaway stays black in this core, Driver: Parallel Lines writes its dialogs as solid bars and
         // Undercover's main menu is red and green. The blur around Nightfire's rifle scope comes out in big squares above the console's own resolution unless the small pictures it is made of are drawn as the
-        // console did. Black bars stand in the picture of Order of the Phoenix unless its films are turned into pictures by the processor.
-        const string flat = "disableDepthSupport: 1", small = "cpuSpriteRenderBW: 2\n    cpuSpriteRenderLevel: 2", films = "cpuFramebufferConversion: 1";
+        // console did.
+        const string flat = "disableDepthSupport: 1", small = "cpuSpriteRenderBW: 2\n    cpuSpriteRenderLevel: 2";
         static readonly Dictionary<string, string> found = new[] {
             new[] { flat, "SCUS-97133 SCES-51159", "SLED-53954 SLES-53556 SLES-54027 SLKA-25341 SLPM-66567 SLUS-21271 SLUS-21399 SLUS-29185", "SLES-55349 SLES-55350 SLES-55351 SLES-55352 SLES-55353 SLKA-25446 SLPM-55127 SLPM-55244 SLUS-21801" },
-            new[] { small, "SLUS-20579 SLES-51258 SLES-51260 SLKA-25004 SLPM-65538 SLPM-66615 SLPS-25203" },
-            new[] { films, "SLES-54778 SLES-54779 SLES-54781 SLKA-25271 SLPM-66886 SLUS-21619" } }.SelectMany(x => x.Skip(1).SelectMany(y => y.Split(' ')).Select(y => new { y, fix = x[0] })).ToDictionary(x => x.y, x => x.fix);
+            new[] { small, "SLUS-20579 SLES-51258 SLES-51260 SLKA-25004 SLPM-65538 SLPM-66615 SLPS-25203" } }.SelectMany(x => x.Skip(1).SelectMany(y => y.Split(' ')).Select(y => new { y, fix = x[0] })).ToDictionary(x => x.y, x => x.fix);
         static string Found(string id, string t)
         {
             string add; if (!found.TryGetValue(id, out add) || t.Contains(add)) return t; int at = t.IndexOf("\n  gsHWFixes:"); if (at < 0) return t.TrimEnd('\n') + "\n  gsHWFixes:\n    " + add + " # Lounge\n"; at = t.IndexOf('\n', at + 1); return t.Substring(0, at) + "\n    " + add + " # Lounge" + t.Substring(at);
