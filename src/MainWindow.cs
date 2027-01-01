@@ -411,7 +411,7 @@ namespace Lounge
             if (scanning) { if (after != null) again = after; return; } scanning = true; var shown = Stopwatch.StartNew();
             Task.Run(() => { var l = Library.Scan(); if (!say && !test) while (shown.ElapsedMilliseconds < 1300 && !skipped || intro.Playing) Thread.Sleep(30); return l; }).ContinueWith(t => Post(() =>
             {
-                scanning = false; splash.Visibility = intro.Veil.Visibility = Visibility.Collapsed; bool first = !Loaded_; Loaded_ = true; if (first) Hear();
+                scanning = false; splash.Visibility = intro.Veil.Visibility = Visibility.Collapsed; bool first = !Loaded_; Loaded_ = true; Player.Look12(); if (first) Hear();
                 if (t.IsFaulted) { Store.Log("Scan: " + t.Exception); Changed(); Go(tab); Toast("The scan failed. See data\\log.txt."); return; }
                 int before = All.Count; All = t.Result; Store.SaveStates(); Images.Forget(); CaseView.Edition++; Changed(); if (first) { Go(0); WarmMedals(); WatchUnsent(); }
                 if (again != null) { var next = again; again = null; Rescan(false, next); return; }

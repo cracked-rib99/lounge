@@ -50,6 +50,7 @@ namespace Lounge
         [DllImport(N, CallingConvention = C)] public static extern void co_hud_done(ulong sum, IntPtr made);
         [DllImport(N, CallingConvention = C)] public static extern int co_hud_count(); [DllImport(N, CallingConvention = C)] public static extern void co_hud_why([Out] int[] to);
         [DllImport(N, CallingConvention = C)] public static extern int co_lost();
+        [DllImport(N, CallingConvention = C)] public static extern int co_exact();
         [DllImport(N, CallingConvention = C)] public static extern IntPtr co_map();
         [DllImport(N, CallingConvention = C)] public static extern int co_discs(out int now);
         [DllImport(N, CallingConvention = C)] public static extern int co_disc(int i);

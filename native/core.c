@@ -215,6 +215,15 @@ static int d12_open(void)
   DROP(d5); if (f) CloseHandle(f); idle12 = CreateEventW(NULL, FALSE, FALSE, NULL); if (FAILED(e)) { note("Direct3D 12: 0x%08X", (unsigned)e); d12_close(); return 0; }
   face12.type = 4; face12.version = 1; face12.handle = &face12; face12.device = dev12; face12.queue = queue12; face12.compile = D3DCompile; face12.state = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE; face12.set = d12_given; note("Direct3D 12 for the core"); return 1;
 }
+/* Whether this card can do what the exact renderer asks for. Without it the core would not start a game. */
+OUT int co_exact(void)
+{
+  typedef HRESULT (WINAPI *make12_t)(IUnknown *, D3D_FEATURE_LEVEL, REFIID, void **); HMODULE m = LoadLibraryW(L"d3d12.dll"); make12_t make = m ? (make12_t)(void *)GetProcAddress(m, "D3D12CreateDevice") : NULL; ID3D12Device *d = NULL; ID3D11Device *e = NULL; ID3D11Device5 *e5 = NULL; IDXGIDevice *x = NULL; IDXGIAdapter *a = NULL;
+  D3D12_FEATURE_DATA_D3D12_OPTIONS o; D3D12_FEATURE_DATA_D3D12_OPTIONS1 o1; D3D12_FEATURE_DATA_SHADER_MODEL s; int yes = 0; memset(&o, 0, sizeof o); memset(&o1, 0, sizeof o1); s.HighestShaderModel = (D3D_SHADER_MODEL)0x60;
+  if (make && SUCCEEDED(D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, 0, NULL, 0, D3D11_SDK_VERSION, &e, NULL, NULL)) && SUCCEEDED(ID3D11Device_QueryInterface(e, &IID_ID3D11Device5, (void **)&e5)) && SUCCEEDED(ID3D11Device_QueryInterface(e, &IID_IDXGIDevice, (void **)&x)) && SUCCEEDED(IDXGIDevice_GetAdapter(x, &a)) && SUCCEEDED(make((IUnknown *)a, D3D_FEATURE_LEVEL_11_0, &IID_ID3D12Device, (void **)&d)))
+    yes = SUCCEEDED(ID3D12Device_CheckFeatureSupport(d, D3D12_FEATURE_D3D12_OPTIONS, &o, sizeof o)) && SUCCEEDED(ID3D12Device_CheckFeatureSupport(d, D3D12_FEATURE_D3D12_OPTIONS1, &o1, sizeof o1)) && SUCCEEDED(ID3D12Device_CheckFeatureSupport(d, D3D12_FEATURE_SHADER_MODEL, &s, sizeof s)) && o.ResourceBindingTier >= D3D12_RESOURCE_BINDING_TIER_2 && s.HighestShaderModel >= 0x60 && o1.WaveOps && o1.Int64ShaderOps && o1.WaveLaneCountMin;
+  DROP(d); DROP(a); DROP(x); DROP(e5); DROP(e); return yes;
+}
 static int d12_size(unsigned w, unsigned h, DXGI_FORMAT f)
 {
   int i; HRESULT e = S_OK; if (shares && texd.Width == w && texd.Height == h && texd.Format == f) return 1; d12_forget();

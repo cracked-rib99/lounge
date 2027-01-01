@@ -74,10 +74,10 @@ namespace Lounge
         // What a core starts with, unless Lounge begins elsewhere: a television hid the outer lines of the NES, and games leave rubbish there.
         // The PlayStation 2 adds in its own way, which the core only copies when asked to. Without that, shadows and roads in the GTA games have gaps, Killzone and Baldur's Gate turn white.
         static string First(string key, Game g) { string v; if (key == "xemu_force_quality_filtering") return Value("xemu_anisotropic_filtering", g) == "16" ? "enabled" : null;      // what the usual core calls 16x
-             if (key == "pcsx2_bios") return Bring.Ps2Bios; if (key == "xemu_cpu_core") return XboxCore.Own ? "direct" : null; if (key == "geolith_system_type") return File.Exists(Path.Combine(SystemDir, "aes.zip")) ? null : "mvs"; foreach (var u in Units) if (u.Start.TryGetValue(key, out v)) return v; return null; }
+             if (key == "pcsx2_bios") return Bring.Ps2Bios; if (key == "pcsx2_pgs_ssaa" || key == "pcsx2_pgs_high_res_scanout") return Fine(key, g); if (key == "xemu_cpu_core") return XboxCore.Own ? "direct" : null; if (key == "geolith_system_type") return File.Exists(Path.Combine(SystemDir, "aes.zip")) ? null : "mvs"; foreach (var u in Units) if (u.Start.TryGetValue(key, out v)) return v; return null; }
         public static string Value(string key) { var n = Now; return Value(key, n == null ? null : n.Game); }
         public static string Value(string key, Game g) { string v; return OwnOf(key, g, out v) || AutoOf(key, g, out v) ? v : Usual(key, g); }
-        static bool Fits(string key, string v) { string[] fit; return !Fit.TryGetValue(key, out fit) || Array.IndexOf(fit, v) >= 0; }
+        static bool Fits(string key, string v) { string[] fit; return !Fitted(key, out fit) || Array.IndexOf(fit, v) >= 0; }
         static bool OwnOf(string key, Game g, out string v) { v = null; var own = g == null ? null : g.State.Core; return own != null && own.TryGetValue(key, out v) && Fits(key, v); }
         // What the list says about a game, where that differs from what it would have anyway. More exact blending than advised is fine, too.
         static bool AutoOf(string key, Game g, out string v)
@@ -87,9 +87,20 @@ namespace Lounge
             return key != AutoGames.Blend || Array.IndexOf(AutoGames.Blends, v) > (was == null ? 1 : Array.IndexOf(AutoGames.Blends, was));
         }
         // What the player set for the console, or what Lounge starts with.
-        static string Usual(string key, Game g) { string v; string[] fit; return Store.Settings.CoreOptions.TryGetValue(key, out v) && !(Fit.TryGetValue(key, out fit) && Array.IndexOf(fit, v) < 0) ? v : First(key, g); }
+        static string Usual(string key, Game g) { string v; string[] fit; return Store.Settings.CoreOptions.TryGetValue(key, out v) && !(Fitted(key, out fit) && Array.IndexOf(fit, v) < 0) ? v : First(key, g); }
         // Lounge shows what a core draws with Direct3D 11, OpenGL or by itself. With the other choices a game does not start, or the core quietly draws without the graphics card.
         static readonly Dictionary<string, string[]> Fit = new Dictionary<string, string[]> { { "pcsx2_renderer", new[] { "D3D11", "paraLLEl-GS", "Software (HW)", "Software (SW)" } }, { "swanstation_GPU_Renderer", new[] { "D3D11", "OpenGL", "Software" } }, { "mupen64plus-rdp-plugin", new[] { "gliden64", "angrylion" } }, { "ppsspp_backend", new[] { "d3d11", "opengl" } }, { "xemu_renderer", new[] { "opengl" } }, { "citra_graphics_api", new[] { "OpenGL", "Software" } } };
+        // The PlayStation 2 core's other renderer works everything out as the console did. It is right where the usual one is not, but slower in some games, and AI HUD cannot reach what it draws. Not every card can do it.
+        const string Renderer = "pcsx2_renderer", Exact = "paraLLEl-GS"; static readonly string[] usual = { "D3D11", "Software (HW)", "Software (SW)" }; static readonly Lazy<bool> exact = new Lazy<bool>(() => { try { Inside.Load(); bool yes = Inside.co_exact() != 0; if (!yes) Store.Log("The exact renderer is not for this graphics card"); return yes; } catch (Exception e) { Store.Log("The exact renderer: " + e.Message); return false; } });
+        public static void Look12() { if (Has("PlayStation 2")) System.Threading.Tasks.Task.Run(() => exact.Value); }      // asking takes a moment: done before anyone waits for it
+        static bool Exactly(Game g) { return g != null && g.Platform == "PlayStation 2" && Value(Renderer, g) == Exact; }
+        static bool Fitted(string key, out string[] fit) { if (!Fit.TryGetValue(key, out fit)) return false; if (key == Renderer && !exact.Value) fit = usual; return true; }
+        // It has settings of its own for how finely it draws. They follow the one for the resolution.
+        static string Fine(string key, Game g)
+        {
+            string r = Value("pcsx2_upscale_multiplier", g) ?? ""; bool two = r.StartsWith("2"), more = r.StartsWith("4") || r.StartsWith("8");
+            return key == "pcsx2_pgs_ssaa" ? more ? "16x SSAA (ordered, can high-res 4x)" : two ? "4x SSAA (ordered, can high-res)" : null : more ? "enabled (4x, anti-aliased)" : two ? "enabled" : null;
+        }
         // Lounge's own, kept and shown like those of the core. The first value is the usual one.
         const string Hud = "lounge_hud", Edges = "lounge_sharpen";
         static readonly Core.Choice[] none = { }, ours = { new Core.Choice { Key = Hud, Text = "AI HUD", Values = new[] { "enabled", "disabled" } }, new Core.Choice { Key = Edges, Text = "Sharpening", Values = new[] { "enabled", "disabled" } } };
@@ -100,7 +111,7 @@ namespace Lounge
         static bool Knows(Player n, Core.Choice c) { return n.core.Choices.Any(x => x.Key == c.Key) || Ours(n.unit).Any(x => x.Key == c.Key); }
         // Tells the game's thread, which asks for every picture.
         volatile int slack = Slack.Usual, extra; internal void Look() { slack = Slack.All; extra = Slack.Extra(unit, Game); if (Ours(unit).Length == 0) return; core.BetterHud = Value(Hud, Game) != "disabled"; core.Sharper = Value(Edges, Game) != "disabled"; core.FarPlain = Blurs(Game) && Value(Far, Game) != "enabled"; }
-        static List<Core.Choice> Fitting(List<Core.Choice> l) { if (l != null) foreach (var c in l) { string[] fit; if (Fit.TryGetValue(c.Key, out fit)) { var v = fit.Where(x => c.Values.Contains(x)).ToArray(); if (v.Length > 0) c.Values = v; } } return l; }
+        static List<Core.Choice> Fitting(List<Core.Choice> l) { if (l != null) foreach (var c in l) { string[] fit; if (Fitted(c.Key, out fit)) { var v = fit.Where(x => c.Values.Contains(x)).ToArray(); if (v.Length > 0) c.Values = v; } } return l; }
         // Some options are only read when a game starts. until: what those had then, once they are changed.
         readonly Dictionary<string, string> until = new Dictionary<string, string>(); const string Later = "This takes effect when the game starts again";
         static bool Waits(Core.Choice c) { return c.Text.IndexOf("(Restart", StringComparison.OrdinalIgnoreCase) >= 0 || c.Key == "pcsx2_bios" || c.Key == NewerFixes.Option || c.Key == "pcsx2_system_memory" || c.Key == "pcsx2_renderer" || c.Key == "mupen64plus-43screensize" || c.Key == "mupen64plus-rdp-plugin"; }
@@ -142,7 +153,7 @@ namespace Lounge
         public static List<Core.Choice> Choices(Unit u) { var n = Now; if (n != null && n.unit == u) return Fitting(n.core.Choices); if (u.File == "pcsx2") Ps2Core.Take(Bring.Copy); return Fitting(Core.Ask(Dll(u), Root(u), Folder(u.Platform), u.Stays)); }
         public static List<Core.Choice> Listed(Unit u) { var l = Choices(u); return l == null ? null : l.Where(c => Array.IndexOf(u.Shape, c.Key) < 0 && c.Key != "dolphin_aspect_ratio" && c.Key != "xemu_aspect_ratio").Concat(Ours(u)).ToList(); }
         public static string Say(Core.Choice c) { var n = Now; return Say(c, n != null && Knows(n, c) ? n.Game : null); }
-        public static string Say(Core.Choice c, Game g) { int from = From(c, g); var n = Now; return Show(Valid(c, Value(c.Key, g))) + (from == 1 ? "  (this game)" : from == 2 ? "  (automatic)" : "") + (n != null && n.Game == g ? Wait(c) : ""); }
+        public static string Say(Core.Choice c, Game g) { if (c.Key == Hud && Exactly(g)) return "Not with the exact picture"; int from = From(c, g); var n = Now; return Show(Valid(c, Value(c.Key, g))) + (from == 1 ? "  (this game)" : from == 2 ? "  (automatic)" : "") + (n != null && n.Game == g ? Wait(c) : ""); }
         // 0: as for every game, 1: set for this one, 2: from the list.
         public static int From(Core.Choice c, Game g) { string v; return OwnOf(c.Key, g, out v) ? 1 : Automatic(c, g) ? 2 : 0; }
         public static bool Automatic(Core.Choice c, Game g) { string v; return AutoOf(c.Key, g, out v) && c.Values.Contains(v) && v != Valid(c, Usual(c.Key, g)); }
