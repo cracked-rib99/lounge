@@ -74,7 +74,7 @@ namespace Lounge
         // What a core starts with, unless Lounge begins elsewhere: a television hid the outer lines of the NES, and games leave rubbish there.
         // The PlayStation 2 adds in its own way, which the core only copies when asked to. Without that, shadows and roads in the GTA games have gaps, Killzone and Baldur's Gate turn white.
         static string First(string key, Game g) { string v; if (key == "xemu_force_quality_filtering") return Value("xemu_anisotropic_filtering", g) == "16" ? "enabled" : null;      // what the usual core calls 16x
-             if (key == "pcsx2_bios") return Bring.Ps2Bios; if (key == "geolith_system_type") return File.Exists(Path.Combine(SystemDir, "aes.zip")) ? null : "mvs"; foreach (var u in Units) if (u.Start.TryGetValue(key, out v)) return v; return null; }
+             if (key == "pcsx2_bios") return Bring.Ps2Bios; if (key == "xemu_cpu_core") return XboxCore.Own ? "direct" : null; if (key == "geolith_system_type") return File.Exists(Path.Combine(SystemDir, "aes.zip")) ? null : "mvs"; foreach (var u in Units) if (u.Start.TryGetValue(key, out v)) return v; return null; }
         public static string Value(string key) { var n = Now; return Value(key, n == null ? null : n.Game); }
         public static string Value(string key, Game g) { string v; return OwnOf(key, g, out v) || AutoOf(key, g, out v) ? v : Usual(key, g); }
         static bool Fits(string key, string v) { string[] fit; return !Fit.TryGetValue(key, out fit) || Array.IndexOf(fit, v) >= 0; }
