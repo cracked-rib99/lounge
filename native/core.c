@@ -4,7 +4,8 @@
 #define CINTERFACE
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
-#include <d3d11_1.h>
+#include <d3d11_4.h>
+#include <dxgi1_2.h>
 #include <d3dcompiler.h>
 #include <GL/gl.h>
 #include <stdio.h>
@@ -77,14 +78,59 @@ static void take_d3d(unsigned w, unsigned h)
 /* ---- OpenGL, in a window nobody sees */
 typedef HGLRC (WINAPI *make_t)(HDC, HGLRC, const int *); typedef HANDLE (WINAPI *dxopen_t)(void *); typedef BOOL (WINAPI *dxclose_t)(HANDLE); typedef HANDLE (WINAPI *dxreg_t)(HANDLE, void *, GLuint, GLenum, GLenum); typedef BOOL (WINAPI *dxunreg_t)(HANDLE, HANDLE); typedef BOOL (WINAPI *dxlock_t)(HANDLE, GLint, HANDLE *);
 typedef void (APIENTRY *gen_t)(GLsizei, GLuint *); typedef void (APIENTRY *bind_t)(GLenum, GLuint); typedef void (APIENTRY *tex2_t)(GLenum, GLenum, GLenum, GLuint, GLint); typedef void (APIENTRY *store_t)(GLenum, GLenum, GLsizei, GLsizei); typedef void (APIENTRY *attach_t)(GLenum, GLenum, GLenum, GLuint); typedef GLenum (APIENTRY *check_t)(GLenum); typedef BOOL (WINAPI *swap_t)(int);
-static HWND wnd; static HDC dc; static HGLRC rc; static HMODULE gl; static GLuint fbo, gltex, depth; static HANDLE bridge, link; static int locked; static unsigned gw, gh; static unsigned char *readback;
+static HWND wnd; static HDC dc; static HGLRC rc; static HMODULE gl; static GLuint fbo, gltex, depth; static HANDLE bridge;
+/* The core draws into a texture of its own, and what is finished is copied into one of three that Direct3D knows too. There are two ways to share them. With the older one (WGL_NV_DX_interop) OpenGL gives a
+   texture back only when the card is done with all it was told, so that the processor waits for the card in every frame: a game that keeps both busy has no time for that. With the newer one (EXT_memory_object,
+   EXT_semaphore) the card itself keeps the order: Direct3D is told to begin when OpenGL has reached a number, and nobody waits. */
+static struct shared { ID3D11Texture2D *tex; ID3D11ShaderResourceView *view; HANDLE link; GLuint name, mem; } three[3];
+static int front, shares; static GLuint sem; static ID3D11Fence *fence; static ID3D11DeviceContext4 *ctx4; static unsigned long long reached; static int drew_any;     /* shares: 0 not at all, 1 the older way, 2 the newer */
+typedef void (APIENTRY *copy_t)(GLuint, GLenum, GLint, GLint, GLint, GLint, GLuint, GLenum, GLint, GLint, GLint, GLint, GLsizei, GLsizei, GLsizei); typedef void (APIENTRY *import_t)(GLuint, unsigned long long, GLenum, void *); typedef void (APIENTRY *hand_t)(GLuint, GLenum, void *);
+typedef void (APIENTRY *room_t)(GLenum, GLsizei, GLenum, GLsizei, GLsizei, GLuint, unsigned long long); typedef void (APIENTRY *number_t)(GLuint, GLenum, const unsigned long long *); typedef void (APIENTRY *signal_t)(GLuint, GLuint, const GLuint *, GLuint, const GLuint *, const GLenum *); typedef void (APIENTRY *own_t)(GLuint, GLenum, const GLint *);
+static copy_t Copy; static gen_t GenMem, DelMem, GenSem, DelSem; static import_t Import; static hand_t ImportSem; static room_t Room; static number_t Number; static signal_t Signal; static own_t Own; static unsigned gw, gh; static unsigned char *readback;
 static gen_t GenFB, GenRB, DelFB, DelRB; static bind_t BindFB, BindRB; static tex2_t FBTex; static store_t Store; static attach_t FBRB; static check_t CheckFB; static dxopen_t DxOpen; static dxclose_t DxClose; static dxreg_t DxReg; static dxunreg_t DxUnreg; static dxlock_t DxLock, DxUnlock;
 static proc_t find(const char *n) { proc_t p = (proc_t)wglGetProcAddress(n); if (p == NULL || p == (proc_t)1 || p == (proc_t)2 || p == (proc_t)3 || p == (proc_t)-1) p = (proc_t)GetProcAddress(gl, n); return p; }
 static uintptr_t framebuffer(void) { return fbo; }
+static void three_gone(void)
+{
+  int i; for (i = 0; i < 3; i++) { struct shared *x = &three[i]; if (x->link) DxUnreg(bridge, x->link); if (x->name) glDeleteTextures(1, &x->name); if (x->mem) DelMem(1, &x->mem); DROP(x->view); DROP(x->tex); memset(x, 0, sizeof *x); }
+  if (sem) DelSem(1, &sem); sem = 0; DROP(fence); DROP(ctx4); DROP(stage); reached = 0; front = shares = drew_any = 0;
+}
+/* how: 1 the older way, 2 the newer. What one driver or the other lacks shows here, and then the next best way is taken. */
+static int three_make(unsigned w, unsigned h, int how)
+{
+  int i; GLint yes = 1; HRESULT e = S_OK; while (glGetError()) if (++yes > 100) return 0; yes = 1;
+  memset(&texd, 0, sizeof texd); texd.Width = w; texd.Height = h; texd.MipLevels = texd.ArraySize = 1; texd.Format = DXGI_FORMAT_R8G8B8A8_UNORM; texd.SampleDesc.Count = 1; texd.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET; if (how == 2) texd.MiscFlags = D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE;
+  if (how == 2)
+  {
+    ID3D11Device5 *d5 = NULL; HANDLE f = NULL; if (!GenMem || !DelMem || !Import || !Room || !GenSem || !DelSem || !ImportSem || !Number || !Signal || !Own) return 0;
+    if (SUCCEEDED(e = ID3D11Device_QueryInterface(dev, &IID_ID3D11Device5, (void **)&d5)) && SUCCEEDED(e = ID3D11DeviceContext_QueryInterface(ctx, &IID_ID3D11DeviceContext4, (void **)&ctx4)) && SUCCEEDED(e = ID3D11Device5_CreateFence(d5, 0, D3D11_FENCE_FLAG_SHARED, &IID_ID3D11Fence, (void **)&fence))) e = ID3D11Fence_CreateSharedHandle(fence, NULL, GENERIC_ALL, NULL, &f);
+    DROP(d5); if (SUCCEEDED(e)) { GenSem(1, &sem); ImportSem(sem, 0x9594, f); glFinish(); } if (f) CloseHandle(f); if (FAILED(e) || glGetError()) { three_gone(); return 0; }
+  }
+  for (i = 0; i < 3; i++)
+  {
+    struct shared *x = &three[i]; if (FAILED(ID3D11Device_CreateTexture2D(dev, &texd, NULL, &x->tex)) || FAILED(ID3D11Device_CreateShaderResourceView(dev, (ID3D11Resource *)x->tex, NULL, &x->view))) { three_gone(); return 0; }
+    glGenTextures(1, &x->name); if (how == 1) { if (!bridge) bridge = DxOpen(dev); if (bridge) x->link = DxReg(bridge, x->tex, x->name, GL_TEXTURE_2D, 0); if (!x->link) { three_gone(); return 0; } }
+    else
+    {
+      IDXGIResource1 *res = NULL; HANDLE m = NULL; if (SUCCEEDED(e = ID3D11Texture2D_QueryInterface(x->tex, &IID_IDXGIResource1, (void **)&res))) e = IDXGIResource1_CreateSharedHandle(res, NULL, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, NULL, &m); DROP(res); if (FAILED(e)) { three_gone(); return 0; }
+      GenMem(1, &x->mem); Own(x->mem, 0x9581, &yes); Import(x->mem, (unsigned long long)w * h * 8, 0x958B, m); glBindTexture(GL_TEXTURE_2D, x->name); Room(GL_TEXTURE_2D, 1, GL_RGBA8, w, h, x->mem, 0); glBindTexture(GL_TEXTURE_2D, 0); glFinish(); CloseHandle(m); if (glGetError()) { three_gone(); return 0; }      /* the driver does all this later, and AMD's crashes when the handle is gone by then */
+    }
+  }
+  shares = how; return 1;
+}
+/* After a frame: on with the picture to Direct3D, if there is one. */
+static void gl_done(void)
+{
+  struct shared *x; int n = (front + 1) % 3; if (!drew_any || !shares) { glFlush(); return; } drew_any = 0; x = &three[n]; if (shares == 1 && !DxLock(bridge, 1, &x->link)) { glFlush(); return; }
+  Copy(gltex, GL_TEXTURE_2D, 0, 0, 0, 0, x->name, GL_TEXTURE_2D, 0, 0, 0, 0, gw, gh, 1);
+  if (shares == 1) { glFlush(); DxUnlock(bridge, 1, &x->link); }
+  else { GLenum as = 0x958D; reached++; Number(sem, 0x9595, &reached); Signal(sem, 0, NULL, 1, &x->name, &as); glFlush(); ID3D11DeviceContext4_Wait(ctx4, fence, reached); }
+  front = n; pic.view = x->view; pic.fresh++;
+}
 static void gl_close(void)
 {
-  if (rc) { wglMakeCurrent(dc, rc); if (link) { if (locked) DxUnlock(bridge, 1, &link); DxUnreg(bridge, link); } if (bridge) DxClose(bridge); if (fbo) DelFB(1, &fbo); if (depth) DelRB(1, &depth); if (gltex) glDeleteTextures(1, &gltex); wglMakeCurrent(NULL, NULL); wglDeleteContext(rc); }
-  if (wnd) { if (dc) ReleaseDC(wnd, dc); DestroyWindow(wnd); } free(readback); readback = NULL; wnd = NULL; dc = NULL; rc = NULL; link = bridge = NULL; fbo = gltex = depth = 0; locked = 0; gw = gh = 0;
+  if (rc) { wglMakeCurrent(dc, rc); three_gone(); if (bridge) DxClose(bridge); if (fbo) DelFB(1, &fbo); if (depth) DelRB(1, &depth); if (gltex) glDeleteTextures(1, &gltex); wglMakeCurrent(NULL, NULL); wglDeleteContext(rc); }
+  if (wnd) { if (dc) ReleaseDC(wnd, dc); DestroyWindow(wnd); } free(readback); readback = NULL; wnd = NULL; dc = NULL; rc = NULL; bridge = NULL; fbo = gltex = depth = 0; gw = gh = 0;
 }
 static int gl_open(void)
 {
@@ -96,17 +142,20 @@ static int gl_open(void)
 #define G(v, t, n) v = (t)find(n)
   G(GenFB, gen_t, "glGenFramebuffers"); G(DelFB, gen_t, "glDeleteFramebuffers"); G(BindFB, bind_t, "glBindFramebuffer"); G(FBTex, tex2_t, "glFramebufferTexture2D"); G(GenRB, gen_t, "glGenRenderbuffers"); G(DelRB, gen_t, "glDeleteRenderbuffers"); G(BindRB, bind_t, "glBindRenderbuffer"); G(Store, store_t, "glRenderbufferStorage"); G(FBRB, attach_t, "glFramebufferRenderbuffer"); G(CheckFB, check_t, "glCheckFramebufferStatus");
   G(DxOpen, dxopen_t, "wglDXOpenDeviceNV"); G(DxClose, dxclose_t, "wglDXCloseDeviceNV"); G(DxReg, dxreg_t, "wglDXRegisterObjectNV"); G(DxUnreg, dxunreg_t, "wglDXUnregisterObjectNV"); G(DxLock, dxlock_t, "wglDXLockObjectsNV"); G(DxUnlock, dxlock_t, "wglDXUnlockObjectsNV"); G(swap, swap_t, "wglSwapIntervalEXT"); if (swap) swap(0);
+  G(Copy, copy_t, "glCopyImageSubData"); G(GenMem, gen_t, "glCreateMemoryObjectsEXT"); G(DelMem, gen_t, "glDeleteMemoryObjectsEXT"); G(Import, import_t, "glImportMemoryWin32HandleEXT"); G(Own, own_t, "glMemoryObjectParameterivEXT"); G(Room, room_t, "glTexStorageMem2DEXT"); G(GenSem, gen_t, "glGenSemaphoresEXT"); G(DelSem, gen_t, "glDeleteSemaphoresEXT"); G(ImportSem, hand_t, "glImportSemaphoreWin32HandleEXT"); G(Number, number_t, "glSemaphoreParameterui64vEXT"); G(Signal, signal_t, "glSignalSemaphoreEXT");
   if (!GenFB || !GenRB || !BindFB || !BindRB || !FBTex || !Store || !FBRB || !CheckFB || !DelFB || !DelRB) { gl_close(); return 0; } return 1;
 }
 /* A core may switch to a context of its own and leave it at that. */
 static void gl_mine(void) { if (rc && wglGetCurrentContext() != rc) wglMakeCurrent(dc, rc); }
-static void gl_lock(int on) { if (link && locked != on) { if (on ? DxLock(bridge, 1, &link) : DxUnlock(bridge, 1, &link)) locked = on; } }
 /* The core draws into this. Its number stays the same when the size changes. */
 static int gl_size(unsigned w, unsigned h)
 {
-  if (w == gw && h == gh && fbo) return 1; if (link) { gl_lock(0); DxUnreg(bridge, link); link = NULL; } if (gltex) glDeleteTextures(1, &gltex); if (depth) DelRB(1, &depth); if (!fbo) GenFB(1, &fbo); forget(); glGenTextures(1, &gltex); GenRB(1, &depth); gw = w; gh = h;
-  if (card() && DxOpen && DxReg && DxLock && DxUnlock && DxUnreg && surface(w, h, DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET)) { if (!bridge) bridge = DxOpen(dev); hud_card(dev); if (bridge) link = DxReg(bridge, tex, gltex, GL_TEXTURE_2D, 0); }
-  if (link) gl_lock(1); else { note("OpenGL: the picture goes the long way"); glBindTexture(GL_TEXTURE_2D, gltex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glBindTexture(GL_TEXTURE_2D, 0); free(readback); readback = (unsigned char *)malloc((size_t)w * h * 4); }
+  if (w == gw && h == gh && fbo) return 1; three_gone(); if (gltex) glDeleteTextures(1, &gltex); if (depth) DelRB(1, &depth); if (!fbo) GenFB(1, &fbo); forget(); glGenTextures(1, &gltex); GenRB(1, &depth); gw = w; gh = h;
+  if (card() && Copy) { static int first = -1; if (first < 0) first = getenv("LOUNGE_SHARE") ? atoi(getenv("LOUNGE_SHARE")) : 2; hud_card(dev); if ((first < 2 || !three_make(w, h, 2)) && first && DxOpen && DxReg && DxLock && DxUnlock && DxUnreg) three_make(w, h, 1); }
+  if (card() && !bridge && DxOpen) bridge = DxOpen(dev);       /* larger textures come that way */
+  glBindTexture(GL_TEXTURE_2D, gltex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, 0x813D, 0); glBindTexture(GL_TEXTURE_2D, 0);
+  if (pic.hard) { pic.view = three[front].view; pic.hard = shares != 0; pic.fresh++; }        /* what it pointed at is gone */
+  note(shares == 2 ? "OpenGL: the card hands the picture over" : shares ? "OpenGL: the picture is handed over the older way" : "OpenGL: the picture goes the long way"); if (!shares) { free(readback); readback = (unsigned char *)malloc((size_t)w * h * 4); }
   BindRB(0x8D41, depth); Store(0x8D41, 0x88F0, w, h); BindRB(0x8D41, 0); BindFB(0x8D40, fbo); FBTex(0x8D40, 0x8CE0, GL_TEXTURE_2D, gltex, 0); FBRB(0x8D40, 0x821A, 0x8D41, depth); if (CheckFB(0x8D40) != 0x8CD5) { note("OpenGL: no picture of %u x %u", w, h); return 0; } glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT); return 1;
 }
 /* A larger texture made with Direct3D becomes one of OpenGL, without a way through the memory of the computer. */
@@ -121,7 +170,7 @@ static void keep_soft(const void *data, size_t n) { if (soft_size < n) { free(so
 static void take_gl(unsigned w, unsigned h)
 {
   if (w > gw) w = gw; if (h > gh) h = gh; pic.wide = (int)w; pic.high = (int)h; pic.tex_wide = (int)gw; pic.tex_high = (int)gh; pic.flip = hw.bottom_left;
-  if (link) { pic.hard = 1; pic.view = view; pic.fresh++; return; }
+  if (shares) { pic.hard = 1; drew_any = 1; return; }
   if (!readback) return; keep_soft(NULL, (size_t)w * h * 4); if (!soft) return; BindFB(0x8CA8, fbo); glPixelStorei(GL_PACK_ALIGNMENT, 4); glPixelStorei(GL_PACK_ROW_LENGTH, 0); glReadPixels(0, 0, w, h, 0x80E1, GL_UNSIGNED_BYTE, readback);
   { unsigned y; for (y = 0; y < h; y++) memcpy(soft + (size_t)y * w * 4, readback + (size_t)(pic.flip ? h - 1 - y : y) * w * 4, (size_t)w * 4); } pic.hard = 0; pic.data = soft; pic.pitch = (int)w * 4; pic.format = 1; pic.flip = 0; pic.fresh++;
 }
@@ -265,7 +314,7 @@ OUT void co_set(const char *key, const char *val)
 }
 /* After retro_load_game: the largest picture, as retro_get_system_av_info gives it. */
 OUT int co_begin(const struct av *a) { av = *a; if (hw_on == 2 && !gl_size(max(a->shape.most_wide, a->shape.wide), max(a->shape.most_high, a->shape.high))) return 0; if (hw_on && hw.reset) hw.reset(); return hw_on; }
-OUT void co_run(void (*run)(void), int quick) { fast = quick; hud_start(); if (hw_on == 2) { gl_mine(); gl_lock(1); hud_bring(); } run(); hud_frame(); if (hw_on == 2) { gl_mine(); glFlush(); gl_lock(0); } }
+OUT void co_run(void (*run)(void), int quick) { fast = quick; hud_start(); if (hw_on == 2) { gl_mine(); hud_bring(); } run(); hud_frame(); if (hw_on == 2) { gl_mine(); gl_done(); } }
 /* 0 nothing new, 1 rate and shape, 2 the shape alone */
 OUT int co_av(struct av *a) { int n = av_new; if (!n) return 0; av_new = 0; *a = av; if (hw_on == 2 && (n & 1)) gl_size(max(av.shape.most_wide, av.shape.wide), max(av.shape.most_high, av.shape.high)); return n & 1 ? 1 : 2; }
 OUT void co_picture(struct picture *p) { *p = pic; }
@@ -283,14 +332,14 @@ OUT int co_disc(int i) { return disc.eject && disc.set && disc.eject(true) && di
 /* The picture on the graphics card as plain memory: BGRA, four bytes each, from the top. */
 OUT int co_read(unsigned char *to)
 {
-  D3D11_MAPPED_SUBRESOURCE m; D3D11_TEXTURE2D_DESC d; int x, y, swap; if (!pic.hard || !tex) return 0; if (!stage) { d = texd; d.BindFlags = 0; d.Usage = D3D11_USAGE_STAGING; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ; if (FAILED(ID3D11Device_CreateTexture2D(dev, &d, NULL, &stage))) return 0; }
-  ID3D11DeviceContext_CopyResource(ctx, (ID3D11Resource *)stage, (ID3D11Resource *)tex); if (FAILED(ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)stage, 0, D3D11_MAP_READ, 0, &m))) return 0; swap = texd.Format == DXGI_FORMAT_R8G8B8A8_UNORM;
+  D3D11_MAPPED_SUBRESOURCE m; D3D11_TEXTURE2D_DESC d; int x, y, swap; ID3D11Texture2D *from = shares ? three[front].tex : tex; if (!pic.hard || !from) return 0; if (!stage) { d = texd; d.BindFlags = d.MiscFlags = 0; d.Usage = D3D11_USAGE_STAGING; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ; if (FAILED(ID3D11Device_CreateTexture2D(dev, &d, NULL, &stage))) return 0; }
+  ID3D11DeviceContext_CopyResource(ctx, (ID3D11Resource *)stage, (ID3D11Resource *)from); if (FAILED(ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)stage, 0, D3D11_MAP_READ, 0, &m))) return 0; swap = texd.Format == DXGI_FORMAT_R8G8B8A8_UNORM;
   for (y = 0; y < pic.high; y++) { const unsigned char *s = (const unsigned char *)m.pData + (size_t)(pic.flip ? pic.high - 1 - y : y) * m.RowPitch; unsigned char *t = to + (size_t)y * pic.wide * 4; if (!swap) memcpy(t, s, (size_t)pic.wide * 4); else for (x = 0; x < pic.wide; x++, s += 4, t += 4) { t[0] = s[2]; t[1] = s[1]; t[2] = s[0]; t[3] = 255; } } ID3D11DeviceContext_Unmap(ctx, (ID3D11Resource *)stage, 0); return 1;
 }
 /* The core's own threads may wait for pictures that hang on what was given to Direct3D last, and with the game over nothing would send that off any more. */
 OUT void co_end(void)
 {
-  ending = 1; if (hw_on == 2) { gl_mine(); gl_lock(0); if (ctx) ID3D11DeviceContext_Flush(ctx); glFinish(); }
+  ending = 1; if (hw_on == 2) { gl_mine(); if (ctx) ID3D11DeviceContext_Flush(ctx); glFinish(); }
   if (hw_on && hw.destroy) hw.destroy(); hw.destroy = NULL; }
 OUT void co_close(void)
 {
