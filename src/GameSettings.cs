@@ -79,22 +79,20 @@ namespace Lounge
             return null;
         }
         // PCSX2 names a game by its program: the file's name, and all its words taken together with "exclusive or".
-        bool Boot(string rom) { uint c; byte[] e; string id; if (!Program(rom, out c, out e, out id)) return false; Serial = id; Crc = c; return true; }
-        public static bool Program(string rom, out uint crc, out byte[] elf) { string id; return Program(rom, out crc, out elf, out id); }
-        static bool Program(string rom, out uint crc, out byte[] elf, out string serial)
+        bool Boot(string rom)
         {
-            crc = 0; elf = null; serial = null; using (var s = Image(rom))
+            using (var s = Image(rom))
             {
                 var file = Files(s, 64 << 20); var cnf = file == null ? null : file("SYSTEM.CNF"); if (cnf == null) return false; var m = Regex.Match(Encoding.ASCII.GetString(cnf), @"BOOT2\s*=\s*cdrom0:\\?([^;\s]+)", RegexOptions.IgnoreCase); if (!m.Success) return false;
-                var n = Regex.Match(m.Groups[1].Value, @"([A-Z]{4})[_-](\d{3})\.(\d{2})$", RegexOptions.IgnoreCase); elf = file(m.Groups[1].Value); if (!n.Success || elf == null) return false; serial = n.Groups[1].Value.ToUpperInvariant() + "-" + n.Groups[2].Value + n.Groups[3].Value;
-                uint c = 0; for (int i = 0; i + 4 <= elf.Length; i += 4) c ^= BitConverter.ToUInt32(elf, i); crc = c; return true;
+                var n = Regex.Match(m.Groups[1].Value, @"([A-Z]{4})[_-](\d{3})\.(\d{2})$", RegexOptions.IgnoreCase); var elf = file(m.Groups[1].Value); if (!n.Success || elf == null) return false; Serial = n.Groups[1].Value.ToUpperInvariant() + "-" + n.Groups[2].Value + n.Groups[3].Value;
+                uint c = 0; for (int i = 0; i + 4 <= elf.Length; i += 4) c ^= BitConverter.ToUInt32(elf, i); Crc = c; return true;
             }
         }
         public static string Psp(string rom)
         {
             string id = null; if (rom.EndsWith(".pbp", StringComparison.OrdinalIgnoreCase)) id = Disc.Read(rom).Serial; else using (var s = Image(rom)) { var file = Files(s, 1 << 20); var sfo = file == null ? null : file(@"PSP_GAME\PARAM.SFO"); if (sfo != null) { var d = new DiscInfo(); Disc.Sfo(sfo, d); id = d.Serial; } } return id == null ? null : id.Replace("-", "");
         }
-        public static string Cube(string rom)
+        static string Cube(string rom)
         {
             using (var s = new FileStream(rom, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) { string start = Encoding.ASCII.GetString(Bytes(s, 0, 4)), id = Encoding.ASCII.GetString(Bytes(s, start == "CISO" ? 0x8000 : start == "WBFS" ? 0x200 : start.StartsWith("RVZ") || start.StartsWith("WIA") ? 0x58 : 0, 6)); return Regex.IsMatch(id, "^[A-Z0-9]{6}$") ? id : null; }
         }

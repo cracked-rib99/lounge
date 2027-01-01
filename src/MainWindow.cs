@@ -814,7 +814,7 @@ namespace Lounge
                 else if (s.StartsWith("own:")) { var g = All.First(x => Player.Can(x) && x.Rom.IndexOf(s.Substring(4), StringComparison.OrdinalIgnoreCase) >= 0); OneGame(g); }
                 else if (s == "again") { for (int i = 0; i < 300 && InGame; i++) await Task.Delay(20); for (int i = 0; i < 400 && !InGame; i++) await Task.Delay(50); Store.Log("again in game " + InGame + ", toast: " + toastText.Text); }
                 else if (s.StartsWith("down:")) { int b = int.Parse(s.Substring(5)); Player.Now.Press2(b); }
-                else if (s.StartsWith("widen:")) Store.Log("widen " + (Player.Turn(Player.Now.Game) ?? "now"));
+                else if (s.StartsWith("widen:")) { Player.Turn(Player.Now.Game); Store.Log("widen " + Player.TurnSay(Player.Now.Game)); }
                 else if (s.StartsWith("whole:"))          // all of the window, with the game's picture in its place
                 {
                     var got = new TaskCompletionSource<BitmapSource>(); display.Wanted = b => got.TrySetResult(b); bool ok = await Task.WhenAny(got.Task, Task.Delay(3000)) == got.Task; double k = 1920 / ActualWidth, z = Scale * k; var v = new DrawingVisual();

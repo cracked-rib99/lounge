@@ -16,7 +16,7 @@ namespace Lounge
     static class AutoGames
     {
         const string Ps2 = "https://raw.githubusercontent.com/PCSX2/pcsx2/HEAD/bin/resources/GameIndex.yaml", Ps1 = "https://raw.githubusercontent.com/stenzek/duckstation/HEAD/data/resources/gamedb.yaml";
-        public const string Blend = "pcsx2_blending_accuracy", Flat = "flat"; public static readonly string[] Blends = { "Minimum", "Basic", "Medium", "High", "Full", "Maximum" }; const int Least = 5000, Version = 2;
+        public const string Blend = "pcsx2_blending_accuracy"; public static readonly string[] Blends = { "Minimum", "Basic", "Medium", "High", "Full", "Maximum" }; const int Least = 5000, Version = 2;
         static volatile Dictionary<string, Dictionary<string, string>> book; static readonly object gate = new object(), fetching = new object(); public static volatile bool Busy;
         static string Saved { get { return Path.Combine(Store.DataDir, "gamesettings.txt"); } }
         public static long When { get { try { return File.Exists(Saved) ? new DateTimeOffset(File.GetLastWriteTimeUtc(Saved)).ToUnixTimeSeconds() : 0; } catch (IOException) { return 0; } } }
@@ -96,7 +96,7 @@ namespace Lounge
             if (group == "speedHacks" && key == "eeCycleRate") { string s = n == -3 ? "50% (Underclock)" : n == -2 ? "60% (Underclock)" : n == -1 ? "75% (Underclock)" : n == 1 ? "130% (Overclock)" : n == 2 ? "180% (Overclock)" : n == 3 ? "300% (Overclock)" : null; if (s != null) d["pcsx2_ee_cycle_rate"] = s; }
         }
         static readonly Dictionary<string, string> traits = new Dictionary<string, string> {
-            { "DisableWidescreen", Flat + "=1" }, { "ForcePGXPCPUMode", "GPU_PGXPCPU=true" }, { "DisablePGXP", "GPU_PGXPEnable=false" }, { "DisablePGXPCulling", "GPU_PGXPCulling=false" }, { "DisableUpscaling", "GPU_ResolutionScale=1" }, { "DisableTrueColor", "GPU_TrueColor=false" },
+            { "ForcePGXPCPUMode", "GPU_PGXPCPU=true" }, { "DisablePGXP", "GPU_PGXPEnable=false" }, { "DisablePGXPCulling", "GPU_PGXPCulling=false" }, { "DisableUpscaling", "GPU_ResolutionScale=1" }, { "DisableTrueColor", "GPU_TrueColor=false" },
             { "DisableTextureFiltering", "GPU_TextureFilter=Nearest" }, { "DisableSpriteTextureFiltering", "GPU_TextureFilter=Nearest" }, { "ForceInterpreter", "CPU_ExecutionMode=Interpreter" }, { "ForceRecompilerICache", "CPU_RecompilerICache=true" }, { "ForceSoftwareRenderer", "GPU_Renderer=Software" },
             { "ForceSoftwareRendererForReadbacks", "GPU_UseSoftwareRendererForReadbacks=true" }, { "ForceDeinterlacing", "GPU_DisableInterlacing=false" }, { "DisableCDROMReadSpeedup", "CDROM_ReadSpeedup=1" }, { "DisableMultitap", "ControllerPorts_MultitapMode=Disabled" } };
         const string Analog = "swanstation_Controller1_ForceAnalog";
@@ -105,7 +105,7 @@ namespace Lounge
             string t; Action<string, string> set = (k, x) => d["swanstation_" + k] = x;
             if (group == "controllers" && key == "AnalogController" && !d.ContainsKey("analog?")) d[Analog] = "true";
             if (group == "traits" && key == "DisableAutoAnalogMode") { d.Remove(Analog); d["analog?"] = ""; }
-            if (group == "traits" && traits.TryGetValue(key, out t)) { int at = t.IndexOf('='); d[(t.StartsWith(Flat) ? "" : "swanstation_") + t.Substring(0, at)] = t.Substring(at + 1); }
+            if (group == "traits" && traits.TryGetValue(key, out t)) { int at = t.IndexOf('='); d["swanstation_" + t.Substring(0, at)] = t.Substring(at + 1); }
             if (group != "settings") return; double n; bool number = double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out n);
             if (key == "gpuPGXPPreserveProjFP") set("GPU_PGXPPreserveProjFP", v); if (key == "gpuPGXPTolerance" && number) set("GPU_PGXPTolerance", n.ToString("0.0", CultureInfo.InvariantCulture)); if (key == "cpuOverclockPercent" && number) set("CPU_Overclock", v);
             if (key == "displayActiveStartOffset" && number) set("Display_ActiveStartOffset", v); if (key == "displayActiveEndOffset" && number) set("Display_ActiveEndOffset", v); if (key == "displayLineStartOffset" && number) set("Display_LineStartOffset", v); if (key == "displayLineEndOffset" && number) set("Display_LineEndOffset", v);
@@ -124,11 +124,11 @@ namespace Lounge
             var u = Player.Of(g.Platform); var list = Player.Listed(u); if (list == null) { Toast("Quit the game first"); return; }
             menu.Show(all ? "All settings for this game" : "Game profile", g.Title + (all ? "" : ". Recommended settings, until you change one. Other games keep theirs."), () =>
             {
-                var m = new List<MenuItemDef>(); var auto = list.Where(c => Player.From(c, g) == 2).ToList(); bool flat = Player.Shapes(u.Platform) && AutoGames.Of(g).ContainsKey(AutoGames.Flat); int known = list.Count(c => Player.Automatic(c, g)) + (flat ? 1 : 0);
+                var m = new List<MenuItemDef>(); var auto = list.Where(c => Player.From(c, g) == 2).ToList(); int known = list.Count(c => Player.Automatic(c, g));
                 if (!all)
                 {
                     ProfileItems(g, m, known);
-                    if (Player.Shapes(u.Platform)) m.Add(I("Picture shape", () => { string t = Player.Turn(g); if (t != null) Toast(t); }, Player.TurnSay(g), true));
+                    if (Player.Shapes(u.Platform)) m.Add(I("Picture shape", () => Player.Turn(g), Player.TurnSay(g), true));
                 }
                 var show = all ? list : auto.Concat(list.Where(c => Player.From(c, g) == 1)).Concat(u.Main.Select(k => list.FirstOrDefault(c => c.Key == k)).Where(c => c != null)).Distinct().ToList();
                 foreach (var c in show) { var one = c; m.Add(I(Player.Title(c), () => OneChoice(g, one), Player.Say(c, g), true)); }

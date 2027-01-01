@@ -33,7 +33,7 @@ namespace Lounge
     // it: an entry with a word the core does not know stays as it was. The core reads the result from cores\system\pcsx2\resources\GameIndex.yaml.
     static class NewerFixes
     {
-        public const string Option = "pcsx2_use_external_gameindex"; const string Mark = "# Made by Lounge ", Less = " without "; const int Way = 13;
+        public const string Option = "pcsx2_use_external_gameindex"; const string Mark = "# Made by Lounge ", Less = " without "; const int Way = 14;
         static readonly object gate = new object(); static HashSet<string> newer; static DateTime read;
         public static string Raw { get { return Path.Combine(Store.DataDir, "GameIndex.yaml"); } }
         static string Made { get { return Path.Combine(Player.SystemDir, Ps2Core.Home, "resources", "GameIndex.yaml"); } }
@@ -103,10 +103,10 @@ namespace Lounge
             const string old = "cpuFramebufferConversion"; if (!was.Contains(old) || fresh.Contains(old)) return fresh; string own = Part(was); string now = Part(fresh); return now == "" ? fresh.TrimEnd('\n') + own + "\n" : fresh.Replace(now, own);
         }
         static string Part(string t) { return Regex.Match(t, @"\n  gsHWFixes:[^\n]*(\n    [^\n]*)*").Value; }
-        // What neither list knows is in profiles.txt, unless the player has switched it off for the game.
+        // What neither list knows, or knows wrongly for this core, is in profiles.txt, unless the player has switched it off for the game.
         static string Found(string id, string t, string without)
         {
-            foreach (var f in Profiles.Lines(id)) { if (without.StartsWith(id + ":") && without.Substring(id.Length + 1).Split(',').Contains(f.Name)) continue; foreach (var add in f.Listed.Reverse()) if (!t.Contains("\n    " + add.Split(':')[0] + ":")) t = Put(t, add); }
+            foreach (var f in Profiles.Lines(id)) { if (without.StartsWith(id + ":") && without.Substring(id.Length + 1).Split(',').Contains(f.Name)) continue; foreach (var add in f.Listed.Reverse()) t = Put(Regex.Replace(t, "\n    " + add.Split(':')[0] + ":[^\n]*", ""), add); }
             return t;
         }
         // What the list in use says about a game, for its profile: the setting in words, and the reason where one is given.
