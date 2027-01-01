@@ -5,6 +5,7 @@
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
 #include <d3d11_4.h>
+#include <d3d12.h>
 #include <dxgi1_2.h>
 #include <d3dcompiler.h>
 #include <GL/gl.h>
@@ -80,20 +81,44 @@ typedef HGLRC (WINAPI *make_t)(HDC, HGLRC, const int *); typedef HANDLE (WINAPI 
 typedef void (APIENTRY *gen_t)(GLsizei, GLuint *); typedef void (APIENTRY *bind_t)(GLenum, GLuint); typedef void (APIENTRY *tex2_t)(GLenum, GLenum, GLenum, GLuint, GLint); typedef void (APIENTRY *store_t)(GLenum, GLenum, GLsizei, GLsizei); typedef void (APIENTRY *attach_t)(GLenum, GLenum, GLenum, GLuint); typedef GLenum (APIENTRY *check_t)(GLenum); typedef BOOL (WINAPI *swap_t)(int);
 static HWND wnd; static HDC dc; static HGLRC rc; static HMODULE gl; static GLuint fbo, gltex, depth; static HANDLE bridge;
 /* The core draws into a texture of its own, and what is finished is copied into one of three that Direct3D knows too. There are two ways to share them. With the older one (WGL_NV_DX_interop) OpenGL gives a
-   texture back only when the card is done with all it was told, so that the processor waits for the card in every frame: a game that keeps both busy has no time for that. With the newer one (EXT_memory_object,
-   EXT_semaphore) the card itself keeps the order: Direct3D is told to begin when OpenGL has reached a number, and nobody waits. */
+   texture back only when the card is done with all it was told, so that the processor waits for the card in every frame: a game that keeps both busy has no time for that. With the newer one (EXT_memory_object)
+   Direct3D is told to begin at a number, and a thread that does nothing else waits for the card to finish with OpenGL and then gives that number. EXT_semaphore would have the card do this by itself, but AMD's
+   driver holds a lock in glSignalSemaphoreEXT while it waits for the helpers of all contexts, and a helper of the core's context that needs the lock then never ends: now and then a game stood still for good. */
 static struct shared { ID3D11Texture2D *tex; ID3D11ShaderResourceView *view; HANDLE link; GLuint name, mem; } three[3];
-static int front, shares; static GLuint sem; static ID3D11Fence *fence; static ID3D11DeviceContext4 *ctx4; static unsigned long long reached; static int drew_any;     /* shares: 0 not at all, 1 the older way, 2 the newer */
-typedef void (APIENTRY *copy_t)(GLuint, GLenum, GLint, GLint, GLint, GLint, GLuint, GLenum, GLint, GLint, GLint, GLint, GLsizei, GLsizei, GLsizei); typedef void (APIENTRY *import_t)(GLuint, unsigned long long, GLenum, void *); typedef void (APIENTRY *hand_t)(GLuint, GLenum, void *);
-typedef void (APIENTRY *room_t)(GLenum, GLsizei, GLenum, GLsizei, GLsizei, GLuint, unsigned long long); typedef void (APIENTRY *number_t)(GLuint, GLenum, const unsigned long long *); typedef void (APIENTRY *signal_t)(GLuint, GLuint, const GLuint *, GLuint, const GLuint *, const GLenum *); typedef void (APIENTRY *own_t)(GLuint, GLenum, const GLint *);
-static copy_t Copy; static gen_t GenMem, DelMem, GenSem, DelSem; static import_t Import; static hand_t ImportSem; static room_t Room; static number_t Number; static signal_t Signal; static own_t Own; static unsigned gw, gh; static unsigned char *readback;
+static int front, shares; static ID3D11Fence *fence; static ID3D12Device *dev12; static ID3D12Fence *gate; static HGLRC rc2; static HANDLE watcher, some; static struct { void *sync; unsigned long long n; } line[16]; static volatile LONG put, got, enough; static ID3D11DeviceContext4 *ctx4; static unsigned long long reached; static int drew_any;     /* shares: 0 not at all, 1 the older way, 2 the newer */
+typedef void (APIENTRY *copy_t)(GLuint, GLenum, GLint, GLint, GLint, GLint, GLuint, GLenum, GLint, GLint, GLint, GLint, GLsizei, GLsizei, GLsizei); typedef void (APIENTRY *import_t)(GLuint, unsigned long long, GLenum, void *); typedef void *(APIENTRY *mark_t)(GLenum, GLbitfield); typedef GLenum (APIENTRY *await_t)(void *, GLbitfield, unsigned long long); typedef void (APIENTRY *unmark_t)(void *);
+typedef void (APIENTRY *room_t)(GLenum, GLsizei, GLenum, GLsizei, GLsizei, GLuint, unsigned long long); typedef void (APIENTRY *own_t)(GLuint, GLenum, const GLint *);
+static copy_t Copy; static gen_t GenMem, DelMem; static import_t Import; static mark_t Mark; static await_t Await; static unmark_t Unmark; static room_t Room; static own_t Own; static make_t Make; static int asked[16]; static unsigned gw, gh; static unsigned char *readback;
 static gen_t GenFB, GenRB, DelFB, DelRB; static bind_t BindFB, BindRB; static tex2_t FBTex; static store_t Store; static attach_t FBRB; static check_t CheckFB; static dxopen_t DxOpen; static dxclose_t DxClose; static dxreg_t DxReg; static dxunreg_t DxUnreg; static dxlock_t DxLock, DxUnlock;
 static proc_t find(const char *n) { proc_t p = (proc_t)wglGetProcAddress(n); if (p == NULL || p == (proc_t)1 || p == (proc_t)2 || p == (proc_t)3 || p == (proc_t)-1) p = (proc_t)GetProcAddress(gl, n); return p; }
 static uintptr_t framebuffer(void) { return fbo; }
+/* The thread that waits for the card. When OpenGL is lost there is nothing to wait for, and Direct3D must not stand still because of that. */
+static DWORD WINAPI watch(void *x)
+{
+  HDC d = GetDC(wnd); wglMakeCurrent(d, rc2);
+  for (;;)
+  {
+    LONG end = enough; while (got != put) { int i = got & 15; if (line[i].sync) { while (Await(line[i].sync, 0, 200000000) == 0x911B && !enough) ; Unmark(line[i].sync); } ID3D12Fence_Signal(gate, line[i].n); InterlockedIncrement(&got); }
+    if (end) break; WaitForSingleObject(some, INFINITE);
+  }
+  wglMakeCurrent(NULL, NULL); ReleaseDC(wnd, d); return 0;
+}
+static int watch_begin(HANDLE f)
+{
+  typedef HRESULT (WINAPI *make12_t)(IUnknown *, D3D_FEATURE_LEVEL, REFIID, void **); static make12_t make12; IDXGIDevice *d = NULL; IDXGIAdapter *a = NULL; HMODULE m; HRESULT e;
+  if (!make12 && (m = LoadLibraryW(L"d3d12.dll"))) make12 = (make12_t)(void *)GetProcAddress(m, "D3D12CreateDevice"); if (!make12 || !Mark || !Await || !Unmark || !Make) return 0;
+  if (!dev12 && SUCCEEDED(ID3D11Device_QueryInterface(dev, &IID_IDXGIDevice, (void **)&d)) && SUCCEEDED(IDXGIDevice_GetAdapter(d, &a))) make12((IUnknown *)a, D3D_FEATURE_LEVEL_11_0, &IID_ID3D12Device, (void **)&dev12); DROP(a); DROP(d); if (!dev12) return 0;
+  e = ID3D12Device_OpenSharedHandle(dev12, f, &IID_ID3D12Fence, (void **)&gate); if (FAILED(e)) { gate = NULL; return 0; } rc2 = Make(dc, rc, asked); if (!rc2) return 0;
+  put = got = enough = 0; if (!some) some = CreateEventW(NULL, FALSE, FALSE, NULL); watcher = CreateThread(NULL, 0, watch, NULL, 0, NULL); return watcher != NULL;
+}
+static void watch_end(void)
+{
+  if (watcher) { InterlockedExchange(&enough, 1); SetEvent(some); WaitForSingleObject(watcher, INFINITE); CloseHandle(watcher); watcher = NULL; } if (rc2) wglDeleteContext(rc2); rc2 = NULL; DROP(gate);
+}
 static void three_gone(void)
 {
-  int i; for (i = 0; i < 3; i++) { struct shared *x = &three[i]; if (x->link) DxUnreg(bridge, x->link); if (x->name) glDeleteTextures(1, &x->name); if (x->mem) DelMem(1, &x->mem); DROP(x->view); DROP(x->tex); memset(x, 0, sizeof *x); }
-  if (sem) DelSem(1, &sem); sem = 0; DROP(fence); DROP(ctx4); DROP(stage); reached = 0; front = shares = drew_any = 0;
+  int i; watch_end(); for (i = 0; i < 3; i++) { struct shared *x = &three[i]; if (x->link) DxUnreg(bridge, x->link); if (x->name) glDeleteTextures(1, &x->name); if (x->mem) DelMem(1, &x->mem); DROP(x->view); DROP(x->tex); memset(x, 0, sizeof *x); }
+  DROP(fence); DROP(ctx4); DROP(stage); reached = 0; front = shares = drew_any = 0;
 }
 /* how: 1 the older way, 2 the newer. What one driver or the other lacks shows here, and then the next best way is taken. */
 static int three_make(unsigned w, unsigned h, int how)
@@ -102,9 +127,9 @@ static int three_make(unsigned w, unsigned h, int how)
   memset(&texd, 0, sizeof texd); texd.Width = w; texd.Height = h; texd.MipLevels = texd.ArraySize = 1; texd.Format = DXGI_FORMAT_R8G8B8A8_UNORM; texd.SampleDesc.Count = 1; texd.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET; if (how == 2) texd.MiscFlags = D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE;
   if (how == 2)
   {
-    ID3D11Device5 *d5 = NULL; HANDLE f = NULL; if (!GenMem || !DelMem || !Import || !Room || !GenSem || !DelSem || !ImportSem || !Number || !Signal || !Own) return 0;
+    ID3D11Device5 *d5 = NULL; HANDLE f = NULL; if (!GenMem || !DelMem || !Import || !Room || !Own) return 0;
     if (SUCCEEDED(e = ID3D11Device_QueryInterface(dev, &IID_ID3D11Device5, (void **)&d5)) && SUCCEEDED(e = ID3D11DeviceContext_QueryInterface(ctx, &IID_ID3D11DeviceContext4, (void **)&ctx4)) && SUCCEEDED(e = ID3D11Device5_CreateFence(d5, 0, D3D11_FENCE_FLAG_SHARED, &IID_ID3D11Fence, (void **)&fence))) e = ID3D11Fence_CreateSharedHandle(fence, NULL, GENERIC_ALL, NULL, &f);
-    DROP(d5); if (SUCCEEDED(e)) { GenSem(1, &sem); ImportSem(sem, 0x9594, f); glFinish(); } if (f) CloseHandle(f); if (FAILED(e) || glGetError()) { three_gone(); return 0; }
+    DROP(d5); if (SUCCEEDED(e) && !watch_begin(f)) e = E_FAIL; if (f) CloseHandle(f); if (FAILED(e) || glGetError()) { three_gone(); return 0; }
   }
   for (i = 0; i < 3; i++)
   {
@@ -124,25 +149,25 @@ static void gl_done(void)
   struct shared *x; int n = (front + 1) % 3; if (!drew_any || !shares) { glFlush(); return; } drew_any = 0; x = &three[n]; if (shares == 1 && !DxLock(bridge, 1, &x->link)) { glFlush(); return; }
   Copy(gltex, GL_TEXTURE_2D, 0, 0, 0, 0, x->name, GL_TEXTURE_2D, 0, 0, 0, 0, gw, gh, 1);
   if (shares == 1) { glFlush(); DxUnlock(bridge, 1, &x->link); }
-  else { GLenum as = 0x958D; reached++; Number(sem, 0x9595, &reached); Signal(sem, 0, NULL, 1, &x->name, &as); glFlush(); ID3D11DeviceContext4_Wait(ctx4, fence, reached); }
+  else { void *s = Mark(0x9117, 0); glFlush(); while (put - got >= 15) Sleep(1); line[put & 15].sync = s; line[put & 15].n = ++reached; InterlockedIncrement(&put); SetEvent(some); ID3D11DeviceContext4_Wait(ctx4, fence, reached); }
   front = n; pic.view = x->view; pic.fresh++;
 }
 static void gl_close(void)
 {
-  if (rc) { wglMakeCurrent(dc, rc); three_gone(); if (bridge) DxClose(bridge); if (fbo) DelFB(1, &fbo); if (depth) DelRB(1, &depth); if (gltex) glDeleteTextures(1, &gltex); wglMakeCurrent(NULL, NULL); wglDeleteContext(rc); }
+  if (rc) { wglMakeCurrent(dc, rc); three_gone(); if (bridge) DxClose(bridge); if (fbo) DelFB(1, &fbo); if (depth) DelRB(1, &depth); if (gltex) glDeleteTextures(1, &gltex); wglMakeCurrent(NULL, NULL); wglDeleteContext(rc); } DROP(dev12);
   if (wnd) { if (dc) ReleaseDC(wnd, dc); DestroyWindow(wnd); } free(readback); readback = NULL; wnd = NULL; dc = NULL; rc = NULL; bridge = NULL; fbo = gltex = depth = 0; gw = gh = 0;
 }
 static int gl_open(void)
 {
   PIXELFORMATDESCRIPTOR p = { sizeof p, 1, PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER, PFD_TYPE_RGBA, 32 }; HGLRC first; make_t make; swap_t swap; int a[16], n = 0;
   gl = GetModuleHandleW(L"opengl32.dll"); wnd = CreateWindowExW(0, L"static", L"", WS_POPUP, 0, 0, 8, 8, NULL, NULL, NULL, NULL); if (!wnd) return 0; dc = GetDC(wnd); if (!SetPixelFormat(dc, ChoosePixelFormat(dc, &p), &p)) { gl_close(); return 0; }
-  first = wglCreateContext(dc); if (!first) { gl_close(); return 0; } wglMakeCurrent(dc, first); make = (make_t)wglGetProcAddress("wglCreateContextAttribsARB");
-  if (make && hw.type == 3) { a[n++] = 0x2091; a[n++] = hw.major ? hw.major : 3; a[n++] = 0x2092; a[n++] = hw.major ? hw.minor : 3; a[n++] = 0x9126; a[n++] = 1; a[n] = 0; rc = make(dc, NULL, a); }
+  first = wglCreateContext(dc); if (!first) { gl_close(); return 0; } wglMakeCurrent(dc, first); make = Make = (make_t)wglGetProcAddress("wglCreateContextAttribsARB"); memset(asked, 0, sizeof asked);
+  if (make && hw.type == 3) { a[n++] = 0x2091; a[n++] = hw.major ? hw.major : 3; a[n++] = 0x2092; a[n++] = hw.major ? hw.minor : 3; a[n++] = 0x9126; a[n++] = 1; a[n] = 0; memcpy(asked, a, (n + 1) * sizeof *a); rc = make(dc, NULL, a); }
   if (rc) { wglMakeCurrent(dc, rc); wglDeleteContext(first); } else if (hw.type == 3) { note("OpenGL %u.%u is not there", hw.major, hw.minor); wglMakeCurrent(NULL, NULL); wglDeleteContext(first); gl_close(); return 0; } else rc = first;
 #define G(v, t, n) v = (t)find(n)
   G(GenFB, gen_t, "glGenFramebuffers"); G(DelFB, gen_t, "glDeleteFramebuffers"); G(BindFB, bind_t, "glBindFramebuffer"); G(FBTex, tex2_t, "glFramebufferTexture2D"); G(GenRB, gen_t, "glGenRenderbuffers"); G(DelRB, gen_t, "glDeleteRenderbuffers"); G(BindRB, bind_t, "glBindRenderbuffer"); G(Store, store_t, "glRenderbufferStorage"); G(FBRB, attach_t, "glFramebufferRenderbuffer"); G(CheckFB, check_t, "glCheckFramebufferStatus");
   G(DxOpen, dxopen_t, "wglDXOpenDeviceNV"); G(DxClose, dxclose_t, "wglDXCloseDeviceNV"); G(DxReg, dxreg_t, "wglDXRegisterObjectNV"); G(DxUnreg, dxunreg_t, "wglDXUnregisterObjectNV"); G(DxLock, dxlock_t, "wglDXLockObjectsNV"); G(DxUnlock, dxlock_t, "wglDXUnlockObjectsNV"); G(swap, swap_t, "wglSwapIntervalEXT"); if (swap) swap(0);
-  G(Copy, copy_t, "glCopyImageSubData"); G(GenMem, gen_t, "glCreateMemoryObjectsEXT"); G(DelMem, gen_t, "glDeleteMemoryObjectsEXT"); G(Import, import_t, "glImportMemoryWin32HandleEXT"); G(Own, own_t, "glMemoryObjectParameterivEXT"); G(Room, room_t, "glTexStorageMem2DEXT"); G(GenSem, gen_t, "glGenSemaphoresEXT"); G(DelSem, gen_t, "glDeleteSemaphoresEXT"); G(ImportSem, hand_t, "glImportSemaphoreWin32HandleEXT"); G(Number, number_t, "glSemaphoreParameterui64vEXT"); G(Signal, signal_t, "glSignalSemaphoreEXT");
+  G(Copy, copy_t, "glCopyImageSubData"); G(GenMem, gen_t, "glCreateMemoryObjectsEXT"); G(DelMem, gen_t, "glDeleteMemoryObjectsEXT"); G(Import, import_t, "glImportMemoryWin32HandleEXT"); G(Own, own_t, "glMemoryObjectParameterivEXT"); G(Room, room_t, "glTexStorageMem2DEXT"); G(Mark, mark_t, "glFenceSync"); G(Await, await_t, "glClientWaitSync"); G(Unmark, unmark_t, "glDeleteSync");
   if (!GenFB || !GenRB || !BindFB || !BindRB || !FBTex || !Store || !FBRB || !CheckFB || !DelFB || !DelRB) { gl_close(); return 0; } return 1;
 }
 /* The Xbox core built for Lounge asks here for what is newer than OpenGL 1.1, and has the rest from Windows. */
@@ -153,7 +178,7 @@ static void gl_mine(void) { if (rc && wglGetCurrentContext() != rc) wglMakeCurre
 static int gl_size(unsigned w, unsigned h)
 {
   if (w == gw && h == gh && fbo) return 1; three_gone(); if (gltex) glDeleteTextures(1, &gltex); if (depth) DelRB(1, &depth); if (!fbo) GenFB(1, &fbo); forget(); glGenTextures(1, &gltex); GenRB(1, &depth); gw = w; gh = h;
-  if (card() && Copy) { int first = getenv("LOUNGE_SHARE") ? atoi(getenv("LOUNGE_SHARE")) : hud_own() ? 2 : 1;       /* a core that draws on a thread of its own, like the official one for the Xbox, hangs in AMD's driver with the newer way */ hud_card(dev); if ((first < 2 || !three_make(w, h, 2)) && first && DxOpen && DxReg && DxLock && DxUnlock && DxUnreg) three_make(w, h, 1); }
+  if (card() && Copy) { int first = getenv("LOUNGE_SHARE") ? atoi(getenv("LOUNGE_SHARE")) : hud_own() ? 2 : 1;       /* only the Xbox core built for Lounge has been tried at length with the newer way */ hud_card(dev); if ((first < 2 || !three_make(w, h, 2)) && first && DxOpen && DxReg && DxLock && DxUnlock && DxUnreg) three_make(w, h, 1); }
   if (card() && !bridge && DxOpen) bridge = DxOpen(dev);       /* larger textures come that way */
   glBindTexture(GL_TEXTURE_2D, gltex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, 0x813D, 0); glBindTexture(GL_TEXTURE_2D, 0);
   if (pic.hard) { pic.view = three[front].view; pic.hard = shares != 0; pic.fresh++; }        /* what it pointed at is gone */
