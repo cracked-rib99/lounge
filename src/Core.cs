@@ -182,6 +182,18 @@ namespace Lounge
         readonly int[] spread = new int[1000];                        // how many frames took how long, in tenths of a millisecond
         string Over(double part) { long all = spread.Sum(x => (long)x), n = 0; int i = spread.Length; while (i > 0 && n <= all * part) n += spread[--i]; return (i / 10.0).ToString("0.0"); }
         public string Pace = "";                                      // how it went, for the log
+        // How long after its start a picture is shown: as long as nearly all of the last ones took, so that a quick game answers quickly. It grows at once to what is needed again and again, sinks slowly, and never takes all of the turn:
+        // what is left is for handing the picture over and for catching up after one that took longer.
+        internal class Even
+        {
+            readonly double[] past = new double[120]; int n; double wait;
+            public double After(double took, double turn)
+            {
+                past[n++ % past.Length] = took; int have = Math.Min(n, past.Length); var s = new double[have]; Array.Copy(past, s, have); Array.Sort(s);
+                double want = Math.Min(turn * .8, s[Math.Max(0, have - 1 - have / 30)] + .0007); wait += want > wait ? Math.Min(.0005, want - wait) : Math.Max(-.00002, want - wait); return wait;
+            }
+        }
+        readonly Even even = new Even();
         void Loop()
         {
             var clock = Stopwatch.StartNew(); double next = 0, tick = Stopwatch.Frequency, last = 0, apart = -1; long saved = 0, step = 0, late = 0, free = 0, slow = 0; bool ran = false; var gaps = new List<double>(); double hz = 0, work = 0; bool never = Ear; int ease = 0;
@@ -205,6 +217,8 @@ namespace Lounge
                 ran = true; if (Poll != null && go) Poll(); int times = Fast ? 4 : 1; sounds = 0; for (int i = 0; i < times; i++) { sounds = 0; Frame(); Hear(); } double took = clock.ElapsedTicks / tick - now; work += took; if (took > times / Fps) slow++; if (Frames > 200) spread[Math.Min(spread.Length - 1, (int)(took * 10000))]++;
                 // The sound card has a clock of its own. Along with the screen, the sound is stretched by a hair to fit; else the game follows it.
                 double fill = Fill = speaker.Write(sound, sounds, along ? Fps * every / hz : 1, along);
+                // By the clock, a picture shown as soon as it is done comes early after little work and late after much: even at full speed that looks like stutter. So each waits until the same moment of its turn.
+                if (!along && !Fast && !Ear && go) { double at = now + even.After(took, 1 / Fps), t; while ((t = clock.ElapsedTicks / tick) < at && !stop) if (at - t > .002) Thread.Sleep(1); else Thread.SpinWait(40); }
                 if (Screen != null && !Screen.Show(this, along ? every : 0)) { if (Inside.co_lost() != 0) throw new InvalidDataException("The graphics driver was restarted"); if (along) { apart = now + .2; gaps.Clear(); } } if (along) next = 0; else
                 {
                     // Ear: a turn of this core lasts until the game has drawn something, one to three pictures of the television. Only the sound that came with it tells how long that was.
