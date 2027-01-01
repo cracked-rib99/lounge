@@ -32,7 +32,7 @@ namespace Lounge
         static string Root { get { return System ?? Player.SystemDir; } }
         static string Singles { get { return Path.Combine(Store.DataDir, "saves", "single"); } }
         static readonly object gate = new object();
-        public static string Disk { get { return Path.Combine(Root, @"xemu\xbox_hdd.qcow2"); } }
+        public static string Disk { get { return Path.Combine(Root, XboxCore.Home, "xbox_hdd.qcow2"); } }
         public static readonly string[] Endings = { ".srm", ".sav", ".dsv", ".mcr", ".mcd", ".bkr", ".brm", ".eep", ".fla", ".sra" };
 
         public static string Card(int n) { return Path.Combine(Root, @"pcsx2\memcards\Mcd00" + n + ".ps2"); }

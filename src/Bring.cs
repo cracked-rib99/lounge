@@ -48,7 +48,7 @@ namespace Lounge
             }
             if (platform == "Xbox")
             {
-                string to = Path.Combine(system, "xemu"), exe = Emulator.Exe(Store.Console(platform)), toml = exe == "" ? null : Emulator.XboxToml(exe); Func<string, string> set = key => { string f = toml == null ? null : (Emulator.Ini(toml, "sys.files", key) ?? "").Trim('\'', '"'); return !string.IsNullOrEmpty(f) && File.Exists(f) ? f : null; };
+                XboxCore.Take(Copy); string to = Path.Combine(system, XboxCore.Home), exe = Emulator.Exe(Store.Console(platform)), toml = exe == "" ? null : Emulator.XboxToml(exe); Func<string, string> set = key => { string f = toml == null ? null : (Emulator.Ini(toml, "sys.files", key) ?? "").Trim('\'', '"'); return !string.IsNullOrEmpty(f) && File.Exists(f) ? f : null; };
                 foreach (var p in Xbox) { string f = Path.Combine(to, p.Value); var x = XboxFile.All.FirstOrDefault(a => a.Name == p.Value); string o = (x == null ? null : x.Near) ?? set(p.Key); if (!File.Exists(f) && o != null) { Copy(o, f); Store.Log("Taken along: " + o); } }
                 if (NoXbox()) return "Xbox games need two files from your own Xbox. Add them under Settings > Game library and cores > Cores and emulators > Cores > Xbox";
                 // Without a hard disk xemu makes an empty one. If the old one, with the saves on it, turns up later, it takes that one's place, and the other is kept beside it.

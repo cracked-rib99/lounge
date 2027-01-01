@@ -1,4 +1,5 @@
 ID3D11DeviceContext *hud_on(ID3D11Device *d, ID3D11DeviceContext *c);   /* what the core gets instead of this context, to watch what is drawn */
+int hud_asks(void);
 void *hud_named(const char *name, void *p);             /* the same for a core that asks OpenGL for a function */
 void hud_card(ID3D11Device *d);                         /* where its larger textures are made */
 void hud_bring(void);                                   /* takes over a texture that is done */

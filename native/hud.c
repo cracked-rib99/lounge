@@ -104,7 +104,8 @@ static ID3D11ShaderResourceView *swap(void)
 }
 static void back(ID3D11ShaderResourceView *sv) { if (sv) { real->PSSetShaderResources(who, 0, 1, &sv); ID3D11ShaderResourceView_Release(sv); } }
 /* Before a core is loaded: whether to watch it at all; 2: it is Dolphin; 3: it draws with OpenGL. */
-OUT void co_watch(int on) { watch = on; }
+static int rims = 1; OUT void co_watch(int on, int more) { watch = on; rims = more; }
+int hud_asks(void) { return watch == 3 && !rims; }       /* the core that is built for Lounge, see find_hud in core.c */
 OUT void co_hud(int on) { int i; on = on && (who || watch == 3); if (on == bigger) return; AcquireSRWLockExclusive(&door); if (on && !bigger) for (i = 0; i < ARTS; i++) if (arts[i].state == 2 && arts[i].from) arts[i].state = 1; if (!on) drawn = 0; bigger = on; ReleaseSRWLockExclusive(&door); }      /* what was being made is begun again */
 /* The next texture to enlarge, and its larger picture when that is done (none: leave it as it is). */
 static ID3D11ShaderResourceView *from_pixels(struct art *a); GLuint gl_keep(ID3D11Resource *r, int w, int h);
@@ -284,8 +285,12 @@ typedef GLint (APIENTRY *where_t)(GLuint, const char *); typedef void (APIENTRY 
 #define OURS(r, n, a) typedef r (APIENTRY *n##_t) a; static n##_t real_##n;
 OURS(void, glTexImage2D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *)) OURS(void, glTexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void *))
 OURS(void, glDrawArrays, (GLenum, GLint, GLsizei)) OURS(void, glMultiDrawArrays, (GLenum, const GLint *, const GLsizei *, GLsizei)) OURS(void, glDrawElementsBaseVertex, (GLenum, GLsizei, GLenum, const void *, GLint))
+/* The core built for Lounge leaves most pictures packed as they are on the disc (DXT), and binds the two halves of a program apart, so what was said about one program goes for the half that draws the points. */
+OURS(void, glCompressedTexImage2D, (GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLsizei, const void *)) OURS(void, glUseProgramStages, (GLuint, GLbitfield, GLuint)) OURS(void, glBindProgramPipeline, (GLuint))
 OURS(void, glActiveTexture, (GLenum)) OURS(void, glBindTexture, (GLenum, GLuint)) OURS(void, glUseProgram, (GLuint)) OURS(void, glEnable, (GLenum)) OURS(void, glDisable, (GLenum)) OURS(void, glDepthFunc, (GLenum)) OURS(void, glViewport, (GLint, GLint, GLsizei, GLsizei)) OURS(void, glBindVertexArray, (GLuint)) OURS(void, glVertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void *)) OURS(void, glClear, (GLbitfield)) OURS(void, glDeleteTextures, (GLsizei, const GLuint *)) OURS(void, glDeleteProgram, (GLuint))
-static struct { unsigned long long sum; int w, h;  int grey; } texs[NAMES]; static struct { int known, art, scale, sized, size; } progs[NAMES]; static __declspec(thread) struct { int unit, deep, mixed, set; GLenum how; GLuint tex[8], prog; GLint port[4]; } cur; static char four[64]; static where_t where_is; static one_t set_one; static ask_t ask_one; static int fetched;
+static struct { unsigned long long sum; int w, h;  int grey; } texs[NAMES]; static struct { int known, art, scale, sized, size; } progs[NAMES]; static __declspec(thread) struct { int unit, deep, mixed, set; GLenum how; GLuint tex[8], prog, pipe; GLint port[4]; } cur; static GLuint halves[NAMES]; typedef void (APIENTRY *into_t)(GLuint, GLint, GLfloat); static into_t into_one; static char four[64]; static where_t where_is; static one_t set_one; static ask_t ask_one; static int fetched;
+static GLuint program(void) { return cur.prog ? cur.prog : cur.pipe < NAMES ? halves[cur.pipe] : 0; }
+static void put_one(GLint at, GLfloat v) { if (cur.prog) set_one(at, v); else into_one(program(), at, v); }
 static int same_param(struct art *a, int i, GLint v) { if (a->look[i] == v) return 1; a->look[i] = v; return 0; }
 /* The game's own texture, as the network wants it. */
 static unsigned char *fetch(int w, int h)
@@ -297,8 +302,8 @@ static unsigned char *fetch(int w, int h)
    mixed with what is behind. Sparks and the like may look the same, so what comes after them is not looked at. */
 static int gl_swap(GLuint *was, int *scale, float *old)
 {
-  struct art *a; int flat = !cur.deep || cur.how == GL_ALWAYS, ready = !flat && cur.mixed && four[cur.set & 63]; unsigned long long sum; GLuint t = cur.tex[0], p = cur.prog, made = 0; int unit = cur.unit; if (!bigger || !t || t >= NAMES || !p || p >= NAMES) return 0; why.draws++; if (flat || ready) { why.flat++; if (!texs[t].sum) why.unread++; } if (!texs[t].sum) return 0;
-  if (!progs[p].known) { if (!where_is) { where_is = (where_t)wglGetProcAddress("glGetUniformLocation"); set_one = (one_t)wglGetProcAddress("glUniform1f"); ask_one = (ask_t)wglGetProcAddress("glGetUniformfv"); } if (!where_is || !set_one || !ask_one) return 0; progs[p].art = where_is(p, "texSamp0"); progs[p].scale = where_is(p, "texScale[0]"); progs[p].known = 1; }
+  struct art *a; int flat = !cur.deep || cur.how == GL_ALWAYS, ready = !flat && cur.mixed && four[cur.set & 63]; unsigned long long sum; GLuint t = cur.tex[0], p = program(), made = 0; int unit = cur.unit; if (!bigger || !t || t >= NAMES || !p || p >= NAMES) return 0; why.draws++; if (flat || ready) { why.flat++; if (!texs[t].sum) why.unread++; } if (!texs[t].sum) return 0;
+  if (!progs[p].known) { if (!where_is) { where_is = (where_t)wglGetProcAddress("glGetUniformLocation"); set_one = (one_t)wglGetProcAddress("glUniform1f"); ask_one = (ask_t)wglGetProcAddress("glGetUniformfv"); } into_one = (into_t)wglGetProcAddress("glProgramUniform1f"); if (!where_is || !set_one || !ask_one || !cur.prog && !into_one) return 0; progs[p].art = where_is(p, "texSamp0"); progs[p].scale = where_is(p, "texScale[0]"); progs[p].known = 1; }
   if (progs[p].art < 0) return 0; sum = texs[t].sum; AcquireSRWLockExclusive(&door); if (drawn < DRAWS && !ready) { draws[drawn].sum = sum; draws[drawn++].flat = flat; } flat |= ready;
   if ((a = flat ? find(sum) : known(sum)))
   {
@@ -314,16 +319,16 @@ static int gl_swap(GLuint *was, int *scale, float *old)
       int w = texs[t].w, h = texs[t].h; a->state = 2; if (w >= 8 && h >= 8 && w * h <= 1024 * 512) { fetched = now; if (unit) real_glActiveTexture(0x84C0); a->pixels = fetch(w, h); if (unit) real_glActiveTexture(0x84C0 + unit); if (a->pixels) { a->w = w; a->h = h; a->state = 1; a->grey = texs[t].grey; if (a->grey) { int i; unsigned char *q = a->pixels; for (i = 0; i < w * h; i++, q += 4) { if (a->grey == 2) q[3] = q[1]; q[1] = q[2] = q[0]; } } } }
     }
   }
-  ReleaseSRWLockExclusive(&door); if (!made) return 0; *was = t; *scale = progs[p].scale; if (*scale >= 0) { ask_one(p, *scale, old); set_one(*scale, *old * 4); } return 1;      /* textures counted in pixels are divided by their size, which is four times as much now */
+  ReleaseSRWLockExclusive(&door); if (!made) return 0; *was = t; *scale = progs[p].scale; if (*scale >= 0) { ask_one(p, *scale, old); put_one(*scale, *old * 4); } return 1;      /* textures counted in pixels are divided by their size, which is four times as much now */
 }
-static void gl_back(int on, GLuint was, int scale, float old) { if (!on) return; if (cur.unit) real_glActiveTexture(0x84C0); real_glBindTexture(GL_TEXTURE_2D, was); if (cur.unit) real_glActiveTexture(0x84C0 + cur.unit); if (scale >= 0) set_one(scale, old); }
+static void gl_back(int on, GLuint was, int scale, float old) { if (!on) return; if (cur.unit) real_glActiveTexture(0x84C0); real_glBindTexture(GL_TEXTURE_2D, was); if (cur.unit) real_glActiveTexture(0x84C0 + cur.unit); if (scale >= 0) put_one(scale, old); }
 /* A game of Direct3D's time puts what is flat half a point to the right and down, which the Xbox rounds away. Drawn larger, half a point is a whole one or two, and a picture that a game makes for itself,
    such as the shadow of a person, keeps a rim where the last thing drawn over all of it does not reach. Manhunt stretches that rim over the ground, which turns black. So what is flat in a square picture
    reaches half a point further to the left and up; its other two edges stay. Only the programs made from the game's own have a surfaceSize, which is the size on an Xbox. */
 static int gl_reach(void)
 {
-  static int off = -1; static where_t where; static ask_t get; GLuint p = cur.prog; float size[2] = { 0, 0 }; int n, k; GLint *v = cur.port; if (off < 0) off = getenv("LOUNGE_RIM") != NULL;
-  if (off || cur.deep && cur.how != GL_ALWAYS || v[0] || v[1] || v[2] != v[3] || v[2] < 64 || !p || p >= NAMES || !real_glViewport) return 0;
+  static where_t where; static ask_t get; GLuint p = cur.prog; float size[2] = { 0, 0 }; int n, k; GLint *v = cur.port; 
+  if (!rims || cur.deep && cur.how != GL_ALWAYS || v[0] || v[1] || v[2] != v[3] || v[2] < 64 || !p || p >= NAMES || !real_glViewport) return 0;
   if (!where) { get = (ask_t)wglGetProcAddress("glGetUniformfv"); where = (where_t)wglGetProcAddress("glGetUniformLocation"); } if (!where || !get) return 0;
   if (!progs[p].sized) { progs[p].size = where(p, "surfaceSize"); progs[p].sized = 1; } if (progs[p].size < 0) return 0; get(p, progs[p].size, size); n = (int)size[0]; if (n < 32 || v[2] % n || (n = v[2] / n) < 2) return 0;
   k = (n + 1) / 2; real_glViewport(-k, -k, v[2] + k, v[3] + k); return 1;
@@ -335,6 +340,8 @@ static void APIENTRY our_glDrawElementsBaseVertex(GLenum m, GLsizei n, GLenum t,
 static void APIENTRY our_glActiveTexture(GLenum u) { cur.unit = (int)(u - 0x84C0); real_glActiveTexture(u); }
 static void APIENTRY our_glBindTexture(GLenum t, GLuint n) { if (t == GL_TEXTURE_2D && cur.unit < 8) cur.tex[cur.unit] = n; real_glBindTexture(t, n); }
 static void APIENTRY our_glUseProgram(GLuint p) { cur.prog = p; real_glUseProgram(p); }
+static void APIENTRY our_glUseProgramStages(GLuint q, GLbitfield b, GLuint p) { if (b & 2 && q < NAMES) halves[q] = p; real_glUseProgramStages(q, b, p); }
+static void APIENTRY our_glBindProgramPipeline(GLuint q) { cur.pipe = q; real_glBindProgramPipeline(q); }
 static void APIENTRY our_glViewport(GLint x, GLint y, GLsizei w, GLsizei h) { cur.port[0] = x; cur.port[1] = y; cur.port[2] = w; cur.port[3] = h; real_glViewport(x, y, w, h); }
 static void APIENTRY our_glDepthFunc(GLenum f) { cur.how = f; real_glDepthFunc(f); }
 static void APIENTRY our_glBindVertexArray(GLuint a) { cur.set = a; real_glBindVertexArray(a); }
@@ -358,12 +365,16 @@ static void APIENTRY our_glTexImage2D(GLenum t, GLint l, GLint in, GLsizei w, GL
   real_glTexImage2D(t, l, in, w, h, b, f, k, p);
 }
 static void APIENTRY our_glTexSubImage2D(GLenum t, GLint l, GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum k, const void *p) { GLuint n = cur.unit < 8 ? cur.tex[cur.unit] : 0; if (t == GL_TEXTURE_2D && l == 0 && n < NAMES) texs[n].sum = 0; real_glTexSubImage2D(t, l, x, y, w, h, f, k, p); }
+static void APIENTRY our_glCompressedTexImage2D(GLenum t, GLint l, GLenum in, GLsizei w, GLsizei h, GLint b, GLsizei n, const void *p)
+{
+  GLuint o = cur.unit < 8 ? cur.tex[cur.unit] : 0; if (t == GL_TEXTURE_2D && l == 0 && o && o < NAMES) { texs[o].sum = 0; if (p && watch == 3 && n > 0) { texs[o].sum = add_up(((unsigned long long)w << 32 | h) ^ (unsigned long long)in << 16, p, n, n, 1); texs[o].w = w; texs[o].h = h; texs[o].grey = 0; } } real_glCompressedTexImage2D(t, l, in, w, h, b, n, p);
+}
 /* The core asks for a function: what it gets. */
 void *hud_named(const char *name, void *p)
 {
   if (!p) return p;
 #define TAKE(n) if (!strcmp(name, #n)) { real_##n = (n##_t)p; return (void *)our_##n; }
-  TAKE(glTexImage2D) TAKE(glTexSubImage2D) TAKE(glDrawArrays) TAKE(glMultiDrawArrays) TAKE(glDrawElementsBaseVertex) TAKE(glActiveTexture) TAKE(glBindTexture) TAKE(glUseProgram) TAKE(glEnable) TAKE(glDisable) TAKE(glDepthFunc) TAKE(glViewport) TAKE(glBindVertexArray) TAKE(glVertexAttribPointer) TAKE(glClear) TAKE(glDeleteTextures) TAKE(glDeleteProgram) return p;
+  TAKE(glCompressedTexImage2D) TAKE(glUseProgramStages) TAKE(glBindProgramPipeline) TAKE(glTexImage2D) TAKE(glTexSubImage2D) TAKE(glDrawArrays) TAKE(glMultiDrawArrays) TAKE(glDrawElementsBaseVertex) TAKE(glActiveTexture) TAKE(glBindTexture) TAKE(glUseProgram) TAKE(glEnable) TAKE(glDisable) TAKE(glDepthFunc) TAKE(glViewport) TAKE(glBindVertexArray) TAKE(glVertexAttribPointer) TAKE(glClear) TAKE(glDeleteTextures) TAKE(glDeleteProgram) return p;
 }
 void hud_card(ID3D11Device *d) { dev = d; }
 /* Before a picture of the core, when OpenGL and Direct3D have waited for each other anyway: one larger texture comes over. At any other time that takes 10 ms. */
@@ -377,6 +388,6 @@ static ID3D11ShaderResourceView *from_pixels(struct art *a)
   D3D11_TEXTURE2D_DESC d; D3D11_SUBRESOURCE_DATA s; ID3D11Texture2D *t = NULL; ID3D11ShaderResourceView *v; memset(&d, 0, sizeof d); d.Width = a->w; d.Height = a->h; d.MipLevels = d.ArraySize = d.SampleDesc.Count = 1; d.Format = DXGI_FORMAT_R8G8B8A8_UNORM; d.Usage = D3D11_USAGE_IMMUTABLE; d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
   s.pSysMem = a->pixels; s.SysMemPitch = a->w * 4; s.SysMemSlicePitch = 0; if (!dev || FAILED(ID3D11Device_CreateTexture2D(dev, &d, &s, &t))) return NULL; v = seen_as((ID3D11Resource *)t, 0); ID3D11Texture2D_Release(t); return v;
 }
-void hud_off(void) { int i; twin_none(); spare_all(); spared = 0; for (i = 0; i < ARTS; i++) clear(&arts[i]); memset(progs, 0, sizeof progs); if (watch == 3) { memset(texs, 0, sizeof texs); dev = NULL; } who = NULL; memset(&why, 0, sizeof why); total = 0; count = bigger = drawn = flat2d = 0; open_res = open_num = NULL; }
+void hud_off(void) { int i; twin_none(); spare_all(); spared = 0; for (i = 0; i < ARTS; i++) clear(&arts[i]); memset(progs, 0, sizeof progs); if (watch == 3) { memset(texs, 0, sizeof texs); memset(halves, 0, sizeof halves); dev = NULL; } who = NULL; memset(&why, 0, sizeof why); total = 0; count = bigger = drawn = flat2d = 0; open_res = open_num = NULL; }
 void hud_start(void) { hud_quiet = 0; }
 void hud_frame(void) { twin_none(); spare_old(); turn = 0; added = 0; sent = sending >> 10; sending = 0; drew = drawing; drawing = 0; if (watch == 3) { now++; return; } if (watch == 2) drawn = 0; else if (bigger) look_back(); now++; }

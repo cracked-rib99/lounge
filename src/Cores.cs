@@ -24,13 +24,15 @@ namespace Lounge
         static Mark Of(Player.Unit u) { Mark m; if (!Marks.TryGetValue(u.File, out m)) Marks[u.File] = m = new Mark(); return m; }
         static void Save() { File.WriteAllText(Path.Combine(Dir, "builds.json"), new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(Marks)); }
 
+        // Built for Lounge: the server has no newer one, and what it has under this name is another.
+        public static bool Ours(Player.Unit u) { return u.File == "xemu" && XboxCore.Own; }
         public static bool Here(Player.Unit u) { return File.Exists(Player.Dll(u)); }
         public static bool HasOld(Player.Unit u) { return File.Exists(Old(u)); }
         // A newer build is there, or it is not known which one is here.
-        public static bool Newer(Player.Unit u) { lock (gate) { string t; return Here(u) && there.TryGetValue(u.File, out t) && Of(u).Now != t; } }
+        public static bool Newer(Player.Unit u) { lock (gate) { string t; return !Ours(u) && Here(u) && there.TryGetValue(u.File, out t) && Of(u).Now != t; } }
         public static string Day(string mark) { DateTime d; return mark != null && DateTime.TryParse(mark.Split('|')[0], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out d) ? d.ToString("d MMM yyyy") : "unknown"; }
         public static string Built(Player.Unit u) { lock (gate) return Day(Of(u).Now); }
-        public static string Say(Player.Unit u) { lock (gate) return !Here(u) ? "Not installed" : Lacks(u) ? "Files missing" : !there.ContainsKey(u.File) ? "" : Newer(u) ? "New build" : "Up to date"; }
+        public static string Say(Player.Unit u) { lock (gate) return !Here(u) ? "Not installed" : Ours(u) ? "Built for Lounge" : Lacks(u) ? "Files missing" : !there.ContainsKey(u.File) ? "" : Newer(u) ? "New build" : "Up to date"; }
 
         // What two of the cores need beside them, from the same server: fonts, shaders and tables. The file named last is there once all of it is.
         static readonly Dictionary<string, string[]> packs = new Dictionary<string, string[]> { { "ppsspp", new[] { "PPSSPP", "PPSSPP/", "PPSSPP/compat.ini" } }, { "dolphin", new[] { "Dolphin", "dolphin-emu/", "dolphin-emu/Sys/codehandler.bin" } } };
@@ -77,6 +79,7 @@ namespace Lounge
         // Fetches a core, looks whether it is one, and only then puts it in the place of the old one, which is kept. True when it was a different build.
         public static bool Get(Player.Unit u)
         {
+            if (Ours(u)) return false;
             string fresh = Path.Combine(Dir, "new"), zip = Path.Combine(fresh, u.File + ".zip"), dll = Path.Combine(fresh, Path.GetFileName(Player.Dll(u))), mark; Directory.CreateDirectory(fresh);
             try
             {
@@ -137,7 +140,7 @@ namespace Lounge
             var l = Player.Plays(u); string plays = "Plays " + (l.Length == 1 ? l[0] : string.Join(", ", l.Take(l.Length - 1)) + " and " + l.Last()) + " games"; menu.Show(u.Name, (Cores.Here(u) ? plays + "." : plays + " inside Lounge.") + Yours(l), () =>
             {
                 var m = new List<MenuItemDef>(); if (Cores.Busy) { m.Add(I("Working", () => { }, Cores.Step, true)); return m; }
-                m.Add(I(Cores.Missing(u) ? "Download" : "Update", () => GetCores(new List<Player.Unit> { u }), Cores.Missing(u) ? (Cores.Here(u) ? "Files missing, " : "") + Cores.Size(new[] { u }) : Cores.Built(u) == "unknown" ? Cores.Say(u) : Cores.Say(u) == "Up to date" ? "Up to date, " + Cores.Built(u) : "Here: " + Cores.Built(u), true));
+                if (Cores.Ours(u)) m.Add(I("Version", () => Toast("This one is not from the server"), Cores.Say(u))); else m.Add(I(Cores.Missing(u) ? "Download" : "Update", () => GetCores(new List<Player.Unit> { u }), Cores.Missing(u) ? (Cores.Here(u) ? "Files missing, " : "") + Cores.Size(new[] { u }) : Cores.Built(u) == "unknown" ? Cores.Say(u) : Cores.Say(u) == "Up to date" ? "Up to date, " + Cores.Built(u) : "Here: " + Cores.Built(u), true));
                 if (u.Platform == "Xbox") m.Add(I("Boot ROM, BIOS and hard disk", XboxCoreMenu, XboxSay, true));
                 if (Cores.Here(u) && Cores.HasOld(u)) m.Add(I("Use the build from before", () => CoreWork(() => { Cores.Back(u); return u.Name + " is the build from before again"; }), null, true)); return m;
             });

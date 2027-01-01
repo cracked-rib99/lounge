@@ -43,7 +43,7 @@ namespace Lounge
         [DllImport(N, CallingConvention = C)] public static extern int co_buzz(int port);
         [DllImport(N, CallingConvention = C)] public static extern void co_card(out IntPtr device, out IntPtr context);
         [DllImport(N, CallingConvention = C)] public static extern void co_ours(int on);
-        [DllImport(N, CallingConvention = C)] public static extern void co_watch(int on);
+        [DllImport(N, CallingConvention = C)] public static extern void co_watch(int on, int rims);      // rims: whether flat things in square pictures are to reach further, which only some cores need
         [DllImport(N, CallingConvention = C)] public static extern void co_hud(int on);
         [DllImport(N, CallingConvention = C)] public static extern void co_far(int plain); [DllImport(N, CallingConvention = C)] public static extern int co_sent(); [DllImport(N, CallingConvention = C)] public static extern int co_drew();
         [DllImport(N, CallingConvention = C)] public static extern IntPtr co_hud_next(out int w, out int h, out ulong sum);

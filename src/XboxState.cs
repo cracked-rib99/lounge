@@ -30,7 +30,7 @@ namespace Lounge
                     if ((flags & 0x0A) == 0) throw new FormatException("an unknown part in the state"); if ((flags & 0x20) == 0) { name = Encoding.ASCII.GetString(s, o + 1, s[o]); o += 1 + s[o]; }
                     bool mine = name == "xbox.ram"; if ((flags & 2) != 0) { if (mine) { fill[(uint)a] = s[o]; spot.Remove((uint)a); } o++; } else { if (mine) { spot[(uint)a] = o; fill.Remove((uint)a); } o += 4096; }
                 }
-                if (s[o] == 0x7E) o += 5; if (s[o] == 2 || s[o] == 3) o += 5; else done = true;
+                if (s[o] == 0x7E) o += 5; while (s[o] == 8) o += 5 + (int)Big(o + 3, 2); if (s[o] == 2 || s[o] == 3) o += 5; else done = true;
             }
             if (spot.Count == 0) throw new FormatException("no memory in the state"); Search();
         }

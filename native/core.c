@@ -145,6 +145,8 @@ static int gl_open(void)
   G(Copy, copy_t, "glCopyImageSubData"); G(GenMem, gen_t, "glCreateMemoryObjectsEXT"); G(DelMem, gen_t, "glDeleteMemoryObjectsEXT"); G(Import, import_t, "glImportMemoryWin32HandleEXT"); G(Own, own_t, "glMemoryObjectParameterivEXT"); G(Room, room_t, "glTexStorageMem2DEXT"); G(GenSem, gen_t, "glGenSemaphoresEXT"); G(DelSem, gen_t, "glDeleteSemaphoresEXT"); G(ImportSem, hand_t, "glImportSemaphoreWin32HandleEXT"); G(Number, number_t, "glSemaphoreParameterui64vEXT"); G(Signal, signal_t, "glSignalSemaphoreEXT");
   if (!GenFB || !GenRB || !BindFB || !BindRB || !FBTex || !Store || !FBRB || !CheckFB || !DelFB || !DelRB) { gl_close(); return 0; } return 1;
 }
+/* The Xbox core built for Lounge asks here for what is newer than OpenGL 1.1, and has the rest from Windows. */
+static proc_t find_hud(const char *n) { return (proc_t)hud_named(n, (void *)find(n)); }
 /* A core may switch to a context of its own and leave it at that. */
 static void gl_mine(void) { if (rc && wglGetCurrentContext() != rc) wglMakeCurrent(dc, rc); }
 /* The core draws into this. Its number stays the same when the size changes. */
@@ -213,7 +215,7 @@ static bool env(unsigned what, void *data)
     case 14:
     {
       struct hw *h = (struct hw *)data; if (!usual()) return false; if (hw_on) { note("The core wants another way of drawing in the middle of a game"); return false; } hw = *h;
-      if (h->type == 7) { if (!card()) return false; hw_on = 1; } else if (h->type == 1 || h->type == 3) { if (!gl_open()) return false; hw_on = 2; } else return false; h->framebuffer = framebuffer; h->proc = find; hw.framebuffer = framebuffer; hw.proc = find; return true;
+      if (h->type == 7) { if (!card()) return false; hw_on = 1; } else if (h->type == 1 || h->type == 3) { if (!gl_open()) return false; hw_on = 2; } else return false; h->framebuffer = framebuffer; h->proc = find; if (hw_on == 2 && hud_asks()) h->proc = find_hud; hw.framebuffer = framebuffer; hw.proc = h->proc; return true;
     }
     case 41: if (hw_on != 1) return false; *(const struct hw_d3d **)data = &face; return true;
     case 15: { struct variable *v = (struct variable *)data; v->value = v->key ? value(v->key) : NULL; return v->value != NULL; }
@@ -294,6 +296,7 @@ OUT int co_guard(HMODULE dll, fell_fn f, int xbox)
 {
   unsigned char *m = (unsigned char *)dll; IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(m + ((IMAGE_DOS_HEADER *)m)->e_lfanew); fell = f; ending = 0; swap_import(m, nt, "_assert", (void *)gave_up); swap_import(m, nt, "abort", (void *)gave_up_plain);
   if (xbox & 4) { swap_import(m, nt, "GetProcAddress", (void *)look_up); swap_import(m, nt, "wglGetProcAddress", (void *)look_up_gl); }
+  if (xbox & 4 && hud_asks()) { static const char *const n[] = { "glTexImage2D", "glTexSubImage2D", "glDrawArrays", "glBindTexture", "glEnable", "glDisable", "glDepthFunc", "glViewport", "glClear", "glDeleteTextures" }; HMODULE o = LoadLibraryW(L"opengl32.dll"); int i; for (i = 0; i < 10; i++) { void *p = (void *)GetProcAddress(o, n[i]); if (p) swap_import(m, nt, n[i], hud_named(n[i], p)); } }
   SetUnhandledExceptionFilter(crashed); if (xbox == 8) { const struct swapped *s; if (!disc_can()) return 0; for (s = disc_calls; s->name; s++) swap_import(m, nt, s->name, s->with); return 0; } if (!xbox) return 0;
   /* An error OpenGL still remembers from an earlier call is no reason to end the game either. */
   { int errors = !(xbox & 2) ? 0 : skip_check(m, nt, "glGetError() == GL_NO_ERROR", 0x85), wide = !(xbox & 1) ? 0 : skip_check(m, nt, "surface->pitch >= (surface->width * surface->fmt.bytes_per_pixel)", 0x82); return wide | errors << 8; }

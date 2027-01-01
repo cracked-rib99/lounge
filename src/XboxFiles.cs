@@ -6,21 +6,36 @@ using System.Threading.Tasks;
 
 namespace Lounge
 {
+    // There are two cores for the Xbox: the usual one, and one built for Lounge with faults of Manhunt, GTA III and Conker cured. When that one is there, it is used.
+    // It cannot read the other's save states, and the other cannot read its own, so those lie in a folder of their own, and so do the hard disk and what else is from the console.
+    static class XboxCore
+    {
+        static readonly string file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cores", "parallel_xbox_libretro.dll");
+        public static readonly bool Own = File.Exists(file); public static string Dll { get { return file; } }
+        public const string States = "Xbox, new core", Usual = "xemu"; public static string Home { get { return Own ? "parallel-xbox" : Usual; } }
+        public static string Dir { get { return Path.Combine(Player.SystemDir, Home); } } public static string Disk { get { return Path.Combine(Dir, "xbox_hdd.qcow2"); } }
+        // The first time, it gets a copy of what the usual core has. That one's files are only read.
+        public static void Take(Action<string, string> copy)
+        {
+            if (!Own) return; string from = Path.Combine(Player.SystemDir, Usual); foreach (string n in XboxFile.All.Select(f => f.Name).Concat(new[] { "xbox_eeprom.bin" })) { string a = Path.Combine(from, n), b = Path.Combine(Dir, n); if (File.Exists(a) && !File.Exists(b)) { copy(a, b); Store.Log("Xbox: " + n + " copied for the new core"); } }
+        }
+    }
+
     // The files from an Xbox for the core that plays its games. The chosen file is copied to where the core looks; the one it replaces is kept beside it.
     class XboxFile
     {
         public string Text, Name, About; public bool Need; public Func<string, string> Bad;
-        static string Dir { get { return Path.Combine(Player.SystemDir, "xemu"); } }
+        static string Dir { get { return XboxCore.Dir; } }
         public string Place { get { return Path.Combine(Dir, Name); } }
         public bool Here { get { return File.Exists(Place); } }
         // One that lies in a folder of its own there, such as xemu\mcpx, as it does when the folders of an xemu were copied over.
-        public string Near { get { try { return !Directory.Exists(Dir) ? null : Directory.GetDirectories(Dir).Where(d => !new[] { "cache", "opengl", "vulkan", "chihiro" }.Contains(Path.GetFileName(d).ToLowerInvariant())).SelectMany(d => Directory.GetFiles(d, "*" + Path.GetExtension(Name))).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault(f => new FileInfo(f).Length > 4 && Bad(f) == null); } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; return null; } } }
+        public string Near { get { try { return !Directory.Exists(Dir) ? null : Directory.GetDirectories(Dir).Where(d => !new[] { "cache", "opengl", "vulkan", "chihiro", "shader_modules", "shader_seeds" }.Contains(Path.GetFileName(d).ToLowerInvariant())).SelectMany(d => Directory.GetFiles(d, "*" + Path.GetExtension(Name))).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault(f => new FileInfo(f).Length > 4 && Bad(f) == null); } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; return null; } } }
         static byte[] Read(string f, int n) { using (var s = File.OpenRead(f)) { var b = new byte[n]; int o = 0, k; while (o < n && (k = s.Read(b, o, n - o)) > 0) o += k; return b; } }
         public static readonly XboxFile[] All = {
             new XboxFile { Text = "Boot ROM (MCPX)", Name = "mcpx_1.0.bin", Need = true, About = "From your own Xbox: 512 bytes, version 1.0.", Bad = f => { if (new FileInfo(f).Length != 512) return "A boot ROM is exactly 512 bytes"; var b = Read(f, 512); return b[0] != 0x33 || b[1] != 0xC0 || b[510] != 0x02 || b[511] != 0xEE ? "That is a bad copy, or not version 1.0" : null; } },
             new XboxFile { Text = "BIOS", Name = "Complex_4627v1.03.bin", Need = true, About = "From your own Xbox: 256 KB, 512 KB or 1 MB. Any name will do.", Bad = f => { long n = new FileInfo(f).Length; return n != 1 << 18 && n != 1 << 19 && n != 1 << 20 ? "An Xbox BIOS is 256 KB, 512 KB or 1 MB" : null; } },
             new XboxFile { Text = "Hard disk", Name = "xbox_hdd.qcow2", About = "It holds the saved games. Without one, an empty one is made.", Bad = f => { var b = Read(f, 4); return b[0] != 'Q' || b[1] != 'F' || b[2] != 'I' || b[3] != 0xFB ? "That is not a hard disk for xemu (.qcow2)" : null; } } };
-        public static int Missing { get { return All.Count(f => f.Need && !f.Here && f.Near == null); } }
+        public static int Missing { get { return All.Count(f => f.Need && !f.Here && f.Near == null && !(XboxCore.Own && File.Exists(Path.Combine(Player.SystemDir, XboxCore.Usual, f.Name)))); } }
         // Null, or why not.
         public string Add(string from)
         {
@@ -73,7 +88,7 @@ namespace Lounge
             try
             {
                 uint regions, title; if (!Disc(rom, out regions, out title) || regions == 0) return null;
-                string dir = Path.Combine(Player.SystemDir, "xemu"), own = Path.Combine(dir, "xbox_eeprom.bin"); if (!File.Exists(own)) return null;
+                string dir = XboxCore.Dir, own = Path.Combine(dir, "xbox_eeprom.bin"); if (!File.Exists(own)) return null;
                 var b = File.ReadAllBytes(own); if (b.Length != 256 || Sum(b, 0x34, 0x60) != U(b, 0x30) || Sum(b, 0x64, 0xC0) != U(b, 0x60)) return null;
                 if (Kinds.Any(k => k.Item2 == U(b, 0x58) && (regions & k.Item1) != 0)) return null; var kind = Kinds.First(k => (regions & k.Item1) != 0);
                 Array.Copy(BitConverter.GetBytes(kind.Item2), 0, b, 0x58, 4); Array.Copy(BitConverter.GetBytes(Sum(b, 0x34, 0x60)), 0, b, 0x30, 4);
