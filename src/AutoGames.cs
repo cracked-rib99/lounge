@@ -128,7 +128,7 @@ namespace Lounge
                 if (!all)
                 {
                     ProfileItems(g, m, known);
-                    if (Player.Shapes(u.Platform)) m.Add(I("Picture shape", () => Player.Turn(g), Player.TurnSay(g), true));
+                    if (Player.Shapes(u.Platform)) m.Add(I("Picture shape", () => { string t = Player.Turn(g); if (t != null) Toast(t); }, Player.TurnSay(g), true));
                 }
                 var show = all ? list : auto.Concat(list.Where(c => Player.From(c, g) == 1)).Concat(u.Main.Select(k => list.FirstOrDefault(c => c.Key == k)).Where(c => c != null)).Distinct().ToList();
                 foreach (var c in show) { var one = c; m.Add(I(Player.Title(c), () => OneChoice(g, one), Player.Say(c, g), true)); }

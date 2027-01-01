@@ -48,7 +48,7 @@ namespace Lounge
         public string Name; public readonly List<Choice> Choices = new List<Choice>(); public readonly List<string> Hints = new List<string>();      // Hints: what each button does, as the core says
         public Func<string, string> Want;                             // the chosen value of an option, or null
         public Action Poll; public Func<bool> Go; public Action<string> Ended;      // Ended: null, or what went wrong. On the core's thread
-        public Action Loaded, Each, Rested, Leaving, Restarted; public Func<byte[]> Aside; public Func<byte[], bool> Ready, Quiet; public Action<byte[]> Astate; public int Port; public bool Stays, Ear;       // for the achievements: a game is there, after each frame, while it rests, before it goes; and what is kept beside a state. Port: the kind of controller. Stays: the core cannot be unloaded, it would wait for itself forever
+        public Action Back, Loaded, Each, Rested, Leaving, Restarted; public Func<byte[]> Aside; public Func<byte[], bool> Ready, Quiet; public Action<byte[]> Astate; public int Port; public bool Stays, Ear;       // for the achievements: a game is there, after each frame, while it rests, before it goes; and what is kept beside a state. Port: the kind of controller. Stays: the core cannot be unloaded, it would wait for itself forever
         public string Wipe; public volatile bool Fast, Changed, BetterHud, Sharper, FarPlain, Cleaner; public int Watched; public double Aspect = 4 / 3.0; public double Fps; public long Frames; public double Rate, Fill;
         // The latest picture: in Picture, or on the graphics card when Hard. Then it is TexWide by TexHigh there, and Wide by High of it are used.
         public readonly object Gate = new object(); public byte[] Picture = new byte[0]; public int Wide, High, Pitch, Fresh; public PixelFormat Format = PixelFormats.Bgr555; public volatile bool Hard; public IntPtr View; public int TexWide, TexHigh; public bool Flip;
@@ -110,7 +110,7 @@ namespace Lounge
                 }
                 else if (!si.Path) data = File.ReadAllBytes(path); Rom = data; Loadable = path;
                 var g = new GameInfo { Path = Text(path) }; if (!si.Path) { var pin = GCHandle.Alloc(data, GCHandleType.Pinned); pins.Add(pin); g.Data = pin.AddrOfPinnedObject(); g.Size = (UIntPtr)data.Length; }
-                if (Before != null) Before(dll); if (!F<LoadCall>("retro_load_game")(ref g)) throw new InvalidDataException(bare ? "Protected disc: " + Path.GetFileNameWithoutExtension(path) + ".sbi is missing" : Name + " cannot play this file"); open = true;
+                if (Before != null) { Before(dll); Values(); } if (!F<LoadCall>("retro_load_game")(ref g)) throw new InvalidDataException(bare ? "Protected disc: " + Path.GetFileNameWithoutExtension(path) + ".sbi is missing" : Name + " cannot play this file"); open = true;
                 var port = F<PortCall>("retro_set_controller_port_device"); if (Port != 0) { port(0, (uint)Port); port(1, (uint)Port); }
                 AvInfo av; F<AvCall>("retro_get_system_av_info")(out av); heavy = Inside.co_begin(ref av) != 0; New(av, true); if (Rate <= 0) Rate = 44100; run = At_("retro_run"); LoadSave();
                 Speaker.Mute = false; speaker = new Speaker((int)Math.Round(Rate), Silent); told = true; if (Loaded != null) Loaded(); ahead.Start(path); ready(null); Loop(); Flush(); Store.Log("Played " + Pace); return null;
@@ -247,6 +247,7 @@ namespace Lounge
         void Values() { foreach (var c in Choices) { string want = Want == null ? null : Want(c.Key); Inside.co_set(Inside.Text(c.Key), Inside.Text(want != null && c.Values.Contains(want) ? want : c.Values[0])); } }
 
         // ---- memory, for the achievements
+        public IntPtr Ram() { return F<MemCall>("retro_get_memory_data")(2); }       // on the game's thread only
         public IntPtr MemoryData { get { return At_("retro_get_memory_data"); } } public IntPtr MemorySize { get { return At_("retro_get_memory_size"); } }
 
         // ---- saves. The battery of the cartridge is a file beside the states; both are written whole or not at all.
@@ -272,7 +273,7 @@ namespace Lounge
         }
         public bool Fetch(int slot)
         {
-            bool ok = false; string f = StateFile(slot); return File.Exists(f) && Do(() => { Warm(); var b = File.ReadAllBytes(f); if (Ready != null && !Ready(b)) return; var pin = GCHandle.Alloc(b, GCHandleType.Pinned); try { ok = F<KeepCall>("retro_unserialize")(pin.AddrOfPinnedObject(), (UIntPtr)b.Length); } finally { pin.Free(); } if (ok && Astate != null) Astate(File.Exists(f + ".goals") ? File.ReadAllBytes(f + ".goals") : null); }) && ok;
+            bool ok = false; string f = StateFile(slot); return File.Exists(f) && Do(() => { Warm(); var b = File.ReadAllBytes(f); if (Ready != null && !Ready(b)) return; var pin = GCHandle.Alloc(b, GCHandleType.Pinned); try { ok = F<KeepCall>("retro_unserialize")(pin.AddrOfPinnedObject(), (UIntPtr)b.Length); } finally { pin.Free(); } if (ok && Back != null) Back(); if (ok && Astate != null) Astate(File.Exists(f + ".goals") ? File.ReadAllBytes(f + ".goals") : null); }) && ok;
         }
         public bool Reset() { return Do(() => { F<Plain>("retro_reset")(); if (Restarted != null) Restarted(); }); }
         public int Discs(out int now) { int n = 0, at = 0; Do(() => n = Inside.co_discs(out at)); now = at; return n; }

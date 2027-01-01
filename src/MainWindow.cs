@@ -795,7 +795,7 @@ namespace Lounge
                 else if (s.StartsWith("hashes:")) { string h = s.Substring(7); foreach (var g in All.Where(x => x.Platform == h && x.Rom != null)) Store.Log("hash " + (await Task.Run(() => Goals.Hash(h, g.Rom)) ?? "none") + " " + System.IO.Path.GetFileName(g.Rom)); }
                 else if (s == "backup") { var g = runner.Current ?? Player.Now.Game; Store.Log("backup: " + (Backups.Make(g, DateTime.UtcNow.AddYears(-20)) ?? "made, " + Backups.Of(g)[0].Size + " bytes")); }
                 else if (s.StartsWith("xbox:")) { var v = s.Substring(5).Split(new[] { ':' }, 2); await XboxAdd(XboxFile.All[int.Parse(v[0])], v[1]); await Task.Delay(300); Store.Log("xbox " + v[0] + " " + System.IO.Path.GetFileName(v[1]) + ": " + (Emulator.Needs("Xbox") ?? "ready")); }
-                else if (s == "hints") { var p = Player.Now; Store.Log("hints: " + (p == null ? "no game" : p.core.Name + " " + p.core.Wide + "x" + p.core.High + " aspect " + p.core.Aspect.ToString("0.###") + " fps " + p.core.Fps + (p.core.Hard ? " card" : " plain") + " | " + string.Join("; ", p.core.Hints) + " | " + string.Join("; ", p.core.Choices.Select(c => c.Key + "=" + string.Join(",", c.Values.Take(8)))))); }
+                else if (s == "hints") { var p = Player.Now; Store.Log("hints: " + (p == null ? "no game" : p.core.Name + " " + p.core.Wide + "x" + p.core.High + " aspect " + p.core.Aspect.ToString("0.###") + " shown " + p.Aspect.ToString("0.###") + " fps " + p.core.Fps + (p.core.Hard ? " card" : " plain") + " | " + string.Join("; ", p.core.Hints) + " | " + string.Join("; ", p.core.Choices.Select(c => c.Key + "=" + string.Join(",", c.Values.Take(8)))))); }
                 else if (s == "mixer") { bool q; Mixer.Pretend = false; int v = Mixer.Get("Discord", out q); Mixer.Pretend = true; Store.Log("Test: Discord " + (v >= 0 ? "found" : "missing")); }      // reads the real one, changes nothing
                 else if (s.StartsWith("mixer:")) { bool q; Mixer.Pretend = false; string app = s.Substring(6); int a = Mixer.Get(app, out q); Mixer.Set(app, 30, true); int b = Mixer.Get(app, out q); Mixer.Set(app, a, false); Mixer.Pretend = true; Store.Log("Test: " + app + " " + a + ", then " + b + (q ? " muted" : "")); }      // only for a helper of the test
                 else if (s == "pads") PadArt.Proof(dir);
@@ -814,7 +814,7 @@ namespace Lounge
                 else if (s.StartsWith("own:")) { var g = All.First(x => Player.Can(x) && x.Rom.IndexOf(s.Substring(4), StringComparison.OrdinalIgnoreCase) >= 0); OneGame(g); }
                 else if (s == "again") { for (int i = 0; i < 300 && InGame; i++) await Task.Delay(20); for (int i = 0; i < 400 && !InGame; i++) await Task.Delay(50); Store.Log("again in game " + InGame + ", toast: " + toastText.Text); }
                 else if (s.StartsWith("down:")) { int b = int.Parse(s.Substring(5)); Player.Now.Press2(b); }
-                else if (s.StartsWith("widen:")) Store.Log("widen " + (Player.Widen(s.Substring(6)) ?? "now"));
+                else if (s.StartsWith("widen:")) Store.Log("widen " + (Player.Turn(Player.Now.Game) ?? "now"));
                 else if (s.StartsWith("whole:"))          // all of the window, with the game's picture in its place
                 {
                     var got = new TaskCompletionSource<BitmapSource>(); display.Wanted = b => got.TrySetResult(b); bool ok = await Task.WhenAny(got.Task, Task.Delay(3000)) == got.Task; double k = 1920 / ActualWidth, z = Scale * k; var v = new DrawingVisual();

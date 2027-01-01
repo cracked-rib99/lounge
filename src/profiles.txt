@@ -17,6 +17,7 @@ PlayStation 2	SLUS-20890 SLES-52761 SLED-52891	set pcsx2_hw_download_mode=Disabl
 PlayStation 2	SCUS-21494 SLAJ-25091 SLED-54312 SLES-54321 SLES-54322 SLES-54323 SLES-54324 SLES-54402 SLES-54492 SLES-54493 SLKA-25185 SLPM-55061 SLPM-66617 SLPM-66869 SLUS-21493 SLUS-21494 SLUS-29193	set pcsx2_ee_cycle_skip=Mild Underclock	Full speed	Menus and races no longer slow down
 PlayStation 2	SLED-53109 SLES-53044 SLES-53151 SLKA-25283 SLPM-66277 SLUS-20872 SLUS-29147	set pcsx2_ee_cycle_skip=Mild Underclock	Full speed	Races no longer slow down
 PlayStation 2	~Order of the Ph	own films	Films	No black bars in the films
+PlayStation 2	~Scarface	set pcsx2_fastcdvd=enabled	Right colours	No pink sky and boats
 PlayStation 2	~Scarface	own blur	Distance blur	Left out, it looks like blocks
 PlayStation 2	SLUS-21385 SLUS-21406 SLES-53967 SLAJ-25080	set pcsx2_renderer=paraLLEl-GS	Exact picture	No more dark streets
 PlayStation 2	SLUS-21385 SLUS-21406 SLES-53967 SLAJ-25080	own finest	Finer lines	Twice the detail from top to bottom
