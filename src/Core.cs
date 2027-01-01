@@ -182,15 +182,15 @@ namespace Lounge
         readonly int[] spread = new int[1000];                        // how many frames took how long, in tenths of a millisecond
         string Over(double part) { long all = spread.Sum(x => (long)x), n = 0; int i = spread.Length; while (i > 0 && n <= all * part) n += spread[--i]; return (i / 10.0).ToString("0.0"); }
         public string Pace = "";                                      // how it went, for the log
-        // How long after its start a picture is shown: as long as nearly all of the last ones took, so that a quick game answers quickly. It grows at once to what is needed again and again, sinks slowly, and never takes all of the turn:
-        // what is left is for handing the picture over and for catching up after one that took longer.
+        // How long after its start a picture is shown: as long as nearly all of the last ones took, so that a quick game answers quickly. It grows to what is needed again and again and sinks slowly.
+        // It may reach a little into the next turn, for that one is counted from when it was due and makes up for it.
         internal class Even
         {
             readonly double[] past = new double[120]; int n; double wait;
             public double After(double took, double turn)
             {
                 past[n++ % past.Length] = took; int have = Math.Min(n, past.Length); var s = new double[have]; Array.Copy(past, s, have); Array.Sort(s);
-                double want = Math.Min(turn * .8, s[Math.Max(0, have - 1 - have / 30)] + .0007); wait += want > wait ? Math.Min(.0005, want - wait) : Math.Max(-.00002, want - wait); return wait;
+                double want = Math.Min(turn * 1.1, s[Math.Max(0, have - 1 - have / 30)] + .0007); wait += want > wait ? Math.Min(.0005, want - wait) : Math.Max(-.00002, want - wait); return wait;
             }
         }
         readonly Even even = new Even();
@@ -218,16 +218,18 @@ namespace Lounge
                 // The sound card has a clock of its own. Along with the screen, the sound is stretched by a hair to fit; else the game follows it.
                 double fill = Fill = speaker.Write(sound, sounds, along ? Fps * every / hz : 1, along);
                 // By the clock, a picture shown as soon as it is done comes early after little work and late after much: even at full speed that looks like stutter. So each waits until the same moment of its turn.
-                if (!along && !Fast && !Ear && go) { double at = now + even.After(took, 1 / Fps), t; while ((t = clock.ElapsedTicks / tick) < at && !stop) if (at - t > .002) Thread.Sleep(1); else Thread.SpinWait(40); }
+                // The turn counts from when it was due, not from when it began: a game that needs much for one picture and little for the next makes up for the first with the second, and must not wait then.
+                if (!along && !Fast && !Ear && go) { double at = due + even.After(clock.ElapsedTicks / tick - due, 1 / Fps), t; while ((t = clock.ElapsedTicks / tick) < at && !stop) if (at - t > .002) Thread.Sleep(1); else Thread.SpinWait(40); }
+                if (Screen != null) Screen.Hurry = !along && go && Frames > 200 && (now - due > .007 || fill < speaker.Aim * .6);
                 if (Screen != null && !Screen.Show(this, along ? every : 0)) { if (Inside.co_lost() != 0) throw new InvalidDataException("The graphics driver was restarted"); if (along) { apart = now + .2; gaps.Clear(); } } if (along) next = 0; else
                 {
                     // Ear: a turn of this core lasts until the game has drawn something, one to three pictures of the television. Only the sound that came with it tells how long that was.
-                    double turn = Ear && sounds > 0 ? sounds / 2.0 / Rate : 1 / Fps; next += turn * (1 + Math.Max(-.005, Math.Min(.005, (fill - Math.Max(.045, turn + .02)) * .12)));
+                    double turn = Ear && sounds > 0 ? sounds / 2.0 / Rate : 1 / Fps; next += turn * (1 + Math.Max(-.005, Math.Min(.005, (fill - Math.Max(speaker.Aim, turn + .02)) * .12)));
                 }
                 if (clock.ElapsedMilliseconds - saved > 5000) { saved = clock.ElapsedMilliseconds; Flush(); }
                 if (speaker.Fresh) { speaker.Fresh = false; next = last = 0; }      // opening the sound took a moment that need not be caught up
             }
-            Pace = Fps.ToString("0.00") + " frames a second on " + hz.ToString("0.##") + " Hz: " + step + " in step, " + late + " of them late, " + free + " by the clock, " + (work * 1000 / Math.Max(1, step + free)).ToString("0.0") + " ms of work each, one in a hundred over " + Over(.01) + ", " + slow + " took too long, sound ran dry " + speaker.Dry + " times, " + (given * Fps / Math.Max(1, Frames)).ToString("0") + " of " + Rate.ToString("0") + " samples a second, " + most + " at most, none in " + silent + " frames, " + Wide + " x " + High + (Hard ? " on the card" : "");
+            Pace = Fps.ToString("0.00") + " frames a second on " + hz.ToString("0.##") + " Hz: " + step + " in step, " + late + " of them late, " + free + " by the clock, " + (work * 1000 / Math.Max(1, step + free)).ToString("0.0") + " ms of work each, one in a hundred over " + Over(.01) + ", " + slow + " took too long, " + (Screen == null ? 0 : Screen.Left) + " not shown, sound ran dry " + speaker.Dry + " times, " + (given * Fps / Math.Max(1, Frames)).ToString("0") + " of " + Rate.ToString("0") + " samples a second, " + most + " at most, none in " + silent + " frames, " + Wide + " x " + High + (Hard ? " on the card" : "");
         }
 
         // ---- what the core says and asks, see native\core.c
@@ -293,7 +295,7 @@ namespace Lounge
         [StructLayout(LayoutKind.Sequential, Pack = 2)] struct Wave { public short Tag, Channels; public int Rate, Bytes; public short Block, Bits, Extra; }
 
         readonly int rate; readonly bool silent; IClient client; IRender render; string device; int room; bool going; readonly Stopwatch clock = Stopwatch.StartNew(); long looked = -5000; public string Bad; public bool Fresh;
-        const double Aim = .045;                                      // seconds of sound waiting
+        const double Least = .045, Most = .085; public double Aim = Least;      // seconds of sound waiting: more for a game that runs dry again and again
         public Speaker(int rate, bool silent) { this.rate = rate; this.silent = silent; }
         static string Default(out IDevice d) { d = null; string id = null; var f = Devices.Finder(); if (((IFinder)f).Default(0, 0, out d) != 0 || d == null) return null; d.GetId(out id); return id; }
         void Look()
@@ -313,11 +315,17 @@ namespace Lounge
         public double Write(short[] data, int count, double fit = 1, bool stretch = false)
         {
             Look(); if (client == null) return Aim; int wait; if (client.GetCurrentPadding(out wait) != 0) { Close(); return Aim; }
-            if (stretch) { level += (wait / (double)rate - level) * .05; data = Stretch(data, ref count, fit * (1 + Math.Max(-.005, Math.Min(.005, (Aim - .012 - level) * .15)))); } int n = count / 2;
-            if (!going || wait == 0) { int gap = Math.Max(0, (int)(rate * Aim) - n); if (going) Dry++; Put(null, gap); wait += gap; level = Aim - .012; }
+            if (stretch) { level += (wait / (double)rate - level) * .05; data = Stretch(data, ref count, fit * (1 + Math.Max(-.005, Math.Min(.005, (Aim - .012 - level) * .15)))); }
+            else if (going)
+            {
+                // By the clock: almost dry, because the game cannot keep up. Then it is played a little slower for a moment, which the ear forgives more easily than a hole. Once begun, all sound goes this way, for the change must not click.
+                double low = .018 + Math.Max(0, Aim - Least) * .9, to = Math.Max(0, Math.Min(.15, (low - wait / (double)rate) / low * .3)); slower += (to - slower) * .5; if (slower < .0005) slower = 0; if (slower > 0 || bent) { bent = true; data = Stretch(data, ref count, 1 + slower); }
+            }
+            int n = count / 2;
+            if (still++ > 600) { still = 0; if (ran > 0) ran--; else if (Aim > Least) Aim = Math.Max(Least, Aim - .004); } if (!going || wait == 0) { still = 0; int gap = Math.Max(0, (int)(rate * Aim) - n); if (going) { Dry++; ran = Math.Min(ran + 1, 8); if (ran > 2 && !stretch) Aim = Math.Min(Most, Aim + .008); } Put(null, gap); wait += gap; level = Aim - .012; }
             n = Math.Min(n, room - wait); if (n > 0) Put(data, n); if (!going) { client.Start(); going = Fresh = true; } return (wait + n) / (double)rate;
         }
-        public int Dry; double level = Aim - .012, phase; readonly double[] past = new double[6]; short[] longer = new short[8192];      // past: the last three samples, left and right
+        double slower; bool bent; int still; public int Dry; double level = Least - .012, phase; int ran; readonly double[] past = new double[6]; short[] longer = new short[8192];      // past: the last three samples, left and right
         internal short[] Stretch(short[] d, ref int count, double by)
         {
             int n = count / 2, o = 0; double step = 1 / by; if (longer.Length < (int)(count * by) + 16) longer = new short[(int)(count * by) + 1024]; if (n == 0) return d;
