@@ -153,7 +153,7 @@ static void gl_mine(void) { if (rc && wglGetCurrentContext() != rc) wglMakeCurre
 static int gl_size(unsigned w, unsigned h)
 {
   if (w == gw && h == gh && fbo) return 1; three_gone(); if (gltex) glDeleteTextures(1, &gltex); if (depth) DelRB(1, &depth); if (!fbo) GenFB(1, &fbo); forget(); glGenTextures(1, &gltex); GenRB(1, &depth); gw = w; gh = h;
-  if (card() && Copy) { static int first = -1; if (first < 0) first = getenv("LOUNGE_SHARE") ? atoi(getenv("LOUNGE_SHARE")) : 2; hud_card(dev); if ((first < 2 || !three_make(w, h, 2)) && first && DxOpen && DxReg && DxLock && DxUnlock && DxUnreg) three_make(w, h, 1); }
+  if (card() && Copy) { int first = getenv("LOUNGE_SHARE") ? atoi(getenv("LOUNGE_SHARE")) : hud_own() ? 2 : 1;       /* a core that draws on a thread of its own, like the official one for the Xbox, hangs in AMD's driver with the newer way */ hud_card(dev); if ((first < 2 || !three_make(w, h, 2)) && first && DxOpen && DxReg && DxLock && DxUnlock && DxUnreg) three_make(w, h, 1); }
   if (card() && !bridge && DxOpen) bridge = DxOpen(dev);       /* larger textures come that way */
   glBindTexture(GL_TEXTURE_2D, gltex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, 0x813D, 0); glBindTexture(GL_TEXTURE_2D, 0);
   if (pic.hard) { pic.view = three[front].view; pic.hard = shares != 0; pic.fresh++; }        /* what it pointed at is gone */

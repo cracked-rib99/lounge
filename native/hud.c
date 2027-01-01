@@ -105,6 +105,7 @@ static ID3D11ShaderResourceView *swap(void)
 static void back(ID3D11ShaderResourceView *sv) { if (sv) { real->PSSetShaderResources(who, 0, 1, &sv); ID3D11ShaderResourceView_Release(sv); } }
 /* Before a core is loaded: whether to watch it at all; 2: it is Dolphin; 3: it draws with OpenGL. */
 static int rims = 1; OUT void co_watch(int on, int more) { watch = on; rims = more; }
+int hud_own(void) { return !rims; }
 int hud_asks(void) { return watch == 3 && !rims; }       /* the core that is built for Lounge, see find_hud in core.c */
 OUT void co_hud(int on) { int i; on = on && (who || watch == 3); if (on == bigger) return; AcquireSRWLockExclusive(&door); if (on && !bigger) for (i = 0; i < ARTS; i++) if (arts[i].state == 2 && arts[i].from) arts[i].state = 1; if (!on) drawn = 0; bigger = on; ReleaseSRWLockExclusive(&door); }      /* what was being made is begun again */
 /* The next texture to enlarge, and its larger picture when that is done (none: leave it as it is). */
