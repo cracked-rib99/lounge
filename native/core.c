@@ -51,6 +51,35 @@ static int card(void)
   face.type = 3; face.version = 1; face.device = dev; face.context = hud_on(dev, ctx); face.device = hud_device(dev); face.level = got; face.compile = D3DCompile;
   { ID3D11Device1 *d1 = NULL; if (SUCCEEDED(ID3D11Device_QueryInterface(dev, &IID_ID3D11Device1, (void **)&d1)) && SUCCEEDED(ID3D11DeviceContext_QueryInterface(ctx, &IID_ID3D11DeviceContext1, (void **)&ctx1))) ID3D11Device1_CreateDeviceContextState(d1, 0, want, 1, D3D11_SDK_VERSION, &IID_ID3D11Device1, NULL, &ours); DROP(d1); } return 1;
 }
+/* The shaders the PS2 core kept from earlier (its cache: an index of 64 bytes each, and the code) are all made before the game starts. The driver then has them ready when a game first draws with one, also after a new driver threw its own copies away. */
+struct warm { const BYTE *idx, *code; LONG n, room; volatile LONG next, good; ID3D11DeviceChild **kept; }; static struct warm warm;
+static BYTE *whole(const wchar_t *base, const wchar_t *end, DWORD *size)
+{
+  wchar_t f[1024]; HANDLE h; LARGE_INTEGER l; BYTE *b = NULL; if (_snwprintf_s(f, 1024, _TRUNCATE, L"%s%s", base, end) < 0) return NULL;
+  h = CreateFileW(f, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL); if (h == INVALID_HANDLE_VALUE) return NULL;
+  if (GetFileSizeEx(h, &l) && l.QuadPart > 4 && l.QuadPart < 1 << 28 && (b = malloc((size_t)l.QuadPart)) && (!ReadFile(h, b, (DWORD)l.QuadPart, size, NULL) || *size != (DWORD)l.QuadPart)) { free(b); b = NULL; } CloseHandle(h); return b;
+}
+static DWORD WINAPI warmer(void *none)
+{
+  LONG i; (void)none;
+  while ((i = InterlockedIncrement(&warm.next) - 1) < warm.n)
+  {
+    unsigned v[3]; HRESULT r = E_FAIL; memcpy(v, warm.idx + 4 + (size_t)i * 64 + 52, 12); if (v[1] > (unsigned)warm.room || v[2] > (unsigned)warm.room - v[1]) continue;
+    if (v[0] == 0) r = ID3D11Device_CreateVertexShader(dev, warm.code + v[1], v[2], NULL, (ID3D11VertexShader **)&warm.kept[i]); else if (v[0] == 1) r = ID3D11Device_CreatePixelShader(dev, warm.code + v[1], v[2], NULL, (ID3D11PixelShader **)&warm.kept[i]);
+    if (SUCCEEDED(r)) InterlockedIncrement(&warm.good); else warm.kept[i] = NULL;
+  } return 0;
+}
+static void cool(void) { LONG i; for (i = 0; i < warm.n; i++) DROP(warm.kept[i]); free(warm.kept); memset(&warm, 0, sizeof warm); }
+OUT int co_warm(const wchar_t *base)
+{
+  DWORD a = 0, b = 0; BYTE *idx, *code = NULL; HANDLE t[6]; SYSTEM_INFO si; int n = 0, most; cool(); idx = whole(base, L".idx", &a); if (idx) code = whole(base, L".bin", &b);
+  if (code && (a - 4) % 64 == 0 && a > 4 && card() && (warm.kept = calloc((a - 4) / 64, sizeof *warm.kept)))
+  {
+    warm.idx = idx; warm.code = code; warm.n = (LONG)((a - 4) / 64); warm.room = (LONG)b; GetSystemInfo(&si); most = (int)si.dwNumberOfProcessors / 2; if (most > 6) most = 6;
+    while (n < most - 1 && (t[n] = CreateThread(NULL, 0, warmer, NULL, 0, NULL))) n++; warmer(NULL); if (n) WaitForMultipleObjects(n, t, TRUE, INFINITE); while (n) CloseHandle(t[--n]); warm.idx = warm.code = NULL;
+  }
+  free(idx); free(code); return warm.good;
+}
 static DXGI_FORMAT plain(DXGI_FORMAT f) { return f == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB || f == DXGI_FORMAT_R8G8B8A8_TYPELESS ? DXGI_FORMAT_R8G8B8A8_UNORM : f == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB || f == DXGI_FORMAT_B8G8R8A8_TYPELESS ? DXGI_FORMAT_B8G8R8A8_UNORM : f; }
 static void forget(void) { DROP(view); DROP(tex); DROP(stage); memset(&texd, 0, sizeof texd); }
 static int surface(unsigned w, unsigned h, DXGI_FORMAT f, UINT bind)
@@ -421,6 +450,7 @@ OUT int co_read(unsigned char *to)
 /* The core's own threads may wait for pictures that hang on what was given to Direct3D last, and with the game over nothing would send that off any more. */
 OUT void co_end(void)
 {
+  cool();
   ending = 1; if (hw_on == 2) { gl_mine(); if (ctx) ID3D11DeviceContext_Flush(ctx); glFinish(); }
   if (hw_on && hw.destroy) hw.destroy(); hw.destroy = NULL; }
 OUT void co_close(void)

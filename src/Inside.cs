@@ -56,6 +56,7 @@ namespace Lounge
         [DllImport(N, CallingConvention = C)] public static extern int co_disc(int i);
         [DllImport(N, CallingConvention = C)] public static extern int co_read(byte[] to);
         [DllImport(N, CallingConvention = C)] public static extern void co_end();
+        [DllImport(N, CallingConvention = C, CharSet = CharSet.Unicode)] public static extern int co_warm(string shaders);
         [DllImport(N, CallingConvention = C)] public static extern void co_close();
         public static byte[] Text(string s) { return System.Text.Encoding.UTF8.GetBytes((s ?? "") + "\0"); }
         public static string Read(IntPtr p) { if (p == IntPtr.Zero) return null; int n = 0; while (Marshal.ReadByte(p, n) != 0) n++; var b = new byte[n]; Marshal.Copy(p, b, 0, n); return System.Text.Encoding.UTF8.GetString(b); }
