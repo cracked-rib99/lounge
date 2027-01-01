@@ -49,7 +49,7 @@ namespace Lounge
         public Func<string, string> Want;                             // the chosen value of an option, or null
         public Action Poll; public Func<bool> Go; public Action<string> Ended;      // Ended: null, or what went wrong. On the core's thread
         public Action Loaded, Each, Rested, Leaving, Restarted; public Func<byte[]> Aside; public Func<byte[], bool> Ready, Quiet; public Action<byte[]> Astate; public int Port; public bool Stays, Ear;       // for the achievements: a game is there, after each frame, while it rests, before it goes; and what is kept beside a state. Port: the kind of controller. Stays: the core cannot be unloaded, it would wait for itself forever
-        public string Wipe; public volatile bool Fast, Changed, BetterHud, Sharper, FarPlain; public int Watched; public double Aspect = 4 / 3.0; public double Fps; public long Frames; public double Rate, Fill;
+        public string Wipe; public volatile bool Fast, Changed, BetterHud, Sharper, FarPlain, Cleaner; public int Watched; public double Aspect = 4 / 3.0; public double Fps; public long Frames; public double Rate, Fill;
         // The latest picture: in Picture, or on the graphics card when Hard. Then it is TexWide by TexHigh there, and Wide by High of it are used.
         public readonly object Gate = new object(); public byte[] Picture = new byte[0]; public int Wide, High, Pitch, Fresh; public PixelFormat Format = PixelFormats.Bgr555; public volatile bool Hard; public IntPtr View; public int TexWide, TexHigh; public bool Flip;
 

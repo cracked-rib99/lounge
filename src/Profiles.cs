@@ -51,8 +51,36 @@ namespace Lounge
         public static string Sum(Game g)
         {
             int fixes = Of(g).Count(f => Used(g, f)), own = g.State.Core == null ? 0 : g.State.Core.Count; var s = new List<string>(); if (!Whole(g)) s.Add("Off"); if (fixes > 0) s.Add(fixes + (fixes == 1 ? " fix" : " fixes")); if (own > 0) s.Add(own + " of your own"); if (s.Count == 0 && Of(g).Any(f => f.Note)) s.Add("Known fault");
-            return s.Count == 0 ? "As usual" : string.Join(", ", s);
+            return s.Count == 0 ? "Recommended" : string.Join(", ", s);
         }
+    }
+
+    // Since settings belong to single games, a game begins with what is recommended for it: the lists of PCSX2 and DuckStation, and what Lounge found out. What was set before for all games of these
+    // two consoles would stand in the way, so it is put aside once. Other consoles have no such list for Lounge to read, so there it stays. All of it can be brought back.
+    static class Recommended
+    {
+        public class Before { public Dictionary<string, string> All = new Dictionary<string, string>(); public Dictionary<string, Dictionary<string, string>> Core = new Dictionary<string, Dictionary<string, string>>(); public Dictionary<string, List<string>> Off = new Dictionary<string, List<string>>(); public List<string> NoAuto = new List<string>(); public bool AutoGames = true; }
+        const string File1 = "settings-before.json"; static bool Listed(string key) { return (key.StartsWith("pcsx2_") || key.StartsWith("swanstation_") || key.StartsWith("lounge_")) && !Player.Shared(key); }
+        public static void Start()
+        {
+            if (Store.Settings.Recommended > 0) return; string f = Path.Combine(Store.DataDir, File1); if (File.Exists(f) || File.Exists(f + ".used")) { Store.Settings.Recommended = 1; Store.SaveSettings(); return; }      // an older Lounge in the same folder forgot that it is done
+            var b = new Before { AutoGames = Store.Settings.AutoGames };
+            foreach (var x in Store.Settings.CoreOptions.Where(x => Listed(x.Key)).ToList()) { b.All[x.Key] = x.Value; Store.Settings.CoreOptions.Remove(x.Key); }
+            foreach (var s in Store.States)
+            {
+                var g = s.Value; if (g == null) continue; if (g.Core != null) { var mine = g.Core.Where(x => Listed(x.Key)).ToDictionary(x => x.Key, x => x.Value); if (mine.Count > 0) { b.Core[s.Key] = mine; var rest = g.Core.Where(x => !Listed(x.Key)).ToDictionary(x => x.Key, x => x.Value); g.Core = rest.Count == 0 ? null : rest; } }
+                if (g.Off != null) { b.Off[s.Key] = g.Off; g.Off = null; } if (g.NoAuto) { b.NoAuto.Add(s.Key); g.NoAuto = false; }
+            }
+            Store.Settings.AutoGames = true; Store.Settings.Recommended = 1; if (b.All.Count + b.Core.Count + b.Off.Count + b.NoAuto.Count > 0 || !b.AutoGames) { Store.Write(File1, b); Store.SaveStates(); Store.Log("Recommended settings: " + b.All.Count + " settings for all games and those of " + b.Core.Count + " single games put aside"); } Store.SaveSettings();
+        }
+        public static bool Can { get { return File.Exists(Path.Combine(Store.DataDir, File1)); } }
+        public static void Undo()
+        {
+            var b = Store.Read<Before>(File1); if (b == null) return; foreach (var x in b.All) Store.Settings.CoreOptions[x.Key] = x.Value; Store.Settings.AutoGames = b.AutoGames;
+            foreach (var x in b.Core) { var g = Of(x.Key); var d = g.Core == null ? new Dictionary<string, string>() : new Dictionary<string, string>(g.Core); foreach (var y in x.Value) d[y.Key] = y.Value; g.Core = d; } foreach (var x in b.Off) Of(x.Key).Off = x.Value; foreach (var x in b.NoAuto) Of(x).NoAuto = true;
+            Store.SaveSettings(); Store.SaveStates(); string f = Path.Combine(Store.DataDir, File1); File.Delete(f + ".used"); File.Move(f, f + ".used"); Player.Reread();
+        }
+        static GameState Of(string id) { lock (Store.States) { GameState g; if (!Store.States.TryGetValue(id, out g) || g == null) Store.States[id] = g = new GameState(); return g; } }
     }
 
     partial class MainWindow

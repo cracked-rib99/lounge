@@ -116,13 +116,13 @@ namespace Lounge
     {
         void UpdateGames(bool now)
         {
-            if (now) Toast("Looking for newer game settings"); AutoGames.Update(now).ContinueWith(t => Post(() => { menu.Refresh(); if (now && t.Result != null) Toast(t.Result.StartsWith("Could") ? t.Result : t.Result + ": " + AutoGames.Count(All) + " of your games have some"); }));
+            if (now) Toast("Looking for newer game settings"); AutoGames.Update(now).ContinueWith(t => Post(() => { if (t.Result != null) Player.Reread(); menu.Refresh(); if (now && t.Result != null) Toast(t.Result.StartsWith("Could") ? t.Result : t.Result + ": " + AutoGames.Count(All) + " of your games have some"); }));
         }
         // The settings of one game Lounge plays itself: chosen here, else automatic, else as for the console.
         void OneGame(Game g, bool all = false)
         {
             var u = Player.Of(g.Platform); var list = Player.Listed(u); if (list == null) { Toast("Quit the game first"); return; }
-            menu.Show(all ? "All settings for this game" : "Game profile", g.Title + (all ? "" : ". All else goes as set for " + u.Name + "."), () =>
+            menu.Show(all ? "All settings for this game" : "Game profile", g.Title + (all ? "" : ". Recommended settings, until you change one. Other games keep theirs."), () =>
             {
                 var m = new List<MenuItemDef>(); var auto = list.Where(c => Player.From(c, g) == 2).ToList(); bool flat = Player.Shapes(u.Platform) && AutoGames.Of(g).ContainsKey(AutoGames.Flat); int known = list.Count(c => Player.Automatic(c, g)) + (flat ? 1 : 0);
                 if (!all)
@@ -132,13 +132,13 @@ namespace Lounge
                 }
                 var show = all ? list : auto.Concat(list.Where(c => Player.From(c, g) == 1)).Concat(u.Main.Select(k => list.FirstOrDefault(c => c.Key == k)).Where(c => c != null)).Distinct().ToList();
                 foreach (var c in show) { var one = c; m.Add(I(Player.Title(c), () => OneChoice(g, one), Player.Say(c, g), true)); }
-                if (all) return m; m.Add(I("All settings", () => OneGame(g, true), list.Count.ToString(), true)); m.Add(I("Settings for every game", () => CoreMenu(u), u.Name, true)); int n = g.State.Core == null ? 0 : g.State.Core.Count; if (n > 0) m.Add(I("Back to the usual", () => { Player.Drop(g, list); Toast(g.Title + " has no settings of its own any more"); }, n + (n == 1 ? " change" : " changes"), true)); return m;
+                if (all) return m; m.Add(I("All settings", () => OneGame(g, true), list.Count.ToString(), true)); if (Player.Now == null) m.Add(I("Settings for all " + u.Platform + " games", () => CoreMenu(u), null, true)); int n = g.State.Core == null ? 0 : g.State.Core.Count; if (n > 0) m.Add(I("Back to recommended", () => { Player.Drop(g, list); Toast(g.Title + " has its recommended settings again"); }, n + (n == 1 ? " change" : " changes"), true)); return m;
             }, all ? null : (Action)AskRestart);
         }
         void OneChoice(Game g, Core.Choice c)
         {
             int from = Player.From(c, g); string now = Player.Value(c.Key, g) ?? c.Values[0]; string usual = Player.Without(c, g); bool auto = Player.Automatic(c, g);
-            menu.Show(Player.Title(c), g.Title, () => new[] { I((auto ? "Automatic: " : "As usual: ") + Player.Show(usual), () => { Player.Own(g, c, null); menu.Back(); }, from != 1 ? "Chosen" : null, true) }.Concat(c.Values.Select(v => I(Player.Show(v), () => { Player.Own(g, c, v); menu.Back(); }, from == 1 && v == now ? "Chosen" : null, true))).ToList());
+            menu.Show(Player.Title(c), g.Title, () => new[] { I((auto || !Store.Settings.CoreOptions.ContainsKey(c.Key) ? "Recommended: " : "As for all games: ") + Player.Show(usual), () => { Player.Own(g, c, null); menu.Back(); }, from != 1 ? "Chosen" : null, true) }.Concat(c.Values.Select(v => I(Player.Show(v), () => { Player.Own(g, c, v); menu.Back(); }, from == 1 && v == now ? "Chosen" : null, true))).ToList());
         }
     }
 }

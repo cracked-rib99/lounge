@@ -597,9 +597,9 @@ namespace Lounge
         {
             menu.Show("Cores and emulators", "What plays the games of old consoles.", () => new List<MenuItemDef> {
                 I("Consoles", ConsolesMenu, "What plays each one", true), I("Cores", CoresMenu, Cores.Busy ? "Working" : Player.Kinds.Count(Cores.Here) + " of " + Player.Kinds.Length, true), I("Emulators", EmulatorsMenu, null, true), Firm(),
-                I("Game profiles", ProfilesMenu, null, true),
+                I("Game profiles", ProfilesMenu, null, true), Recommended.Can ? I("Bring back my old settings", () => Confirm("Bring back your old settings?", "PlayStation and PlayStation 2 games go back to what you had set before the recommended settings.", "Bring back", () => { Recommended.Undo(); Toast("Your old settings are back"); }), null, true) : null,
                 I("Automatic game settings", () => { Store.Settings.AutoGames = !Store.Settings.AutoGames; Store.SaveSettings(); if (Store.Settings.AutoGames) UpdateGames(false); }, Store.Settings.AutoGames ? "On" : "Off", true),
-                I("Update game settings", () => UpdateGames(true), AutoGames.Busy ? "Updating" : AutoGames.When == 0 ? "Never" : Ui.Ago(AutoGames.When), true) });
+                I("Update game settings", () => UpdateGames(true), AutoGames.Busy ? "Updating" : AutoGames.When == 0 ? "Never" : Ui.Ago(AutoGames.When), true) }.Where(x => x != null).ToList());
         }
         void SlackMenu()
         {

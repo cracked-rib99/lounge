@@ -145,13 +145,21 @@ return float4(c * level, 1); }";
             }
             catch (Exception e) { if (!(e is COMException || e is InvalidDataException)) throw; Store.Log("AI HUD: " + e.Message + " 0x" + e.HResult.ToString("X8")); noArt = true; Inside.co_hud(0); if (art != null) art.Dispose(); art = null; }
         }
+        // For the exact renderer: see Clean. Gives the picture as it was when there is nothing to do, or not yet.
+        Clean clean; bool noClean;
+        IntPtr Cleaner(Core c, IntPtr show)
+        {
+            if (!c.Cleaner || noClean || !hard || c.Flip || c.TexWide != c.Wide || c.TexHigh != c.High) return show;
+            try { if (clean == null) clean = new Clean(); var r = clean.Run(device, context, show, c.Wide, c.High); return r == IntPtr.Zero ? show : r; }
+            catch (Exception e) { if (!(e is COMException || e is InvalidDataException)) throw; Store.Log("AI picture: " + e.Message + " 0x" + e.HResult.ToString("X8")); noClean = true; if (clean != null) clean.Dispose(); clean = null; return show; }
+        }
         IntPtr Sharper(Core c, IntPtr show)
         {
             sharpened = c.Sharper; if (!sharpened || noSharp) return IntPtr.Zero;
             try { if (sharp == null) sharp = new Sharpen(); return sharp.Run(device, context, show, c.Wide, c.High, hard ? c.TexWide : c.Wide, hard ? c.TexHigh : c.High, hard && c.Flip); }
             catch (COMException e) { Store.Log("Sharpening: " + e.Message + " 0x" + e.HResult.ToString("X8")); noSharp = true; if (sharp != null) sharp.Dispose(); sharp = null; return IntPtr.Zero; }
         }
-        void Drop() { if (sharp != null) sharp.Dispose(); sharp = null; if (art != null) { int n = Inside.co_hud_count(); var w = new int[8]; Inside.co_hud_why(w); Store.Log("AI HUD: " + n + " textures enlarged of " + w[0] + " flat ones; not read " + w[1] + " of " + w[7] + " flat draws, " + w[6] + " draws; other format " + w[2] + ", drawn into " + w[3] + ", with smaller copies " + w[4] + ", size " + w[5]); Inside.co_hud(0); art.Dispose(); art = null; } if (context != IntPtr.Zero) { V<Plain>(context, 110)(context); } Free(ref view); Free(ref texture); Free(ref target); Free(ref sampler); Free(ref constants); Free(ref vs); Free(ref ps); Free(ref chain); if (context != IntPtr.Zero) V<Plain>(context, 111)(context); Free(ref context); Free(ref device); texWide = 0; }
+        void Drop() { if (clean != null) clean.Dispose(); clean = null; if (sharp != null) sharp.Dispose(); sharp = null; if (art != null) { int n = Inside.co_hud_count(); var w = new int[8]; Inside.co_hud_why(w); Store.Log("AI HUD: " + n + " textures enlarged of " + w[0] + " flat ones; not read " + w[1] + " of " + w[7] + " flat draws, " + w[6] + " draws; other format " + w[2] + ", drawn into " + w[3] + ", with smaller copies " + w[4] + ", size " + w[5]); Inside.co_hud(0); art.Dispose(); art = null; } if (context != IntPtr.Zero) { V<Plain>(context, 110)(context); } Free(ref view); Free(ref texture); Free(ref target); Free(ref sampler); Free(ref constants); Free(ref vs); Free(ref ps); Free(ref chain); if (context != IntPtr.Zero) V<Plain>(context, 111)(context); Free(ref context); Free(ref device); texWide = 0; }
 
         // Whether the picture must be drawn again although the game rests.
         public bool Stale(Core c) { if (failed || window == IntPtr.Zero || chain == IntPtr.Zero) return false; Box r; GetClientRect(window, out r); return Math.Max(8, r.R) != wide || Math.Max(8, r.B) != high || smoothed != Store.Settings.SmoothCore || numbers[8] != Scanlines.For(c.High, high) || numbers[9] != Scanlines.Dark || sharpened != c.Sharper || Wanted != null || clock.ElapsedMilliseconds - shown < Rise + 200 || System.Threading.Interlocked.Read(ref fell) >= 0; }
@@ -167,7 +175,7 @@ return float4(c * level, 1); }";
             {
                 if (chain != IntPtr.Zero && c.Hard && !hard) Close(); hard = c.Hard; if (chain == IntPtr.Zero) { Open(c); if (shown < 0) shown = clock.ElapsedMilliseconds; } Box r; GetClientRect(window, out r); int w = Math.Max(8, r.R), h = Math.Max(8, r.B);
                 if (w != wide || h != high) { IntPtr none = IntPtr.Zero; V<SetT>(context, 33)(context, 0, ref none, IntPtr.Zero); Free(ref target); Ok(V<Resize>(chain, 13)(chain, 0, w, h, 0, 0), "size"); wide = w; high = h; Target(); }
-                IntPtr show = c.View; if (!hard) { Fill(c); show = view; } var better = Sharper(c, show); bool plain = better != IntPtr.Zero; if (plain) show = better;      // plain: only the part that is used, and the right way up
+                IntPtr show = c.View; if (!hard) { Fill(c); show = view; } show = Cleaner(c, show); var better = Sharper(c, show); bool plain = better != IntPtr.Zero; if (plain) show = better;      // plain: only the part that is used, and the right way up
                 smoothed = Store.Settings.SmoothCore; numbers[0] = c.Wide; numbers[1] = c.High; numbers[2] = Math.Max(1, wide / (float)c.Wide); numbers[3] = Math.Max(1, high / (float)c.High); numbers[6] = hard && !plain ? c.Wide / (float)c.TexWide : 1; numbers[7] = hard && !plain ? (c.Flip ? -1 : 1) * c.High / (float)c.TexHigh : 1; numbers[4] = smoothed ? 1 : 0; numbers[8] = Scanlines.For(c.High, high); numbers[9] = Scanlines.Dark; numbers[10] = Scanlines.Bright; numbers[11] = Rim * high; float t = Math.Min(1, (clock.ElapsedMilliseconds - shown) / (float)Rise); numbers[5] = t * t * (3 - 2 * t) * (1 - Sunk);
                 var pin = GCHandle.Alloc(numbers, GCHandleType.Pinned); try { V<Update>(context, 48)(context, constants, 0, IntPtr.Zero, pin.AddrOfPinnedObject(), 0, 0); } finally { pin.Free(); }
                 var v = new View { W = wide, H = high, Far = 1 }; V<SetT>(context, 33)(context, 1, ref target, IntPtr.Zero); V<SetV>(context, 44)(context, 1, ref v); V<Void1>(context, 24)(context, 4); V<VoidP>(context, 17)(context, IntPtr.Zero); V<SetP>(context, 11)(context, vs, IntPtr.Zero, 0); V<SetP>(context, 9)(context, ps, IntPtr.Zero, 0);

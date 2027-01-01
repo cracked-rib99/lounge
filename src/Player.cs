@@ -34,7 +34,7 @@ namespace Lounge
             new Unit { Platform = "PSP", File = "ppsspp", Name = "PPSSPP", Stick = true, Alone = true, Buttons = Sony(false), Main = new[] { "ppsspp_internal_resolution", Hud, Edges, "ppsspp_texture_scaling_level", "ppsspp_texture_filtering", "ppsspp_skip_buffer_effects", "ppsspp_frameskip" }, Start = { { "ppsspp_backend", "d3d11" }, { "ppsspp_internal_resolution", "3840x2176" } } },
             // Something new is left out for a moment instead of waited for (3): waiting stopped Twilight Princess for more than a second when a scene began.
             new Unit { Platform = "GameCube", File = "dolphin", Name = "Dolphin", Stick = true, Port = 1, Stays = true, Shape = new[] { "dolphin_widescreen_hack", "disabled", "enabled" }, Buttons = new[] { P("A", 8, "A", X), P("B", 0, "X", Z), P("X", 9, "B", S), P("Y", 1, "Y", A), P("L", 12, "LT", Q), P("R", 13, "RT", W), P("Z", 11, "RB", C), P("Start", 3, "Start", Enter) }, Main = new[] { "dolphin_efb_scale", Hud, Edges, "dolphin_max_anisotropy", "dolphin_shader_compilation_mode", "dolphin_efb_access_enable" }, Start = { { "dolphin_efb_scale", "4" }, { "dolphin_shader_compilation_mode", "3" }, { "dolphin_osd_enabled", "disabled" } } },
-            new Unit { Platform = "PlayStation 2", File = "pcsx2", Name = "PCSX2", Stick = true, Late = true, Shape = new[] { "pcsx2_widescreen_hint", "disabled", "enabled (16:9)" }, Buttons = Sony(true), Main = new[] { "pcsx2_bios", "pcsx2_upscale_multiplier", Hud, Edges, "pcsx2_blending_accuracy", "pcsx2_deinterlace_mode", "pcsx2_renderer", "pcsx2_fastcdvd" }, Start = { { "pcsx2_renderer", "D3D11" }, { "pcsx2_upscale_multiplier", "4x" }, { "pcsx2_mtvu", "enabled" }, { "pcsx2_axis_deadzone1", "0%" }, { "pcsx2_axis_deadzone2", "0%" }, { NewerFixes.Option, "enabled" }, { "pcsx2_vu_accurate_addsub", "enabled" } } },      // mtvu: the second vector unit gets a thread of its own, which halves the slowest frames of Burnout Revenge
+            new Unit { Platform = "PlayStation 2", File = "pcsx2", Name = "PCSX2", Stick = true, Late = true, Shape = new[] { "pcsx2_widescreen_hint", "disabled", "enabled (16:9)" }, Buttons = Sony(true), Main = new[] { "pcsx2_bios", "pcsx2_upscale_multiplier", Hud, Edges, "pcsx2_blending_accuracy", "pcsx2_deinterlace_mode", "pcsx2_renderer", "pcsx2_fastcdvd" }, Start = { { "pcsx2_renderer", "D3D11" }, { "pcsx2_upscale_multiplier", "4x" }, { AutoGames.Blend, "Medium" }, { "pcsx2_mtvu", "enabled" }, { "pcsx2_axis_deadzone1", "0%" }, { "pcsx2_axis_deadzone2", "0%" }, { NewerFixes.Option, "enabled" }, { "pcsx2_vu_accurate_addsub", "enabled" } } },      // mtvu: the second vector unit gets a thread of its own, which halves the slowest frames of Burnout Revenge
             // With OpenGL, as its Vulkan does not go together with Direct3D here.
             new Unit { Platform = "Xbox", File = "xemu", Name = "xemu", Stick = true, Late = true, Shape = new[] { "xemu_video_aspect", "4:3", "16:9" }, Buttons = new[] { P("A", 0, "A", Z), P("B", 8, "B", X), P("X", 1, "X", A), P("Y", 9, "Y", S), P("White", 10, "LB", Q), P("Black", 11, "RB", W), P("Left trigger", 12, "LT", E), P("Right trigger", 13, "RT", R), P("Left stick press", 14, "LS", D), P("Right stick press", 15, "RS", F), P("Start", 3, "Start", Enter), P("Back", 2, "Back", Shift) }, Main = new[] { "xemu_surface_scale", Hud, Edges, "xemu_anisotropic_filtering", "xemu_force_quality_filtering", "xemu_skip_boot_anim", "xemu_use_dsp", "xemu_cpu_core" }, Start = { { "xemu_renderer", "opengl" }, { "xemu_surface_scale", "4" }, { "xemu_clock", "host" } } },
             // Consoles added because someone may want them. Two of the cores above play four of these as well.
@@ -74,7 +74,7 @@ namespace Lounge
         // What a core starts with, unless Lounge begins elsewhere: a television hid the outer lines of the NES, and games leave rubbish there.
         // The PlayStation 2 adds in its own way, which the core only copies when asked to. Without that, shadows and roads in the GTA games have gaps, Killzone and Baldur's Gate turn white.
         static string First(string key, Game g) { string v; if (key == "xemu_force_quality_filtering") return Value("xemu_anisotropic_filtering", g) == "16" ? "enabled" : null;      // what the usual core calls 16x
-             if (key == "pcsx2_bios") return Bring.Ps2Bios; if (key == "pcsx2_pgs_ssaa" || key == "pcsx2_pgs_high_res_scanout") return Fine(key, g); if (key == "xemu_cpu_core") return XboxCore.Own ? "direct" : null; if (key == "geolith_system_type") return File.Exists(Path.Combine(SystemDir, "aes.zip")) ? null : "mvs"; foreach (var u in Units) if (u.Start.TryGetValue(key, out v)) return v; return null; }
+             if (key == "pcsx2_bios") return Bring.Ps2Bios; if (key == "pcsx2_pgs_ss_tex") return "enabled"; if (key == "pcsx2_pgs_ssaa" || key == "pcsx2_pgs_high_res_scanout") return Fine(key, g); if (key == "xemu_cpu_core") return XboxCore.Own ? "direct" : null; if (key == "geolith_system_type") return File.Exists(Path.Combine(SystemDir, "aes.zip")) ? null : "mvs"; foreach (var u in Units) if (u.Start.TryGetValue(key, out v)) return v; return null; }
         public static string Value(string key) { var n = Now; return Value(key, n == null ? null : n.Game); }
         public static string Value(string key, Game g) { string v; return OwnOf(key, g, out v) || AutoOf(key, g, out v) ? v : Usual(key, g); }
         static bool Fits(string key, string v) { string[] fit; return !Fitted(key, out fit) || Array.IndexOf(fit, v) >= 0; }
@@ -90,7 +90,7 @@ namespace Lounge
         static string Usual(string key, Game g) { string v; string[] fit; return Store.Settings.CoreOptions.TryGetValue(key, out v) && !(Fitted(key, out fit) && Array.IndexOf(fit, v) < 0) ? v : First(key, g); }
         // Lounge shows what a core draws with Direct3D 11, OpenGL or by itself. With the other choices a game does not start, or the core quietly draws without the graphics card.
         static readonly Dictionary<string, string[]> Fit = new Dictionary<string, string[]> { { "pcsx2_renderer", new[] { "D3D11", "paraLLEl-GS", "Software (HW)", "Software (SW)" } }, { "swanstation_GPU_Renderer", new[] { "D3D11", "OpenGL", "Software" } }, { "mupen64plus-rdp-plugin", new[] { "gliden64", "angrylion" } }, { "ppsspp_backend", new[] { "d3d11", "opengl" } }, { "xemu_renderer", new[] { "opengl" } }, { "citra_graphics_api", new[] { "OpenGL", "Software" } } };
-        // The PlayStation 2 core's other renderer works everything out as the console did. It is right where the usual one is not, but slower in some games, and AI HUD cannot reach what it draws. Not every card can do it.
+        // The PlayStation 2 core's other renderer works everything out as the console did. It is right where the usual one is not, but slower in some games. Not every card can do it.
         const string Renderer = "pcsx2_renderer", Exact = "paraLLEl-GS"; static readonly string[] usual = { "D3D11", "Software (HW)", "Software (SW)" }; static readonly Lazy<bool> exact = new Lazy<bool>(() => { try { Inside.Load(); bool yes = Inside.co_exact() != 0; if (!yes) Store.Log("The exact renderer is not for this graphics card"); return yes; } catch (Exception e) { Store.Log("The exact renderer: " + e.Message); return false; } });
         public static void Look12() { if (Has("PlayStation 2")) System.Threading.Tasks.Task.Run(() => exact.Value); }      // asking takes a moment: done before anyone waits for it
         static bool Exactly(Game g) { return g != null && g.Platform == "PlayStation 2" && Value(Renderer, g) == Exact; }
@@ -98,7 +98,7 @@ namespace Lounge
         // It has settings of its own for how finely it draws. They follow the one for the resolution.
         static string Fine(string key, Game g)
         {
-            string r = Value("pcsx2_upscale_multiplier", g) ?? ""; bool two = r.StartsWith("2"), more = r.StartsWith("4") || r.StartsWith("8");
+            string r = Value("pcsx2_upscale_multiplier", g) ?? ""; bool two = r.StartsWith("2"), more = r.StartsWith("4") || r.StartsWith("8"); if (more && Profiles.Does(g, "finest")) return key == "pcsx2_pgs_ssaa" ? "32x SSAA (ordered, can high-res 4x full)" : "enabled (4x, anti-aliased, full field height)";
             return key == "pcsx2_pgs_ssaa" ? more ? "16x SSAA (ordered, can high-res 4x)" : two ? "4x SSAA (ordered, can high-res)" : null : more ? "enabled (4x, anti-aliased)" : two ? "enabled" : null;
         }
         // Lounge's own, kept and shown like those of the core. The first value is the usual one.
@@ -110,14 +110,18 @@ namespace Lounge
         static Core.Choice[] Ours(Unit u) { return u.File == "pcsx2" ? ours2 : u.File == "dolphin" || u.File == "xemu" || u.File == "ppsspp" || u.File == "flycast" ? ours : none; }
         static bool Knows(Player n, Core.Choice c) { return n.core.Choices.Any(x => x.Key == c.Key) || Ours(n.unit).Any(x => x.Key == c.Key); }
         // Tells the game's thread, which asks for every picture.
-        volatile int slack = Slack.Usual, extra; internal void Look() { slack = Slack.All; extra = Slack.Extra(unit, Game); if (Ours(unit).Length == 0) return; core.BetterHud = Value(Hud, Game) != "disabled"; core.Sharper = Value(Edges, Game) != "disabled"; core.FarPlain = Blurs(Game) && Value(Far, Game) != "enabled"; }
+        volatile int slack = Slack.Usual, extra; internal void Look() { slack = Slack.All; extra = Slack.Extra(unit, Game); if (Ours(unit).Length == 0) return; core.Cleaner = Exactly(Game) && Value(Hud, Game) != "disabled"; core.BetterHud = !core.Cleaner && Value(Hud, Game) != "disabled"; core.Sharper = Value(Edges, Game) != "disabled"; core.FarPlain = Blurs(Game) && Value(Far, Game) != "enabled"; }
         static List<Core.Choice> Fitting(List<Core.Choice> l) { if (l != null) foreach (var c in l) { string[] fit; if (Fitted(c.Key, out fit)) { var v = fit.Where(x => c.Values.Contains(x)).ToArray(); if (v.Length > 0) c.Values = v; } } return l; }
         // Some options are only read when a game starts. until: what those had then, once they are changed.
         readonly Dictionary<string, string> until = new Dictionary<string, string>(); const string Later = "This takes effect when the game starts again";
         static bool Waits(Core.Choice c) { return c.Text.IndexOf("(Restart", StringComparison.OrdinalIgnoreCase) >= 0 || c.Key == "pcsx2_bios" || c.Key == NewerFixes.Option || c.Key == "pcsx2_system_memory" || c.Key == "pcsx2_renderer" || c.Key == "mupen64plus-43screensize" || c.Key == "mupen64plus-rdp-plugin"; }
         static string Wait(Core.Choice c) { var n = Now; string was; return n != null && n.until.TryGetValue(c.Key, out was) && was != (Value(c.Key) ?? c.Values[0]) ? "  (next restart)" : ""; }
         static void Note(Core.Choice c) { var n = Now; if (n != null && Waits(c) && n.core.Choices.Any(x => x.Key == c.Key) && !n.until.ContainsKey(c.Key)) n.until[c.Key] = Value(c.Key) ?? c.Values[0]; }
-        public static void PutBack(Unit u, List<Core.Choice> l) { foreach (var c in l) { Note(c); Store.Settings.CoreOptions.Remove(c.Key); } if (Wide(u.Platform)) Widen(u.Platform); Store.SaveSettings(); var n = Now; if (n != null && n.unit == u) n.core.Changed = true; }
+        // What belongs to the console or the hands that hold the controller, not to a game.
+        public static bool Shared(string key) { return key == "pcsx2_bios" || key == "xemu_cpu_core" || key == "geolith_system_type" || key.Contains("deadzone") || key.StartsWith("lounge_slack_"); }
+        // The lists have changed, or what was put aside is back.
+        public static void Reread() { var n = Now; if (n != null) { n.core.Changed = true; n.Look(); } }
+        public static void PutBack(Unit u, List<Core.Choice> l) { var here = Now; if (here != null && here.unit == u) { Drop(here.Game, l); return; } foreach (var c in l) { Note(c); Store.Settings.CoreOptions.Remove(c.Key); } if (Wide(u.Platform)) Widen(u.Platform); Store.SaveSettings(); }
         // What still waits for the game to start again, as one text; empty when nothing does. Refused: what the player already said "not now" to.
         // Quitting without a question: the place in the game is kept, as when Lounge closes, and the next start goes on from there. Not when a changed setting would make that state useless.
         public static bool KeepsPlace { get { var n = Now; return Store.Settings.KeepPlace && n != null && (n.unit.Platform == "Xbox" ? Waiting == "" : CanGoOn); } }
@@ -143,9 +147,11 @@ namespace Lounge
         // Gives what there is to say about it, or null.
         public static string Widen(string platform)
         {
-            var here = Now; if (here != null && here.unit.Platform == platform && Formed(here.Game) != null) { string s = Formed(here.Game); Fresh(here.Game, () => Set(here.Game, Form, s == "4:3" ? "16:9" : "4:3")); return Late(here) ? Later : null; }
-            if (here != null && here.unit.Platform == platform && Wide(platform) && Flat(here.Game)) return "16:9 breaks the picture of " + here.Game.Title + ". It can still be chosen in the game's own settings";
-            bool on = !Wide(platform); Store.Settings.Wide.Remove(platform); if (on) Store.Settings.Wide.Add(platform); Store.SaveSettings(); var n = Now; if (n == null || n.unit.Platform != platform) return null; if (Narrow(n.Game)) return n.Game.Title + " always stays 4:3"; if (n.unit.Late) return Later; n.wide = WideFor(n.Game); n.core.Changed = true; return null;
+            var here = Now; if (here != null && here.unit.Platform == platform)      // during a game it is that game's own
+            {
+                var g = here.Game; if (Narrow(g)) return g.Title + " always stays 4:3"; bool to = !WideFor(g); Fresh(g, () => Set(g, Form, to == (Wide(platform) && !Flat(g)) ? null : to ? "16:9" : "4:3")); return Late(here) ? Later : null;
+            }
+            bool on = !Wide(platform); Store.Settings.Wide.Remove(platform); if (on) Store.Settings.Wide.Add(platform); Store.SaveSettings(); return null;
         }
         volatile bool wide; string Shaped(string key) { for (int i = 0; i < unit.Shape.Length; i += 3) if (unit.Shape[i] == key) return unit.Shape[i + (wide ? 2 : 1)]; return null; }
         // The Xbox core knows which games really draw a wide picture.
@@ -153,7 +159,7 @@ namespace Lounge
         public static List<Core.Choice> Choices(Unit u) { var n = Now; if (n != null && n.unit == u) return Fitting(n.core.Choices); if (u.File == "pcsx2") Ps2Core.Take(Bring.Copy); return Fitting(Core.Ask(Dll(u), Root(u), Folder(u.Platform), u.Stays)); }
         public static List<Core.Choice> Listed(Unit u) { var l = Choices(u); return l == null ? null : l.Where(c => Array.IndexOf(u.Shape, c.Key) < 0 && c.Key != "dolphin_aspect_ratio" && c.Key != "xemu_aspect_ratio").Concat(Ours(u)).ToList(); }
         public static string Say(Core.Choice c) { var n = Now; return Say(c, n != null && Knows(n, c) ? n.Game : null); }
-        public static string Say(Core.Choice c, Game g) { if (c.Key == Hud && Exactly(g)) return "Not with the exact picture"; int from = From(c, g); var n = Now; return Show(Valid(c, Value(c.Key, g))) + (from == 1 ? "  (this game)" : from == 2 ? "  (automatic)" : "") + (n != null && n.Game == g ? Wait(c) : ""); }
+        public static string Say(Core.Choice c, Game g) { int from = From(c, g); var n = Now; return Show(Valid(c, Value(c.Key, g))) + (from == 1 ? "  (this game)" : from == 2 ? "  (recommended)" : "") + (n != null && n.Game == g ? Wait(c) : ""); }
         // 0: as for every game, 1: set for this one, 2: from the list.
         public static int From(Core.Choice c, Game g) { string v; return OwnOf(c.Key, g, out v) ? 1 : Automatic(c, g) ? 2 : 0; }
         public static bool Automatic(Core.Choice c, Game g) { string v; return AutoOf(c.Key, g, out v) && c.Values.Contains(v) && v != Valid(c, Usual(c.Key, g)); }
@@ -186,7 +192,7 @@ namespace Lounge
         public static void Put(Core.Choice c, string v)
         {
             var now = Now; bool mine = now != null && Waits(c) && Knows(now, c); Note(c);
-            int at = Math.Max(0, Array.IndexOf(c.Values, v)); if (now != null && Knows(now, c) && From(c, now.Game) != 0) { Own(now.Game, c, c.Values[at]); return; }      // what the game has of its own is what counts
+            int at = Math.Max(0, Array.IndexOf(c.Values, v)); if (now != null && Knows(now, c) && !Shared(c.Key)) { Own(now.Game, c, c.Values[at] == Without(c, now.Game) ? null : c.Values[at]); return; }      // during a game it is that game's own
             if (c.Values[at] == (First(c.Key, Now == null ? null : Now.Game) ?? c.Values[0])) Store.Settings.CoreOptions.Remove(c.Key); else Store.Settings.CoreOptions[c.Key] = c.Values[at]; Store.SaveSettings(); var n = Now; if (n != null) n.core.Changed = true; if (mine && Wait(c) != "" && Told != null) Told(Later);
         }
 
@@ -314,7 +320,7 @@ namespace Lounge
         async void GameIn(Player p)
         {
             bool on = await Task.Run(() => p.GoOn()); int left = 1300 - (int)(DateTime.UtcNow - began).TotalMilliseconds; if (left > 0 && !Ui.NoAnim) await Task.Delay(left); if (Player.Now != p) return;
-            if (starting.Visibility == Visibility.Visible) { Fade(0, 1, 220); await Task.Delay(Ui.NoAnim ? 1 : 240); if (Player.Now != p) { Fade(1, 0, 1); return; } if (starting.Visibility == Visibility.Visible) ShowGame(true); Fade(1, 0, 320); Ui.From(screen, OpacityProperty, 0, 1, Display.Rise); } if (!InGame) Pause.Freeze(p.Game); if (on) Toast(p.Game.Title + " resumed", p.Game); else if (same || p.Missed) Toast("The game could not go on from there and started from the beginning"); same = false;
+            if (starting.Visibility == Visibility.Visible) { Fade(0, 1, 220); await Task.Delay(Ui.NoAnim ? 1 : 240); if (Player.Now != p) { Fade(1, 0, 1); return; } if (starting.Visibility == Visibility.Visible) ShowGame(true); Fade(1, 0, 320); Ui.From(screen, OpacityProperty, 0, 1, Display.Rise); } if (!InGame) Pause.Freeze(p.Game); if (!p.Game.State.Tuned) { p.Game.State.Tuned = true; Store.SaveStates(); Toast("Recommended settings loaded", p.Game); } if (on) Toast(p.Game.Title + " resumed", p.Game); else if (same || p.Missed) Toast("The game could not go on from there and started from the beginning"); same = false;
         }
         Rect GamePicture() { if (!InGame || !Stage.Framed(runner.Current.Platform)) return Rect.Empty; double k = Scale * PresentationSource.FromVisual(this).CompositionTarget.TransformToDevice.M11; return new Rect(Math.Round(place.X * k), Math.Round(place.Y * k), Math.Floor(place.Width * k), Math.Floor(place.Height * k)); }
         void SetUpPlayer()
@@ -329,10 +335,10 @@ namespace Lounge
         void CoreMenu(Player.Unit u, bool all = false)
         {
             var list = Player.Listed(u); if (list == null) { Toast("Quit the game first"); return; }
-            menu.Show(all ? "All " + u.Platform + " settings" : u.Platform + " settings", "Played with " + u.Name + ". Some take effect the next time a game starts.", () =>
+            menu.Show(all ? "All " + u.Platform + " settings" : u.Platform + " settings", (Player.Now != null && Player.Of(Player.Now.Game.Platform) == u ? "For " + Player.Now.Game.Title + " only. Other games keep theirs." : "Played with " + u.Name + ". For games that have nothing of their own; each game's profile counts first."), () =>
             {
                 var m = (all ? list : u.Main.Select(k => list.FirstOrDefault(c => c.Key == k)).Where(c => c != null)).Select(c => I(Player.Title(c), () => Player.Next(c), Player.Say(c), true)).ToList();
-                if (!all) { if (u.Platform == "Xbox") m.Insert(0, I("Boot ROM, BIOS and hard disk", XboxCoreMenu, XboxSay, true)); m.Insert(u.Platform == "Xbox" ? 1 : 0, I("Smooth picture", () => { Store.Settings.SmoothCore = !Store.Settings.SmoothCore; Store.SaveSettings(); }, Store.Settings.SmoothCore ? "On" : "Off", true)); if (Scanlines.Fits) m.Insert(u.Platform == "Xbox" ? 2 : 1, I("Scanlines", Scanlines.Turn, Scanlines.Say, true)); if (Player.Shapes(u.Platform)) { int at = u.Platform == "Xbox" ? 1 : 0; m.Insert(at, I("Picture shape", () => { string t = Player.Widen(u.Platform); if (t != null) Toast(t); }, Player.Shape2(u.Platform), true)); m.Insert(at + 1, I("Side art", () => { Store.Settings.SideArt = !Store.Settings.SideArt; Store.SaveSettings(); }, Store.Settings.SideArt ? "On" : "Off", true)); } if (list.Count > 0) m.Add(I("All settings", () => CoreMenu(u, true), list.Count.ToString(), true)); m.Add(I("Put all back", () => { Player.PutBack(u, list); Toast("Everything is as " + u.Name + " comes"); }, null, true)); } return m;
+                if (!all) { if (u.Platform == "Xbox") m.Insert(0, I("Boot ROM, BIOS and hard disk", XboxCoreMenu, XboxSay, true)); m.Insert(u.Platform == "Xbox" ? 1 : 0, I("Smooth picture", () => { Store.Settings.SmoothCore = !Store.Settings.SmoothCore; Store.SaveSettings(); }, Store.Settings.SmoothCore ? "On" : "Off", true)); if (Scanlines.Fits) m.Insert(u.Platform == "Xbox" ? 2 : 1, I("Scanlines", Scanlines.Turn, Scanlines.Say, true)); if (Player.Shapes(u.Platform)) { int at = u.Platform == "Xbox" ? 1 : 0; m.Insert(at, I("Picture shape", () => { string t = Player.Widen(u.Platform); if (t != null) Toast(t); }, Player.Shape2(u.Platform), true)); m.Insert(at + 1, I("Side art", () => { Store.Settings.SideArt = !Store.Settings.SideArt; Store.SaveSettings(); }, Store.Settings.SideArt ? "On" : "Off", true)); } if (list.Count > 0) m.Add(I("All settings", () => CoreMenu(u, true), list.Count.ToString(), true)); m.Add(I("Back to recommended", () => { Player.PutBack(u, list); Toast("The recommended settings are back"); }, null, true)); } return m;
             }, all ? null : (Action)AskRestart);
         }
         // Left the settings while something waits for the game to start again.

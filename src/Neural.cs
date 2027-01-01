@@ -63,22 +63,22 @@ namespace Lounge
     // what follows it (1 cuts off below zero, 2 weakens it there), the layer added to it or -1, and its numbers.
     class Neural : OnCard
     {
-        class Layer { public int In, Out, After, Add; public byte[] Of, Code; }
-        class Net { public int Scale; public List<Layer> Layers = new List<Layer>(); public byte[] Start, End, Both, Same; }
-        class Step { public IntPtr Shader, Numbers, NumbersView, Texture, Read, Write; }
+        internal class Layer { public int In, Out, After, Add; public byte[] Of, Code; }
+        internal class Net { public int Scale; public List<Layer> Layers = new List<Layer>(); public byte[] Start, End, Both, Same; }
+        internal class Step { public IntPtr Shader, Numbers, NumbersView, Texture, Read, Write; }
         // Reading it and translating the shaders takes a while, so that happens on the side, once.
-        static Task<Net> loading; public static bool Ready { get { if (loading == null) loading = Task.Run(() => Load()); if (loading.IsFaulted) throw new InvalidDataException("The network cannot be read: " + loading.Exception.InnerException.Message); return loading.IsCompleted; } }
-        static Net Load()
+        static Task<Net> loading; public static bool Ready { get { if (loading == null) loading = Task.Run(() => Load("hud.net", 3)); if (loading.IsFaulted) throw new InvalidDataException("The network cannot be read: " + loading.Exception.InnerException.Message); return loading.IsCompleted; } }
+        internal static Net Load(string name, int colours)
         {
-            using (var r = new BinaryReader(System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("hud.net")))
+            using (var r = new BinaryReader(System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(name)))
             {
-                if (r.ReadInt32() != 0x54454e4c || r.ReadInt32() != 3) throw new InvalidDataException("not a network for colours"); var net = new Net { Scale = r.ReadInt32() }; int n = r.ReadInt32(); if (n < 1 || n > 200 || net.Scale < 1 || net.Scale > 4) throw new InvalidDataException("out of range");
+                if (r.ReadInt32() != 0x54454e4c || r.ReadInt32() != colours) throw new InvalidDataException("not such a network"); var net = new Net { Scale = r.ReadInt32() }; int n = r.ReadInt32(); if (n < 1 || n > 200 || net.Scale < 1 || net.Scale > 4) throw new InvalidDataException("out of range");
                 for (int i = 0; i < n; i++) { var l = new Layer { In = r.ReadInt32(), Out = r.ReadInt32(), After = r.ReadInt32(), Add = r.ReadInt32() }; l.Of = Pack(l, Floats(r, l.In * l.Out * 9), Floats(r, l.Out), l.After == 2 ? Floats(r, l.Out) : null); l.Code = Code(Conv, "IN " + Four(l.In), "OUT " + Four(l.Out), "AFTER " + l.After, "ADD " + (l.Add >= 0 ? 1 : 0)); net.Layers.Add(l); }
                 string s = "SCALE " + net.Scale; net.Start = Code(Begin); net.End = Code(Finish, s); net.Both = Code(Joined, s); net.Same = Code(Copied, s); return net;
             }
         }
         static float[] Floats(BinaryReader r, int n) { var b = r.ReadBytes(n * 4); if (b.Length != n * 4) throw new InvalidDataException("cut short"); var f = new float[n]; Buffer.BlockCopy(b, 0, f, 0, b.Length); return f; }
-        static int Four(int n) { return (n + 3) / 4; }
+        internal static int Four(int n) { return (n + 3) / 4; }
         // For each place around the pixel, each four channels in, each four out: four times four numbers. Then what is added, then the weakening.
         static byte[] Pack(Layer l, float[] w, float[] b, float[] weak)
         {
@@ -145,5 +145,75 @@ float4 off(int2 q) { q = in1(q); float4 v = 0; [loop] for (int i = 0; i < SCALE 
             IntPtr t, read, write; at = -1; Texture(wide * k, high * k, 1, 28, out t, out read, out write); Pass(both, write, wide * k, high * k, keptRead, madeRead, source); Free(ref write); Free(ref t); return read;
         }
         public override void Dispose() { Shrink(); foreach (var s in steps) { Free(ref s.Shader); Free(ref s.NumbersView); Free(ref s.Numbers); } steps.Clear(); at = -1; Free(ref both); Free(ref same); Free(ref start); Free(ref end); base.Dispose(); }
+    }
+
+    // The exact renderer of the PlayStation 2 core (see Player.cs) draws finely, but text, films and what a game copies about are no finer than on the console, and some games let no more than that onto the screen.
+    // Lounge cannot reach its textures, so it looks at the finished picture: what has no detail of its own between the console's pixels is drawn anew by a small neural network, all else stays. The dots
+    // with which the console hid its few colours go as well, where there are any.
+    class Clean : OnCard
+    {
+        static Task<Neural.Net> loading; static bool Ready { get { if (loading == null) loading = Task.Run(() => Neural.Load("picture.net", 1)); if (loading.IsFaulted) throw new InvalidDataException("The network cannot be read: " + loading.Exception.InnerException.Message); return loading.IsCompleted; } }
+        public static void Warm() { bool b = Ready; }
+        // size: the console's pixels; whole: the picture that is in; part: how many of its pixels make one of the console's.
+        const string Dots = About + @"Texture2D<float4> t : register(t0); RWTexture2D<float> to : register(u0); float l(int2 p) { return dot(t.Load(int3(p * part + part / 2, 0)).rgb, float3(.299, .587, .114)); }
+[numthreads(4,4,1)] void main(uint3 p : SV_DispatchThreadID)
+{
+    if (any(p.xy > 3)) return; float sum = 0, n = 0; int2 room = ((int2)size - 12) / 4; [loop] for (int i = 0; i < 1600; i++) { int2 q = int2((i % 40) * room.x / 40, (i / 40) * room.y / 40) * 4 + 4 + (int2)p.xy; float v = l(q), m = 0, far = 0; [loop] for (int k = 0; k < 16; k++) { float x = l(q + int2(k % 4 - 2, k / 4 - 2)); m += x / 16; far = max(far, abs(x - v)); } if (far < .07 && v > .02) { sum += v - m; n++; } }
+    to[p.xy] = n > 60 ? sum / n : 0;
+}";
+        // The console's pixels without the dots. Anything up to the size of a dot is taken from the 16 pixels after which their pattern starts again.
+        const string Calm = @"static float size1; float calm() { float s = 0; [loop] for (int k = 0; k < 16; k++) { float d = dots.Load(int3(k % 4, k / 4, 0)); s += d * d; } size1 = clamp(sqrt(s / 16) * 4, .012, .05); return smoothstep(.0018, .0035, sqrt(s / 16)); }
+";
+        const string Small = About + @"Texture2D<float4> t : register(t0); Texture2D<float> dots : register(t1); RWTexture2DArray<float4> to : register(u0);
+" + Calm + @"float3 g(int2 q) { q = clamp(q, 0, (int2)size - 1); int2 b = (int2)part; float3 v = 0; int n = 0; [loop] for (int y = (b.y - 1) / 2; y <= b.y / 2; y++) [loop] for (int x = (b.x - 1) / 2; x <= b.x / 2; x++) { v += t.Load(int3(min(q * b + int2(x, y), (int2)whole - 1), 0)).rgb; n++; } return v / n; }
+[numthreads(8,8,1)] void main(uint3 p : SV_DispatchThreadID)
+{
+    if (any(p.xy >= (uint2)size)) return; float3 e = g(p.xy), v = e; float c = calm(); if (c > 0) { float3 s = 0; float n = 0; [loop] for (int k = 0; k < 25; k++) { int2 o = int2(k % 5 - 2, k / 5 - 2); float3 x = g((int2)p.xy + o), d = abs(x - e); float w = (abs(o.x) == 2 ? .5 : 1) * (abs(o.y) == 2 ? .5 : 1) * (1 - smoothstep(size1, size1 * 1.8, max(d.r, max(d.g, d.b)))); s += x * w; n += w; } v = lerp(e, s / n, c); }
+    to[uint3(p.xy, 0)] = float4(dot(v, float3(.299, .587, .114)), 0, 0, 0); to[uint3(p.xy, 1)] = float4(v, 1); to[uint3(p.xy, 2)] = float4(e, 1);
+}";
+        // How far the picture is from what it would be with nothing between the console's pixels: each of them repeated, that a little softened, or blended from one to the next.
+        const string Detail = About + @"Texture2D<float4> t : register(t0); Texture2DArray<float4> few : register(t1); RWTexture2D<float> to : register(u0); float3 f(int2 q) { return few.Load(int4(clamp(q, 0, (int2)size - 1), 2, 0)).rgb; } float m(float3 v) { v = abs(v); return max(v.r, max(v.g, v.b)); } float3 near(int2 p) { return f((int2)floor((p + .5) / part)); }
+[numthreads(8,8,1)] void main(uint3 p : SV_DispatchThreadID)
+{
+    if (any(p.xy >= (uint2)size)) return; int2 b = (int2)part, q = p.xy; float3 off = 0; [loop] for (int i = 0; i < b.x * b.y; i++)
+    {
+        int2 at = q * b + int2(i % b.x, i / b.x); float3 v = t.Load(int3(at, 0)).rgb, a = near(at), s = a / 4 + (near(at + int2(1, 0)) + near(at - int2(1, 0)) + near(at + int2(0, 1)) + near(at - int2(0, 1))) / 8 + (near(at + 1) + near(at - 1) + near(at + int2(1, -1)) + near(at + int2(-1, 1))) / 16;
+        float2 x = (at + .5) / part - .5, w = frac(x); int2 o = (int2)floor(x); float3 l = lerp(lerp(f(o), f(o + int2(1, 0)), w.x), lerp(f(o + int2(0, 1)), f(o + 1), w.x), w.y); off += float3(m(v - a), m(v - s), m(v - l));
+    }
+    off /= b.x * b.y; float few1 = min(off.x, off.y); to[p.xy] = few1 + .03 * (1 - smoothstep(.0015, .004, off.z - few1)) * step(.0008, off.z);      // blended from one to the next is a texture seen from near, not a coarse picture
+}";
+        const string Put = About + @"Texture2D<float4> t : register(t0); Texture2DArray<float4> few : register(t1); Texture2DArray<float4> net : register(t2); Texture2D<float> detail : register(t3); Texture2D<float> dots : register(t4); RWTexture2D<unorm float4> to : register(u0);
+" + Calm + @"int2 in1(int2 q) { return clamp(q, 0, (int2)size - 1); } float3 f(int2 q) { return few.Load(int4(in1(q), 1, 0)).rgb; } float n(int2 q) { q = clamp(q, 0, (int2)size * 2 - 1); return net.Load(int4(q / 2, 0, 0))[(q.y & 1) * 2 + (q.x & 1)]; } float d(int2 q) { float v = 0; [loop] for (int k = 0; k < 25; k++) v += detail.Load(int3(in1(q + int2(k % 5 - 2, k / 5 - 2)), 0)) / 25; return max(v, detail.Load(int3(in1(q), 0)) * .6); }
+float4 cubic(float x) { float a = x * x, b = a * x; return float4(-b + 2 * a - x, 3 * b - 5 * a + 2, -3 * b + 4 * a + x, b - a) / 2; }
+[numthreads(8,8,1)] void main(uint3 p : SV_DispatchThreadID)
+{
+    if (any(p.xy >= (uint2)whole)) return; float3 v = t.Load(int3(p.xy, 0)).rgb, e = v; float c = calm(); int i; size1 *= .55;
+    if (c > 0) { float3 s = 0; float k = 0; [loop] for (i = 0; i < 25; i++) { int2 o = int2(i % 5 - 2, i / 5 - 2); float3 x = t.Load(int3(clamp((int2)p.xy + o * (int2)part, 0, (int2)whole - 1), 0)).rgb, w3 = abs(x - e); float w = (abs(o.x) == 2 ? .5 : 1) * (abs(o.y) == 2 ? .5 : 1) * (1 - smoothstep(size1, size1 * 1.8, max(w3.r, max(w3.g, w3.b)))); s += x * w; k += w; } v = lerp(e, s / k, c); }
+    float2 x = (p.xy + .5) / part - .5, w = frac(x); int2 o = (int2)floor(x); float own = lerp(lerp(d(o), d(o + int2(1, 0)), w.x), lerp(d(o + int2(0, 1)), d(o + 1), w.x), w.y), use = 1 - smoothstep(.006, .018, own);
+    if (use > 0)
+    {
+        float3 lo = 1, hi = 0, r = 0; float4 a = cubic(w.x), b = cubic(w.y); [loop] for (i = 0; i < 16; i++) { float3 z = f(o + int2(i % 4 - 1, i / 4 - 1)); r += z * a[i % 4] * b[i / 4]; if (i % 4 % 3 && i / 4 % 3) { lo = min(lo, z); hi = max(hi, z); } }
+        float2 y = (p.xy + .5) * 2 / part - .5, u = frac(y); int2 h = (int2)floor(y); a = cubic(u.x); b = cubic(u.y); float l = 0; [loop] for (i = 0; i < 16; i++) l += n(h + int2(i % 4 - 1, i / 4 - 1)) * a[i % 4] * b[i / 4];
+        r += l - dot(r, float3(.299, .587, .114)); float3 more = (hi - lo) * .15; v = lerp(v, clamp(r, lo - more, hi + more), use);
+    }
+    to[p.xy] = float4(v, 1);
+}";
+        readonly List<Neural.Step> steps = new List<Neural.Step>(); IntPtr dots, small, detail, put; int wide, high, few, low; readonly IntPtr[] things = new IntPtr[12]; const int D = 0, S = 3, E = 6, R = 9;      // each: the texture, to read, to write
+        // The cleaned picture to be read from, or nothing while the network is being read.
+        public IntPtr Run(IntPtr dev, IntPtr con, IntPtr game, int w, int h)
+        {
+            if (!Ready) return IntPtr.Zero; int bx = w >= 1700 ? 4 : w >= 900 ? 2 : 1, by = h >= 1300 ? 4 : h >= 620 ? 2 : 1, i; var net = loading.Result;
+            if (On(dev, con)) { dots = Shader(Code(Dots)); small = Shader(Code(Small)); detail = Shader(Code(Detail)); put = Shader(Code(Put)); foreach (var l in net.Layers) { var s = new Neural.Step { Shader = Shader(l.Code) }; steps.Add(s); Numbers(l.Of, out s.Numbers, out s.NumbersView); } }
+            if (w != wide || h != high)
+            {
+                Shrink(); few = w / bx; low = h / by; Texture(4, 4, 1, 54, out things[D], out things[D + 1], out things[D + 2]); Texture(few, low, 3, 10, out things[S], out things[S + 1], out things[S + 2]); Texture(few, low, 1, 54, out things[E], out things[E + 1], out things[E + 2]); Texture(w, h, 1, 28, out things[R], out things[R + 1], out things[R + 2]);
+                for (i = 0; i < steps.Count; i++) { var s = steps[i]; Texture(few, low, Math.Max(2, Neural.Four(net.Layers[i].Out)), 10, out s.Texture, out s.Read, out s.Write); } wide = w; high = h;
+            }
+            about[5] = by; Tell(few, low, w, h, bx); Pass(dots, things[D + 2], 4, 4, game); Pass(small, things[S + 2], few, low, game, things[D + 1]); Pass(detail, things[E + 2], few, low, game, things[S + 1]);
+            for (i = 0; i < steps.Count; i++) { var l = net.Layers[i]; Pass(steps[i].Shader, steps[i].Write, few, low, i == 0 ? things[S + 1] : steps[i - 1].Read, steps[i].NumbersView, l.Add >= 0 ? steps[l.Add].Read : IntPtr.Zero); }
+            Pass(put, things[R + 2], w, h, game, things[S + 1], steps[i - 1].Read, things[E + 1], things[D + 1]); return things[R + 1];
+        }
+        void Shrink() { wide = high = 0; for (int i = things.Length - 1; i >= 0; i--) Free(ref things[i]); foreach (var s in steps) { Free(ref s.Read); Free(ref s.Write); Free(ref s.Texture); } }
+        public override void Dispose() { Shrink(); foreach (var s in steps) { Free(ref s.Shader); Free(ref s.NumbersView); Free(ref s.Numbers); } steps.Clear(); Free(ref dots); Free(ref small); Free(ref detail); Free(ref put); base.Dispose(); }
     }
 }
