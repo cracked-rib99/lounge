@@ -164,12 +164,36 @@ float4 off(int2 q) { q = in1(q); float4 v = 0; [loop] for (int i = 0; i < SCALE 
         // The console's pixels without the dots. Anything up to the size of a dot is taken from the 16 pixels after which their pattern starts again.
         const string Calm = @"static float size1; float calm() { float s = 0; [loop] for (int k = 0; k < 16; k++) { float d = dots.Load(int3(k % 4, k / 4, 0)); s += d * d; } size1 = clamp(sqrt(s / 16) * 4, .012, .05); return smoothstep(.0018, .0035, sqrt(s / 16)); }
 ";
-        const string Small = About + @"Texture2D<float4> t : register(t0); Texture2D<float> dots : register(t1); RWTexture2DArray<float4> to : register(u0);
-" + Calm + @"float3 g(int2 q) { q = clamp(q, 0, (int2)size - 1); int2 b = (int2)part; float3 v = 0; int n = 0; [loop] for (int y = (b.y - 1) / 2; y <= b.y / 2; y++) [loop] for (int x = (b.x - 1) / 2; x <= b.x / 2; x++) { v += t.Load(int3(min(q * b + int2(x, y), (int2)whole - 1), 0)).rgb; n++; } return v / n; }
+        // Where the light changes, or a game laid dots over dots, they are larger than what Small dares to smooth. But they come again every four pixels: so their pattern is measured around every pixel and taken off, which leaves edges and slopes alone.
+        // First the mean around each of the console's pixels, over exactly one length of the pattern.
+        const string Mean = About + @"Texture2D<float4> t : register(t0); RWTexture2D<float4> to : register(u0); float3 g(int2 q) { return t.Load(int3(clamp(q, 0, (int2)size - 1) * (int2)part + (int2)part / 2, 0)).rgb; }
 [numthreads(8,8,1)] void main(uint3 p : SV_DispatchThreadID)
 {
-    if (any(p.xy >= (uint2)size)) return; float3 e = g(p.xy), v = e; float c = calm(); if (c > 0) { float3 s = 0; float n = 0; [loop] for (int k = 0; k < 25; k++) { int2 o = int2(k % 5 - 2, k / 5 - 2); float3 x = g((int2)p.xy + o), d = abs(x - e); float w = (abs(o.x) == 2 ? .5 : 1) * (abs(o.y) == 2 ? .5 : 1) * (1 - smoothstep(size1, size1 * 1.8, max(d.r, max(d.g, d.b)))); s += x * w; n += w; } v = lerp(e, s / n, c); }
-    to[uint3(p.xy, 0)] = float4(dot(v, float3(.299, .587, .114)), 0, 0, 0); to[uint3(p.xy, 1)] = float4(v, 1); to[uint3(p.xy, 2)] = float4(e, 1);
+    if (any(p.xy >= (uint2)size)) return; float3 s = 0; [loop] for (int k = 0; k < 25; k++) { int2 o = int2(k % 5 - 2, k / 5 - 2); s += g((int2)p.xy + o) * (abs(o.x) == 2 ? .5 : 1) * (abs(o.y) == 2 ? .5 : 1); } to[p.xy] = float4(s / 16, 1);
+}";
+        // How far the pixels one, two and no lengths away are from their means. Those at an edge do not count.
+        const string Comes = About + @"Texture2D<float4> t : register(t0); Texture2D<float4> mean : register(t1); Texture2D<float> dots : register(t2); RWTexture2D<float4> to : register(u0);
+" + Calm + @"[numthreads(8,8,1)] void main(uint3 p : SV_DispatchThreadID)
+{
+    if (any(p.xy >= (uint2)size)) return; float c = calm(); if (c <= 0) { to[p.xy] = 0; return; } float3 m0 = mean.Load(int3(p.xy, 0)).rgb, s = 0; float n = 0;
+    [loop] for (int k = 0; k < 25; k++)
+    {
+        int2 q = (int2)p.xy + int2(k % 5 - 2, k / 5 - 2) * 4; if (any(q < 0) || any(q >= (int2)size)) continue; float3 m = mean.Load(int3(q, 0)).rgb, d = t.Load(int3(q * (int2)part + (int2)part / 2, 0)).rgb - m, a = abs(d), b = abs(m - m0);
+        float w = (1 - smoothstep(.045, .075, max(a.r, max(a.g, a.b)))) * (1 - smoothstep(.06, .2, max(b.r, max(b.g, b.b)))) / (1 + .5 * dot(q - (float2)p.xy, q - (float2)p.xy) / 16); s += d * w; n += w;
+    }
+    to[p.xy] = float4(clamp(s / max(n, 1.2), -.045, .045) * c, 0);
+}";
+        const string Off = About + @"Texture2D<float4> t : register(t0); Texture2D<float4> comes : register(t1); RWTexture2D<float4> to : register(u0);
+[numthreads(8,8,1)] void main(uint3 p : SV_DispatchThreadID) {
+    if (any(p.xy >= (uint2)whole)) return; float3 s = 0; [loop] for (int k = 0; k < 9; k++) { int2 o = part.x > 3 ? int2(k % 3 - 1, k / 3 - 1) : 0; s += comes.Load(int3(clamp((int2)floor(((int2)p.xy + o + .5) / part), 0, (int2)size - 1), 0)).rgb * (o.x ? 1 : 2) * (o.y ? 1 : 2); }      // a picture four times as fine is a little softened
+    to[p.xy] = float4(saturate(t.Load(int3(p.xy, 0)).rgb - s / (part.x > 3 ? 16 : 36)), 1);
+}";
+        const string Small = About + @"Texture2D<float4> t : register(t0); Texture2D<float> dots : register(t1); Texture2D<float4> comes : register(t2); RWTexture2DArray<float4> to : register(u0);
+" + Calm + @"float3 g(int2 q) { q = clamp(q, 0, (int2)size - 1); int2 b = (int2)part; float3 v = 0; int n = 0; [loop] for (int y = (b.y - 1) / 2; y <= b.y / 2; y++) [loop] for (int x = (b.x - 1) / 2; x <= b.x / 2; x++) { v += t.Load(int3(min(q * b + int2(x, y), (int2)whole - 1), 0)).rgb; n++; } return v / n; } float3 h(int2 q) { q = clamp(q, 0, (int2)size - 1); return saturate(g(q) - comes.Load(int3(q, 0)).rgb); }
+[numthreads(8,8,1)] void main(uint3 p : SV_DispatchThreadID)
+{
+    if (any(p.xy >= (uint2)size)) return; float3 is = g(p.xy), e = h(p.xy), v = e; float c = calm(); if (c > 0) { float3 s = 0; float n = 0; [loop] for (int k = 0; k < 25; k++) { int2 o = int2(k % 5 - 2, k / 5 - 2); float3 x = h((int2)p.xy + o), d = abs(x - e); float w = (abs(o.x) == 2 ? .5 : 1) * (abs(o.y) == 2 ? .5 : 1) * (1 - smoothstep(size1, size1 * 1.8, max(d.r, max(d.g, d.b)))); s += x * w; n += w; } v = lerp(e, s / n, c); }
+    to[uint3(p.xy, 0)] = float4(dot(v, float3(.299, .587, .114)), 0, 0, 0); to[uint3(p.xy, 1)] = float4(v, 1); to[uint3(p.xy, 2)] = float4(is, 1);
 }";
         // How far the picture is from what it would be with nothing between the console's pixels: each of them repeated, that a little softened, or blended from one to the next.
         const string Detail = About + @"Texture2D<float4> t : register(t0); Texture2DArray<float4> few : register(t1); RWTexture2D<float> to : register(u0); float3 f(int2 q) { return few.Load(int4(clamp(q, 0, (int2)size - 1), 2, 0)).rgb; } float m(float3 v) { v = abs(v); return max(v.r, max(v.g, v.b)); } float3 near(int2 p) { return f((int2)floor((p + .5) / part)); }
@@ -198,22 +222,22 @@ float4 cubic(float x) { float a = x * x, b = a * x; return float4(-b + 2 * a - x
     }
     to[p.xy] = float4(v, 1);
 }";
-        readonly List<Neural.Step> steps = new List<Neural.Step>(); IntPtr dots, small, detail, put; int wide, high, few, low; readonly IntPtr[] things = new IntPtr[12]; const int D = 0, S = 3, E = 6, R = 9;      // each: the texture, to read, to write
+        readonly List<Neural.Step> steps = new List<Neural.Step>(); IntPtr dots, mean, comes, off, small, detail, put; int wide, high, few, low; readonly IntPtr[] things = new IntPtr[21]; const int D = 0, S = 3, E = 6, R = 9, M = 12, C = 15, G = 18;      // each: the texture, to read, to write
         // The cleaned picture to be read from, or nothing while the network is being read.
         public IntPtr Run(IntPtr dev, IntPtr con, IntPtr game, int w, int h)
         {
             if (!Ready) return IntPtr.Zero; int bx = w >= 1700 ? 4 : w >= 900 ? 2 : 1, by = h >= 1300 ? 4 : h >= 620 ? 2 : 1, i; var net = loading.Result;
-            if (On(dev, con)) { dots = Shader(Code(Dots)); small = Shader(Code(Small)); detail = Shader(Code(Detail)); put = Shader(Code(Put)); foreach (var l in net.Layers) { var s = new Neural.Step { Shader = Shader(l.Code) }; steps.Add(s); Numbers(l.Of, out s.Numbers, out s.NumbersView); } }
+            if (On(dev, con)) { dots = Shader(Code(Dots)); mean = Shader(Code(Mean)); comes = Shader(Code(Comes)); off = Shader(Code(Off)); small = Shader(Code(Small)); detail = Shader(Code(Detail)); put = Shader(Code(Put)); foreach (var l in net.Layers) { var s = new Neural.Step { Shader = Shader(l.Code) }; steps.Add(s); Numbers(l.Of, out s.Numbers, out s.NumbersView); } }
             if (w != wide || h != high)
             {
-                Shrink(); few = w / bx; low = h / by; Texture(4, 4, 1, 54, out things[D], out things[D + 1], out things[D + 2]); Texture(few, low, 3, 10, out things[S], out things[S + 1], out things[S + 2]); Texture(few, low, 1, 54, out things[E], out things[E + 1], out things[E + 2]); Texture(w, h, 1, 28, out things[R], out things[R + 1], out things[R + 2]);
+                Shrink(); few = w / bx; low = h / by; Texture(4, 4, 1, 54, out things[D], out things[D + 1], out things[D + 2]); Texture(few, low, 1, 10, out things[M], out things[M + 1], out things[M + 2]); Texture(few, low, 1, 10, out things[C], out things[C + 1], out things[C + 2]); Texture(w, h, 1, 10, out things[G], out things[G + 1], out things[G + 2]); Texture(few, low, 3, 10, out things[S], out things[S + 1], out things[S + 2]); Texture(few, low, 1, 54, out things[E], out things[E + 1], out things[E + 2]); Texture(w, h, 1, 28, out things[R], out things[R + 1], out things[R + 2]);
                 for (i = 0; i < steps.Count; i++) { var s = steps[i]; Texture(few, low, Math.Max(2, Neural.Four(net.Layers[i].Out)), 10, out s.Texture, out s.Read, out s.Write); } wide = w; high = h;
             }
-            about[5] = by; Tell(few, low, w, h, bx); Pass(dots, things[D + 2], 4, 4, game); Pass(small, things[S + 2], few, low, game, things[D + 1]); Pass(detail, things[E + 2], few, low, game, things[S + 1]);
+            about[5] = by; Tell(few, low, w, h, bx); Pass(dots, things[D + 2], 4, 4, game); Pass(mean, things[M + 2], few, low, game); Pass(comes, things[C + 2], few, low, game, things[M + 1], things[D + 1]); Pass(off, things[G + 2], w, h, game, things[C + 1]); Pass(small, things[S + 2], few, low, game, things[D + 1], things[C + 1]); Pass(detail, things[E + 2], few, low, game, things[S + 1]);
             for (i = 0; i < steps.Count; i++) { var l = net.Layers[i]; Pass(steps[i].Shader, steps[i].Write, few, low, i == 0 ? things[S + 1] : steps[i - 1].Read, steps[i].NumbersView, l.Add >= 0 ? steps[l.Add].Read : IntPtr.Zero); }
-            Pass(put, things[R + 2], w, h, game, things[S + 1], steps[i - 1].Read, things[E + 1], things[D + 1]); return things[R + 1];
+            Pass(put, things[R + 2], w, h, things[G + 1], things[S + 1], steps[i - 1].Read, things[E + 1], things[D + 1]); return things[R + 1];
         }
         void Shrink() { wide = high = 0; for (int i = things.Length - 1; i >= 0; i--) Free(ref things[i]); foreach (var s in steps) { Free(ref s.Read); Free(ref s.Write); Free(ref s.Texture); } }
-        public override void Dispose() { Shrink(); foreach (var s in steps) { Free(ref s.Shader); Free(ref s.NumbersView); Free(ref s.Numbers); } steps.Clear(); Free(ref dots); Free(ref small); Free(ref detail); Free(ref put); base.Dispose(); }
+        public override void Dispose() { Shrink(); foreach (var s in steps) { Free(ref s.Shader); Free(ref s.NumbersView); Free(ref s.Numbers); } steps.Clear(); Free(ref dots); Free(ref mean); Free(ref comes); Free(ref off); Free(ref small); Free(ref detail); Free(ref put); base.Dispose(); }
     }
 }
