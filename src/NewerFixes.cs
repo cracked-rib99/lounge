@@ -167,6 +167,26 @@ namespace Lounge
             }
             catch (Exception e) { Store.Log("Room for vector programs: " + e.Message); }
         }
+        // The exact renderer keeps a table of everything its programs read, with room for 524288 entries, and sets aside what the busiest moment of each of twelve frames needed. Two games need more
+        // (Harry Potter and the Prisoner of Azkaban, Star Wars Battlefront II at 4x), and the core falls over. Direct3D 12 allows a million. The number stands where the table is made and where it is given out: both change or neither.
+        public static void Table(IntPtr dll)
+        {
+            try
+            {
+                int pe = Marshal.ReadInt32(dll, 0x3c), n = (ushort)Marshal.ReadInt16(dll, pe + 6), sections = pe + 24 + (ushort)Marshal.ReadInt16(dll, pe + 20); var made = new byte[] { 0xC7, 0x44, 0x24, 0x44, 0, 0, 8, 0, 0x4C, 0x8D, 5 }; var given = new byte[] { 0x3D, 0, 0, 8, 0, 0x77, 0x4B, 0x89, 0x0E, 1, 0x97 };
+                var at = new List<IntPtr>(); int one = 0, two = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    int h = sections + i * 40, size = Marshal.ReadInt32(dll, h + 8), rva = Marshal.ReadInt32(dll, h + 12); if ((Marshal.ReadInt32(dll, h + 36) & 0x20000000) == 0) continue; var b = new byte[size]; Marshal.Copy(IntPtr.Add(dll, rva), b, 0, size);
+                    for (int p = Find(b, made, 0, size); p >= 0; p = Find(b, made, p + 1, size)) { one++; at.Add(IntPtr.Add(dll, rva + p + 4)); }
+                    for (int p = Find(b, given, 0, size); p >= 0; p = Find(b, given, p + 1, size)) { two++; at.Add(IntPtr.Add(dll, rva + p + 1)); }
+                }
+                if (one != 1 || two != 1) { Store.Log("Table of the exact renderer: left as it is (" + one + ", " + two + ")"); return; }
+                var was = new uint[2]; if (!VirtualProtect(at[0], (IntPtr)4, 0x40, out was[0])) return; if (!VirtualProtect(at[1], (IntPtr)4, 0x40, out was[1])) { VirtualProtect(at[0], (IntPtr)4, was[0], out was[1]); return; }
+                for (int i = 1; i >= 0; i--) { uint x; Marshal.WriteInt32(at[i], 1000000); VirtualProtect(at[i], (IntPtr)4, was[i], out x); FlushInstructionCache((IntPtr)(-1), at[i], (IntPtr)4); } Store.Log("Table of the exact renderer: 1000000");
+            }
+            catch (Exception e) { Store.Log("Table of the exact renderer: " + e.Message); }
+        }
         // Core.Parts: read by the start of one function, right after it has made room for itself. Nothing when that looks different or is there twice, as it may be in another build of the core.
         public static IntPtr Parts(IntPtr dll)
         {
