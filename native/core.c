@@ -193,6 +193,51 @@ GLuint gl_keep(ID3D11Resource *r, int w, int h)
   if (a) { if (DxLock(bridge, 1, &a)) { glBindTexture(GL_TEXTURE_2D, t[1]); glTexParameteri(GL_TEXTURE_2D, 0x813D, 0); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL); glBindTexture(GL_TEXTURE_2D, 0); copy(t[0], GL_TEXTURE_2D, 0, 0, 0, 0, t[1], GL_TEXTURE_2D, 0, 0, 0, 0, w, h, 1); glFlush(); DxUnlock(bridge, 1, &a); done = 1; } DxUnreg(bridge, a); }
   glDeleteTextures(done ? 1 : 2, t); if (!done) { note("OpenGL: a larger texture did not come over"); return 0; } return t[1];
 }
+
+/* ---- Direct3D 12, for the exact renderer of the PS2 core. The core gets a device and a queue on the same card, and each finished picture is copied there into one of the three textures that Direct3D 11 knows too.
+   Direct3D 11 waits on the card for the copy, never the processor. */
+struct hw_d3d12 { int type; unsigned version; void *handle; ID3D12Device *device; ID3D12CommandQueue *queue; pD3DCompile compile; D3D12_RESOURCE_STATES state; void (*set)(void *, ID3D12Resource *, DXGI_FORMAT); };
+static struct hw_d3d12 face12; static ID3D12CommandQueue *queue12; static ID3D12GraphicsCommandList *list12; static ID3D12Resource *given; static DXGI_FORMAT given_as; static struct { ID3D12CommandAllocator *room; ID3D12Resource *tex; unsigned long long n; } way[3]; static HANDLE idle12;
+static void d12_wait(unsigned long long n) { if (gate && n && ID3D12Fence_GetCompletedValue(gate) < n && SUCCEEDED(ID3D12Fence_SetEventOnCompletion(gate, n, idle12))) WaitForSingleObject(idle12, 2000); }
+static void d12_idle(void) { if (!queue12 || !gate) return; if (SUCCEEDED(ID3D12CommandQueue_Signal(queue12, gate, ++reached))) d12_wait(reached); }
+static void d12_forget(void) { int i; d12_idle(); for (i = 0; i < 3; i++) { DROP(way[i].tex); DROP(three[i].view); DROP(three[i].tex); } DROP(stage); shares = front = 0; memset(&texd, 0, sizeof texd); pic.view = NULL; pic.hard = 0; }
+static void d12_close(void) { int i; d12_forget(); for (i = 0; i < 3; i++) { DROP(way[i].room); way[i].n = 0; } DROP(list12); DROP(given); DROP(gate); DROP(fence); DROP(ctx4); DROP(queue12); DROP(dev12); if (idle12) CloseHandle(idle12); idle12 = NULL; reached = 0; }
+static void d12_given(void *h, ID3D12Resource *r, DXGI_FORMAT f) { (void)h; if (r) ID3D12Resource_AddRef(r); DROP(given); given = r; given_as = f; }
+static int d12_open(void)
+{
+  typedef HRESULT (WINAPI *make12_t)(IUnknown *, D3D_FEATURE_LEVEL, REFIID, void **); HMODULE m = LoadLibraryW(L"d3d12.dll"); make12_t make = m ? (make12_t)(void *)GetProcAddress(m, "D3D12CreateDevice") : NULL;
+  IDXGIDevice *d = NULL; IDXGIAdapter *a = NULL; ID3D11Device5 *d5 = NULL; HANDLE f = NULL; D3D12_COMMAND_QUEUE_DESC q; int i; HRESULT e = E_NOINTERFACE; if (!make || !card()) return 0; memset(&q, 0, sizeof q);
+  if (SUCCEEDED(e = ID3D11Device_QueryInterface(dev, &IID_IDXGIDevice, (void **)&d)) && SUCCEEDED(e = IDXGIDevice_GetAdapter(d, &a))) e = make((IUnknown *)a, D3D_FEATURE_LEVEL_11_0, &IID_ID3D12Device, (void **)&dev12); DROP(a); DROP(d);
+  if (SUCCEEDED(e)) e = ID3D12Device_CreateCommandQueue(dev12, &q, &IID_ID3D12CommandQueue, (void **)&queue12);
+  for (i = 0; i < 3 && SUCCEEDED(e); i++) e = ID3D12Device_CreateCommandAllocator(dev12, D3D12_COMMAND_LIST_TYPE_DIRECT, &IID_ID3D12CommandAllocator, (void **)&way[i].room);
+  if (SUCCEEDED(e)) e = ID3D12Device_CreateCommandList(dev12, 0, D3D12_COMMAND_LIST_TYPE_DIRECT, way[0].room, NULL, &IID_ID3D12GraphicsCommandList, (void **)&list12); if (SUCCEEDED(e)) e = ID3D12GraphicsCommandList_Close(list12);
+  if (SUCCEEDED(e) && SUCCEEDED(e = ID3D11Device_QueryInterface(dev, &IID_ID3D11Device5, (void **)&d5)) && SUCCEEDED(e = ID3D11DeviceContext_QueryInterface(ctx, &IID_ID3D11DeviceContext4, (void **)&ctx4)) && SUCCEEDED(e = ID3D11Device5_CreateFence(d5, 0, D3D11_FENCE_FLAG_SHARED, &IID_ID3D11Fence, (void **)&fence)) && SUCCEEDED(e = ID3D11Fence_CreateSharedHandle(fence, NULL, GENERIC_ALL, NULL, &f))) e = ID3D12Device_OpenSharedHandle(dev12, f, &IID_ID3D12Fence, (void **)&gate);
+  DROP(d5); if (f) CloseHandle(f); idle12 = CreateEventW(NULL, FALSE, FALSE, NULL); if (FAILED(e)) { note("Direct3D 12: 0x%08X", (unsigned)e); d12_close(); return 0; }
+  face12.type = 4; face12.version = 1; face12.handle = &face12; face12.device = dev12; face12.queue = queue12; face12.compile = D3DCompile; face12.state = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE; face12.set = d12_given; note("Direct3D 12 for the core"); return 1;
+}
+static int d12_size(unsigned w, unsigned h, DXGI_FORMAT f)
+{
+  int i; HRESULT e = S_OK; if (shares && texd.Width == w && texd.Height == h && texd.Format == f) return 1; d12_forget();
+  texd.Width = w; texd.Height = h; texd.MipLevels = texd.ArraySize = 1; texd.Format = f; texd.SampleDesc.Count = 1; texd.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET; texd.MiscFlags = D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE;
+  for (i = 0; i < 3 && SUCCEEDED(e); i++)
+  {
+    IDXGIResource1 *r = NULL; HANDLE m = NULL; if (SUCCEEDED(e = ID3D11Device_CreateTexture2D(dev, &texd, NULL, &three[i].tex)) && SUCCEEDED(e = ID3D11Device_CreateShaderResourceView(dev, (ID3D11Resource *)three[i].tex, NULL, &three[i].view)) && SUCCEEDED(e = ID3D11Texture2D_QueryInterface(three[i].tex, &IID_IDXGIResource1, (void **)&r))
+      && SUCCEEDED(e = IDXGIResource1_CreateSharedHandle(r, NULL, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, NULL, &m))) e = ID3D12Device_OpenSharedHandle(dev12, m, &IID_ID3D12Resource, (void **)&way[i].tex); DROP(r); if (m) CloseHandle(m);
+  }
+  if (FAILED(e)) { note("Direct3D 12: no picture of %u x %u, format %d: 0x%08X", w, h, (int)f, (unsigned)e); d12_forget(); return 0; } ID3D11DeviceContext_Flush(ctx); shares = 3; note("Direct3D 12: pictures of %u x %u, format %d", w, h, (int)f); return 1;
+}
+static void take_d12(unsigned w, unsigned h)
+{
+  D3D12_RESOURCE_DESC d; D3D12_RESOURCE_BARRIER b; D3D12_TEXTURE_COPY_LOCATION from, to; D3D12_BOX box; ID3D12CommandList *go; int n; if (!given || !queue12) return;
+#undef ID3D12Resource_GetDesc
+  given->lpVtbl->GetDesc(given, &d); if (w > d.Width) w = (unsigned)d.Width; if (h > d.Height) h = d.Height; if (d.SampleDesc.Count != 1 || !d12_size(w, h, plain(given_as))) return; n = (front + 1) % 3; d12_wait(way[n].n);
+  if (FAILED(ID3D12CommandAllocator_Reset(way[n].room)) || FAILED(ID3D12GraphicsCommandList_Reset(list12, way[n].room, NULL))) return; memset(&b, 0, sizeof b); memset(&from, 0, sizeof from); memset(&to, 0, sizeof to);
+  b.Transition.pResource = given; b.Transition.StateBefore = face12.state; b.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE; ID3D12GraphicsCommandList_ResourceBarrier(list12, 1, &b);
+  from.pResource = given; to.pResource = way[n].tex; box.left = box.top = box.front = 0; box.right = w; box.bottom = h; box.back = 1; ID3D12GraphicsCommandList_CopyTextureRegion(list12, &to, 0, 0, 0, &from, &box);
+  b.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_SOURCE; b.Transition.StateAfter = face12.state; ID3D12GraphicsCommandList_ResourceBarrier(list12, 1, &b); if (FAILED(ID3D12GraphicsCommandList_Close(list12))) return;
+  go = (ID3D12CommandList *)list12; ID3D12CommandQueue_ExecuteCommandLists(queue12, 1, &go); way[n].n = ++reached; ID3D12CommandQueue_Signal(queue12, gate, reached); ID3D11DeviceContext4_Wait(ctx4, fence, reached);
+  front = n; pic.hard = 1; pic.view = three[n].view; pic.wide = pic.tex_wide = (int)w; pic.high = pic.tex_high = (int)h; pic.flip = 0; pic.fresh++;
+}
 static void keep_soft(const void *data, size_t n) { if (soft_size < n) { free(soft); soft = (unsigned char *)malloc(n); soft_size = soft ? n : 0; } if (soft && data) memcpy(soft, data, n); }
 static void take_gl(unsigned w, unsigned h)
 {
@@ -205,7 +250,7 @@ static void take_gl(unsigned w, unsigned h)
 /* ---- what the core calls while it runs */
 static void video(const void *data, unsigned w, unsigned h, size_t pitch)
 {
-  if (!data || !w || !h) return; if (data == (const void *)-1) { if (hw_on == 1) take_d3d(w, h); else if (hw_on == 2) take_gl(w, h); return; }
+  if (!data || !w || !h) return; if (data == (const void *)-1) { if (hw_on == 1) take_d3d(w, h); else if (hw_on == 2) take_gl(w, h); else if (hw_on == 3) take_d12(w, h); return; }
   if (pitch > 65536 || h > 16384) return; keep_soft(NULL, pitch * h); if (!soft) return; memcpy(soft, data, pitch * (h - 1) + (size_t)w * (format == 1 ? 4 : 2)); pic.hard = 0; pic.data = soft; pic.wide = (int)w; pic.high = (int)h; pic.pitch = (int)pitch; pic.format = format; pic.fresh++;
 }
 /* Some cores send their sound from a thread of their own, also between two frames. */
@@ -240,9 +285,9 @@ static bool env(unsigned what, void *data)
     case 14:
     {
       struct hw *h = (struct hw *)data; if (!usual()) return false; if (hw_on) { note("The core wants another way of drawing in the middle of a game"); return false; } hw = *h;
-      if (h->type == 7) { if (!card()) return false; hw_on = 1; } else if (h->type == 1 || h->type == 3) { if (!gl_open()) return false; hw_on = 2; } else return false; h->framebuffer = framebuffer; h->proc = find; if (hw_on == 2 && hud_asks()) h->proc = find_hud; hw.framebuffer = framebuffer; hw.proc = h->proc; return true;
+      if (h->type == 7) { if (!card()) return false; hw_on = 1; } else if (h->type == 1 || h->type == 3) { if (!gl_open()) return false; hw_on = 2; } else if (h->type == 9) { if (!d12_open()) return false; hw_on = 3; } else return false; h->framebuffer = framebuffer; h->proc = find; if (hw_on == 2 && hud_asks()) h->proc = find_hud; hw.framebuffer = framebuffer; hw.proc = h->proc; return true;
     }
-    case 41: if (hw_on != 1) return false; *(const struct hw_d3d **)data = &face; return true;
+    case 41: if (hw_on == 3) { *(const struct hw_d3d12 **)data = &face12; return true; } if (hw_on != 1) return false; *(const struct hw_d3d **)data = &face; return true;
     case 15: { struct variable *v = (struct variable *)data; v->value = v->key ? value(v->key) : NULL; return v->value != NULL; }
     case 17: *(bool *)data = InterlockedExchange(&updated, 0) != 0; return true;
     case 23: *(void **)data = (void *)rumble; return true;
@@ -353,7 +398,7 @@ OUT int co_buzz(int port) { return buzz[port][0] | buzz[port][1] << 16; }
 OUT void co_card(void **d, void **c) { *d = hw_on ? dev : NULL; *c = hw_on ? ctx : NULL; }
 /* Lounge draws with settings of its own, so that the core finds everything as it left it. */
 OUT void co_ours(int on) { hud_quiet = on; if (!ours || !ctx1) return; if (on && !theirs) ID3D11DeviceContext1_SwapDeviceContextState(ctx1, ours, &theirs); else if (!on && theirs) { ID3D11DeviceContext1_SwapDeviceContextState(ctx1, theirs, NULL); DROP(theirs); } }
-OUT int co_lost(void) { return dev && ID3D11Device_GetDeviceRemovedReason(dev) != S_OK; }
+OUT int co_lost(void) { return dev12 && hw_on == 3 && ID3D12Device_GetDeviceRemovedReason(dev12) != S_OK || dev && ID3D11Device_GetDeviceRemovedReason(dev) != S_OK; }
 OUT const struct retro_memory_map *co_map(void) { return map.num_descriptors ? &map : NULL; }
 OUT int co_discs(int *now) { *now = disc.index ? (int)disc.index() : 0; return disc.count ? (int)disc.count() : 0; }
 OUT int co_disc(int i) { return disc.eject && disc.set && disc.eject(true) && disc.set((unsigned)i) && disc.eject(false); }
@@ -371,6 +416,6 @@ OUT void co_end(void)
   if (hw_on && hw.destroy) hw.destroy(); hw.destroy = NULL; }
 OUT void co_close(void)
 {
-  struct option *o; hud_off(); if (hw_on == 2) gl_close(); forget(); if (ctx) { ID3D11DeviceContext_ClearState(ctx); ID3D11DeviceContext_Flush(ctx); } DROP(ours); DROP(theirs); DROP(ctx1); DROP(ctx); DROP(dev); hw_on = 0; memset(&pic, 0, sizeof pic); memory_map(NULL);
+  struct option *o; hud_off(); if (hw_on == 2) gl_close(); if (hw_on == 3) d12_close(); forget(); if (ctx) { ID3D11DeviceContext_ClearState(ctx); ID3D11DeviceContext_Flush(ctx); } DROP(ours); DROP(theirs); DROP(ctx1); DROP(ctx); DROP(dev); hw_on = 0; memset(&pic, 0, sizeof pic); memory_map(NULL);
   while ((o = options) != NULL) { options = o->next; free(o->key); free(o->value); free(o); } while ((o = old) != NULL) { old = o->next; free(o->value); free(o); } free(soft); soft = NULL; soft_size = 0;
 }
