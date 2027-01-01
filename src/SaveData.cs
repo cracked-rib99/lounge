@@ -35,7 +35,7 @@ namespace Lounge
         public static string Disk { get { return Path.Combine(Root, XboxCore.Home, "xbox_hdd.qcow2"); } }
         public static readonly string[] Endings = { ".srm", ".sav", ".dsv", ".mcr", ".mcd", ".bkr", ".brm", ".eep", ".fla", ".sra" };
 
-        public static string Card(int n) { return Path.Combine(Root, @"pcsx2\memcards\Mcd00" + n + ".ps2"); }
+        public static string Card(int n) { return Path.Combine(Root, Ps2Core.Home, "memcards", "Mcd00" + n + ".ps2"); }
         static Func<SaveIcon> Pic(BitmapSource b, bool dots) { return b == null ? null : (Func<SaveIcon>)(() => new SaveIcon { Picture = b, Dots = dots }); }
         static T Try<T>(string what, Func<T> f, T or) { try { return f(); } catch (Exception e) { Store.Log("Saves, " + what + ": " + e.Message); return or; } }
 

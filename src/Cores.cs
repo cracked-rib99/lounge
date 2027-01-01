@@ -25,7 +25,7 @@ namespace Lounge
         static void Save() { File.WriteAllText(Path.Combine(Dir, "builds.json"), new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(Marks)); }
 
         // Built for Lounge: the server has no newer one, and what it has under this name is another.
-        public static bool Ours(Player.Unit u) { return u.File == "xemu" && XboxCore.Own; }
+        public static bool Ours(Player.Unit u) { return u.File == "xemu" && XboxCore.Own || u.File == "pcsx2" && Ps2Core.Own; }
         public static bool Here(Player.Unit u) { return File.Exists(Player.Dll(u)); }
         public static bool HasOld(Player.Unit u) { return File.Exists(Old(u)); }
         // A newer build is there, or it is not known which one is here.

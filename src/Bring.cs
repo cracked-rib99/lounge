@@ -12,7 +12,7 @@ namespace Lounge
     {
         static string Home(string platform) { string exe = Emulator.Exe(Store.Console(platform)); return exe == "" ? null : Path.GetDirectoryName(exe); }
         static string Docs(string more) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), more); }
-        static void Copy(string from, string to) { if (File.Exists(to)) return; Directory.CreateDirectory(Path.GetDirectoryName(to)); string t = to + ".new"; File.Copy(from, t, true); File.Move(t, to); }
+        public static void Copy(string from, string to) { if (File.Exists(to)) return; Directory.CreateDirectory(Path.GetDirectoryName(to)); string t = to + ".new"; File.Copy(from, t, true); File.Move(t, to); }
         static void Tree(string from, string to) { if (!Directory.Exists(from) || Directory.Exists(to)) return; string t = to + ".new"; if (Directory.Exists(t)) Directory.Delete(t, true); foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories)) { string o = Path.Combine(t, f.Substring(from.TrimEnd('\\').Length + 1)); Directory.CreateDirectory(Path.GetDirectoryName(o)); File.Copy(f, o, true); } Directory.CreateDirectory(Path.GetDirectoryName(to)); if (Directory.Exists(t)) Directory.Move(t, to); Store.Log("Copied " + from + " to " + to); }
         static IEnumerable<string> Files(string dir, string what) { return dir != null && Directory.Exists(dir) ? Directory.GetFiles(dir, what) : new string[0]; }
         static string Line(string file, string key) { if (file == null || !File.Exists(file)) return null; foreach (string l in File.ReadLines(file)) { var m = Regex.Match(l, "^" + key + @"\s*=\s*(.+?)\s*$"); if (m.Success) return m.Groups[1].Value; } return null; }
@@ -20,7 +20,7 @@ namespace Lounge
         static readonly Dictionary<string, string> Xbox = new Dictionary<string, string> { { "bootrom_path", "mcpx_1.0.bin" }, { "flashrom_path", "Complex_4627v1.03.bin" }, { "eeprom_path", "xbox_eeprom.bin" } };
         public static bool NoXbox() { return XboxFile.Missing > 0; }
         // The BIOS chosen in PCSX2, for when there are several.
-        static string ps2; public static string Ps2Bios { get { if (ps2 == null) { string home = Home("PlayStation 2"); ps2 = new[] { home == null ? null : Path.Combine(home, @"inis\PCSX2.ini"), Docs(@"PCSX2\inis\PCSX2.ini") }.Where(f => f != null && File.Exists(f)).Select(f => Line(f, "BIOS")).FirstOrDefault() ?? ""; if (!File.Exists(Path.Combine(Player.SystemDir, @"pcsx2\bios", ps2))) ps2 = ""; } return ps2 == "" ? null : ps2; } }
+        static string ps2; public static string Ps2Bios { get { if (ps2 == null) { string home = Home("PlayStation 2"); ps2 = new[] { home == null ? null : Path.Combine(home, @"inis\PCSX2.ini"), Docs(@"PCSX2\inis\PCSX2.ini") }.Where(f => f != null && File.Exists(f)).Select(f => Line(f, "BIOS")).FirstOrDefault() ?? ""; if (!File.Exists(Path.Combine(Player.SystemDir, Ps2Core.Home, "bios", ps2)) && !File.Exists(Path.Combine(Player.SystemDir, "pcsx2", "bios", ps2))) ps2 = ""; } return ps2 == "" ? null : ps2; } }
         // What is missing, in words, or null.
         public static string Ready(string platform, string system, string saves)
         {
@@ -37,12 +37,12 @@ namespace Lounge
             }
             if (platform == "PlayStation 2")
             {
-                string to = Path.Combine(system, @"pcsx2\bios"); if (!Files(to, "*.bin").Any(f => new FileInfo(f).Length == 1 << 22))
+                Ps2Core.Take(Copy); string to = Path.Combine(system, Ps2Core.Home, "bios"); if (!Files(to, "*.bin").Any(f => new FileInfo(f).Length == 1 << 22))
                 {
                     string ini = new[] { home == null ? null : Path.Combine(home, @"inis\PCSX2.ini"), Docs(@"PCSX2\inis\PCSX2.ini") }.FirstOrDefault(f => f != null && File.Exists(f)), root = ini == null ? null : Path.GetDirectoryName(Path.GetDirectoryName(ini)), dir = root == null ? null : Path.Combine(root, Line(ini, "Bios") ?? "bios"), used = Line(ini, "BIOS");
                     string f0 = Files(dir, "*.bin").Where(f => new FileInfo(f).Length == 1 << 22).OrderByDescending(f => Path.GetFileName(f).Equals(used, StringComparison.OrdinalIgnoreCase)).FirstOrDefault(); if (f0 == null) return "PlayStation 2 games need the console's BIOS from you: put its .bin file in " + to;
                     // Its two memory cards, in the order of their slots.
-                    if (root != null) for (int i = 1; i < 3; i++) { string card = Line(ini, "Slot" + i + "_Filename"); if (card == null) continue; card = Path.Combine(root, Line(ini, "MemoryCards") ?? "memcards", card); if (File.Exists(card)) { Copy(card, Path.Combine(system, @"pcsx2\memcards\Mcd00" + i + ".ps2")); Store.Log("Memory card taken along: " + card); } }
+                    if (root != null) for (int i = 1; i < 3; i++) { string card = Line(ini, "Slot" + i + "_Filename"); if (card == null) continue; card = Path.Combine(root, Line(ini, "MemoryCards") ?? "memcards", card); if (File.Exists(card)) { Copy(card, Path.Combine(system, Ps2Core.Home, "memcards", "Mcd00" + i + ".ps2")); Store.Log("Memory card taken along: " + card); } }
                     foreach (string f in Files(dir, Path.GetFileNameWithoutExtension(f0) + ".*").Where(f => Regex.IsMatch(f, @"\.(bin|nvm|mec|rom1|rom2|erom)$", RegexOptions.IgnoreCase))) Copy(f, Path.Combine(to, Path.GetFileName(f)));
                 }
             }

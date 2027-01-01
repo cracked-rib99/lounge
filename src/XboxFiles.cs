@@ -105,7 +105,7 @@ namespace Lounge
         static Dictionary<string, string> all; static DateTime seen;      // the file and its version, such as 0160AC20020207; the fifth letter is the region
         static Dictionary<string, string> Files()
         {
-            string dir = Path.Combine(Player.SystemDir, "pcsx2", "bios"); var when = Directory.Exists(dir) ? Directory.GetLastWriteTimeUtc(dir) : DateTime.MinValue; var l = all; if (l != null && when == seen) return l; l = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            string dir = Path.Combine(Player.SystemDir, Ps2Core.Home, "bios"); var when = Directory.Exists(dir) ? Directory.GetLastWriteTimeUtc(dir) : DateTime.MinValue; var l = all; if (l != null && when == seen) return l; l = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try { if (Directory.Exists(dir)) foreach (var f in Directory.GetFiles(dir)) { if (new FileInfo(f).Length != 1 << 22) continue; var m = System.Text.RegularExpressions.Regex.Match(System.Text.Encoding.GetEncoding(28591).GetString(File.ReadAllBytes(f)), @"\d{4}[A-Z][CDZ]\d{8}"); if (m.Success) l[Path.GetFileName(f)] = m.Value; } }
             catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; Store.Log("Region: " + e.Message); }
             seen = when; return all = l;

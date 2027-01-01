@@ -8,14 +8,35 @@ using System.Text.RegularExpressions;
 
 namespace Lounge
 {
+    // The PlayStation 2 core that is built for Lounge: the usual one with faults of single games put right in it. When it is there, it is used, with a folder of its own for its memory cards, BIOS
+    // files and states, so that nothing of the usual one is touched.
+    static class Ps2Core
+    {
+        static readonly string file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "cores", "parallel_ps2_libretro.dll");
+        public static readonly bool Own = File.Exists(file); public static string Dll { get { return file; } } public const string States = "PlayStation 2, new core";
+        public static string Home { get { return Own ? @"parallel-ps2\pcsx2" : "pcsx2"; } }              // below cores\system
+        public static string System { get { return Own ? Path.Combine(Player.SystemDir, "parallel-ps2") : Player.SystemDir; } }        // what the core is told; it looks for pcsx2 in there
+        // BIOS files are taken over whenever one is missing, memory cards and states once: it reads the states of the usual core too. What that one has is only read.
+        public static void Take(Action<string, string> copy)
+        {
+            if (!Own) return; string from = Path.Combine(Player.SystemDir, "pcsx2"), to = Path.Combine(Player.SystemDir, Home); foreach (string d in new[] { "bios", "memcards" })
+            {
+                string a = Path.Combine(from, d), b = Path.Combine(to, d); if (!Directory.Exists(a) || d == "memcards" && Directory.Exists(b) && Directory.GetFiles(b).Length > 0) continue;
+                foreach (string f in Directory.GetFiles(a)) { string t = Path.Combine(b, Path.GetFileName(f)); if (!File.Exists(t)) { copy(f, t); Store.Log("PlayStation 2: " + Path.GetFileName(f) + " copied for the new core"); } }
+            }
+            string was = Path.Combine(Path.GetFullPath(Store.DataDir), "cores", "PlayStation 2"), now = Player.Folder("PlayStation 2"); if (Directory.Exists(now) && Directory.GetFiles(now).Length > 0 || !Directory.Exists(was)) return;
+            var l = Directory.GetFiles(was); foreach (string f in l) copy(f, Path.Combine(now, Path.GetFileName(f))); if (l.Length > 0) Store.Log("PlayStation 2: " + l.Length + " states copied for the new core");
+        }
+    }
+
     // The PlayStation 2 core has PCSX2's list of fixes for single games built in, as old as the core. This takes over what a newer list says, as far as the core understands
     // it: an entry with a word the core does not know stays as it was. The core reads the result from cores\system\pcsx2\resources\GameIndex.yaml.
     static class NewerFixes
     {
-        public const string Option = "pcsx2_use_external_gameindex"; const string Mark = "# Made by Lounge ", Less = " without "; const int Way = 12;
+        public const string Option = "pcsx2_use_external_gameindex"; const string Mark = "# Made by Lounge ", Less = " without "; const int Way = 13;
         static readonly object gate = new object(); static HashSet<string> newer; static DateTime read;
         public static string Raw { get { return Path.Combine(Store.DataDir, "GameIndex.yaml"); } }
-        static string Made { get { return Path.Combine(Player.SystemDir, "pcsx2", "resources", "GameIndex.yaml"); } }
+        static string Made { get { return Path.Combine(Player.SystemDir, Ps2Core.Home, "resources", "GameIndex.yaml"); } }
 
         // Does the list have something newer for this game?
         public static bool Has(Game g)
@@ -122,7 +143,7 @@ namespace Lounge
         {
             try
             {
-                if (wanted && (!File.Exists(Made) || Mine() && (!Store.Settings.AutoGames || g.State.NoAuto))) wanted = false;
+                if (wanted && (!File.Exists(Made) || Mine() && (!Store.Settings.AutoGames || g.State.NoAuto))) wanted = false; if (Ps2Core.Own) { Inside.co_set(Inside.Text(Option), Inside.Text(wanted ? "enabled" : "disabled")); Store.Log("Newer fixes " + (wanted ? "on" : "off")); return; }
                 long at = Flag(dll); if (at == 0) { if (wanted) Store.Log("Newer fixes: this core does not take them"); return; } Marshal.WriteByte((IntPtr)at, wanted ? (byte)1 : (byte)0); Store.Log("Newer fixes " + (wanted ? "on" : "off"));
             }
             catch (Exception e) { Store.Log("Newer fixes: " + e.Message); }

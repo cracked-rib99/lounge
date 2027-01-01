@@ -86,7 +86,7 @@ namespace Lounge
             if (!string.IsNullOrEmpty(g.State.SaveDir)) return deep(g.State.SaveDir); string kind = Kind(g); if (kind == null || g.Rom == null) return new string[0];
             if (kind == "lounge")
             {
-                string dir = Player.Folder(g.Platform); if (g.Platform == "PlayStation 2") return new[] { 1, 2 }.Select(i => Path.Combine(Player.SystemDir, @"pcsx2\memcards\Mcd00" + i + ".ps2")).Where(File.Exists);
+                string dir = Player.Folder(g.Platform); if (g.Platform == "PlayStation 2") return new[] { 1, 2 }.Select(i => Path.Combine(Player.SystemDir, Ps2Core.Home, "memcards", "Mcd00" + i + ".ps2")).Where(File.Exists);
                 if (g.Platform == "PSP") return deep(Path.Combine(dir, @"PSP\SAVEDATA")).Where(f => File.GetLastWriteTimeUtc(f) >= since).Select(Path.GetDirectoryName).Distinct().SelectMany(d => Directory.GetFiles(d));
                 if (g.Platform == "GameCube") { string id = GameCube(g.Rom); return id == null ? new string[0] : deep(Path.Combine(dir, @"User\GC")).Where(f => f.EndsWith(".gci", StringComparison.OrdinalIgnoreCase) && Path.GetFileName(f).IndexOf("-" + id + "-", StringComparison.OrdinalIgnoreCase) >= 0); }
                 return SaveShelf.Endings.Select(x => Path.Combine(dir, Path.GetFileNameWithoutExtension(g.Rom) + x)).Where(File.Exists);

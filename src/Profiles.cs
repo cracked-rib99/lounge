@@ -24,7 +24,7 @@ namespace Lounge
         static readonly Lazy<Fix[]> all = new Lazy<Fix[]>(() => { using (var r = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("profiles.txt"))) return Read(r.ReadToEnd()); });
         static Fix[] Read(string t)
         {
-            return t.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l != "" && l[0] != '#').Select(l => l.Split('\t')).Select(p => new Fix { Platform = p[0], What = p[2], Name = p[3], Why = p[4],
+            return t.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l != "" && l[0] != '#').Select(l => l.Split('\t')).Where(p => p.Length < 6 || !Ps2Core.Own).Select(p => new Fix { Platform = p[0], What = p[2], Name = p[3], Why = p[4],
                 Serials = new HashSet<string>(p[1][0] == '~' ? new string[0] : p[1].Split(' ')), Named = p[1][0] == '~' ? new Regex(p[1].Substring(1), RegexOptions.IgnoreCase) : null }).ToArray();
         }
         static readonly ConcurrentDictionary<string, Fix[]> seen = new ConcurrentDictionary<string, Fix[]>();
