@@ -40,6 +40,11 @@ PlayStation 2	SLUS-21426 SLES-54166 SLES-54167 SLES-54168	set pcsx2_renderer=par
 PlayStation 2	SLUS-21426 SLES-54166 SLES-54167 SLES-54168	set pcsx2_ee_cycle_skip=Moderate Underclock	Full speed	Skips some of the processor's work
 PlayStation 2	SLUS-21376 SLES-53886 SLES-54030 SLAJ-25078 SLPM-66354	set pcsx2_renderer=paraLLEl-GS	Exact picture	No pale patches with hard edges
 PlayStation 2	SCUS-97362 SCUS-97620 SCES-54794	set pcsx2_renderer=paraLLEl-GS	Exact picture	Clothes look right again
+PlayStation 2	SLUS-21808 SLES-55248 SLES-55249	set pcsx2_renderer=paraLLEl-GS	Exact picture	Sunlight on the ground, whole picture, and far smoother
+PlayStation 2	SLUS-21808 SLES-55248 SLES-55249	set pcsx2_ee_cycle_skip=Mild Underclock	Full speed	Skips a little of the processor's work
+PlayStation 2	SLUS-21808 SLES-55248 SLES-55249	own finest	Finer lines	Twice the detail from top to bottom
+PlayStation 2	SLUS-20409 SLES-51128	set pcsx2_renderer=paraLLEl-GS	Exact picture	No stray lines in the menus
+PlayStation 2	SLUS-20409 SLES-51128	own finest	Finer lines	Twice the detail from top to bottom
 PlayStation 2	SCUS-97584	set pcsx2_renderer=paraLLEl-GS	Exact picture	Clothes look right again
 PlayStation 2	SLUS-20857 SLES-52718 SLUS-29124	set pcsx2_renderer=paraLLEl-GS	Exact picture	No steps and double edges in the blur
 PlayStation 2	SLUS-21282 SLES-53553 SLED-53673 SLED-53681 SLUS-29167 SLUS-29168	set pcsx2_renderer=paraLLEl-GS	Exact picture	Light on the walls, no stray white dashes
