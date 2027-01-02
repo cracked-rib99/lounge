@@ -218,6 +218,7 @@ Lounge stands on the work of others. Thank you to:
 - [PCSX2](https://github.com/PCSX2/pcsx2) and [DuckStation](https://github.com/stenzek/duckstation), for their lists of the best settings for each game. Lounge fetches them from their projects and does not contain them.
 
 **Built into Lounge**
+- Declarations from [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) by The Khronos Group and from libretro's `libretro_vulkan.h` by the RetroArch team (MIT licence, in `native\vk.h`).
 - [rcheevos](https://github.com/RetroAchievements/rcheevos) by RetroAchievements (MIT licence, `native\rcheevos\LICENSE`).
 - [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) by Xintao Wang, the network behind AI HUD (BSD 3-Clause licence, `model\LICENSE.txt`).
 - [ArtCNN](https://github.com/Artoriuz/ArtCNN) by João Chrisóstomo, the network that cleans the exact picture of PlayStation 2 games (MIT licence, `model\ArtCNN.LICENSE.txt`).

@@ -49,7 +49,7 @@ namespace Lounge
         public Func<string, string> Want;                             // the chosen value of an option, or null
         public Action Poll; public Func<bool> Go; public Action<string> Ended;      // Ended: null, or what went wrong. On the core's thread
         public Action Loaded, Each, Rested, Leaving, Restarted; public Func<byte[]> Aside; public Func<byte[], bool> Ready, Quiet; public Action<byte[]> Astate; public int Port; public bool Stays, Ear;       // for the achievements: a game is there, after each frame, while it rests, before it goes; and what is kept beside a state. Port: the kind of controller. Stays: the core cannot be unloaded, it would wait for itself forever
-        public string Wipe; public bool Patient; public Action<string> Tell; public volatile bool Fast, Changed, BetterHud, Sharper, FarPlain, Cleaner; public int Watched; public double Aspect = 4 / 3.0; public double Fps; public long Frames; public double Rate, Fill;
+        public string Wipe; public bool Patient, Eased; public Action<string> Tell; public volatile bool Fast, Changed, BetterHud, Sharper, FarPlain, Cleaner; public int Watched; public double Aspect = 4 / 3.0; public double Fps; public long Frames; public double Rate, Fill;
         // The latest picture: in Picture, or on the graphics card when Hard. Then it is TexWide by TexHigh there, and Wide by High of it are used.
         public readonly object Gate = new object(); public byte[] Picture = new byte[0]; public int Wide, High, Pitch, Fresh; public PixelFormat Format = PixelFormats.Bgr555; public volatile bool Hard; public IntPtr View; public int TexWide, TexHigh; public bool Flip;
 
@@ -112,7 +112,7 @@ namespace Lounge
                 var g = new GameInfo { Path = Text(path) }; if (!si.Path) { var pin = GCHandle.Alloc(data, GCHandleType.Pinned); pins.Add(pin); g.Data = pin.AddrOfPinnedObject(); g.Size = (UIntPtr)data.Length; }
                 if (Before != null) Before(dll); if (!F<LoadCall>("retro_load_game")(ref g)) throw new InvalidDataException(bare ? "Protected disc: " + Path.GetFileNameWithoutExtension(path) + ".sbi is missing" : Name + " cannot play this file"); open = true;
                 var port = F<PortCall>("retro_set_controller_port_device"); if (Port != 0) { port(0, (uint)Port); port(1, (uint)Port); }
-                AvInfo av; F<AvCall>("retro_get_system_av_info")(out av); heavy = Inside.co_begin(ref av) != 0; New(av, true); if (Rate <= 0) Rate = 44100; run = At_("retro_run"); LoadSave();
+                AvInfo av; F<AvCall>("retro_get_system_av_info")(out av); int drawn = Inside.co_begin(ref av); if (drawn < 0) throw new InvalidDataException("The graphics card did not take this game. Please start it once more"); heavy = drawn != 0; New(av, true); if (Rate <= 0) Rate = 44100; run = At_("retro_run"); LoadSave();
                 Speaker.Mute = false; speaker = new Speaker((int)Math.Round(Rate), Silent, Patient); told = true; if (Loaded != null) Loaded(); ahead.Start(path); ready(null); Loop(); Flush(); Store.Log("Played " + Pace); if (Tell != null) Tell("Whole session: " + Pace); return null;
             }
             catch (Exception e)
@@ -162,6 +162,15 @@ namespace Lounge
             var c = Choices.FirstOrDefault(x => x.Key == Wipe); if (c == null || c.Values.Length < 2) { Wipe = null; return; } string want = Want == null ? null : Want(c.Key); if (want == null || !c.Values.Contains(want)) want = c.Values[0];
             wipeOff = !wipeOff; Inside.co_set(Inside.Text(c.Key), Inside.Text(wipeOff ? c.Values.First(x => x != want) : want));
         }
+        // A patient game that a heavy scene keeps behind (Call of Duty 3 in a battle) skips a little of the console's work for as long as that lasts: it draws fewer new pictures then, but its sound and its speed hold.
+        // Always on, the same makes it uneven in every quiet place. Each change holds the game up for a tenth of a second, so it needs a good reason, and ends only when the scene is clearly a light one. Not in the first seconds, which are always slow. busy: how long the last hundred or so pictures took.
+        const string Skip = "pcsx2_ee_cycle_skip", Little = "Mild Underclock"; double busy; int tired, rested, easing; bool mayEase;
+        void Ease(double took, double late)
+        {
+            if (Frames < 240) { mayEase = Patient && Choices.Any(c => c.Key == Skip && c.Values.Contains(Little) && (Want == null ? null : Want(Skip)) != Little && (Want == null || Want(Skip) == null || Want(Skip) == c.Values[0])); return; } if (!mayEase) return; busy += (took - busy) * .01;
+            if (!Eased) { tired = Fill < .06 && late > .02 ? tired + 9 : late > .05 ? tired + 1 : Math.Max(0, tired - 1); if (tired > 45) { Eased = true; rested = 0; tired = 0; easing++; Inside.co_set(Inside.Text(Skip), Inside.Text(Little)); } }
+            else { rested = busy * Fps < .6 ? rested + 1 : 0; tired++; if (tired > 600 << Math.Min(easing, 4) && rested > 240) { Eased = false; tired = 0; Inside.co_set(Inside.Text(Skip), Inside.Text("disabled")); } }
+        }
         void Take(Inside.Picture p)
         {
             bool read = p.Hard != 0 && (Screen == null || Screen.Failed);
@@ -202,7 +211,7 @@ namespace Lounge
         readonly Even even = new Even();
         void Loop()
         {
-            long behind = 0, thin = 0, blocked = 0; double showing = 0, seen = 0; var part = new double[7];      // part, of this half minute: pictures, work, the longest, too slow, late on the screen; and how many were left out before
+            long behind = 0, thin = 0, blocked = 0, eased = 0; double showing = 0, seen = 0; var part = new double[7];      // part, of this half minute: pictures, work, the longest, too slow, late on the screen; and how many were left out before
             var clock = Stopwatch.StartNew(); double next = 0, tick = Stopwatch.Frequency, last = 0, apart = -1; long saved = 0, step = 0, late = 0, free = 0, slow = 0; bool ran = false; var gaps = new List<double>(); double hz = 0, work = 0; bool never = Ear; int ease = 0;
             while (!stop)
             {
@@ -226,6 +235,7 @@ namespace Lounge
                 double fill = Fill = speaker.Write(sound, sounds, along ? Fps * every / hz : 1, along);
                 // By the clock, a picture shown as soon as it is done comes early after little work and late after much: even at full speed that looks like stutter. So each waits until the same moment of its turn.
                 // The turn counts from when it was due, not from when it began: a game that needs much for one picture and little for the next makes up for the first with the second, and must not wait then.
+                if (Patient && go && !Fast) { Ease(took, now - due); if (Eased) eased++; }
                 if (!along && !Fast && !Ear && go) { double at = due + even.After(clock.ElapsedTicks / tick - due, 1 / Fps), t; while ((t = clock.ElapsedTicks / tick) < at && !stop) if (at - t > .002) Thread.Sleep(1); else Thread.SpinWait(40); }
                 if (Screen != null) Screen.Hurry = !along && go && Frames > 200 && (now - due > .02 || fill < .012); if (!along && go && Frames > 200) { if (now - due > .02) behind++; if (fill < .012) thin++; } double began = clock.ElapsedTicks / tick;
                 if (Screen != null && !Screen.Show(this, along ? every : 0)) { if (Inside.co_lost() != 0) throw new InvalidDataException("The graphics driver was restarted"); if (along) { apart = now + .2; gaps.Clear(); } } if (along) next = 0; else
@@ -239,7 +249,7 @@ namespace Lounge
                 if (speaker.Fresh) { speaker.Fresh = false; next = last = 0; }      // opening the sound took a moment that need not be caught up
             }
             Half(part, step + free, true);
-            Pace = Fps.ToString("0.00") + " frames a second on " + hz.ToString("0.##") + " Hz: " + step + " in step, " + late + " of them late, " + free + " by the clock, " + (work * 1000 / Math.Max(1, step + free)).ToString("0.0") + " ms of work each, one in a hundred over " + Over(.01) + ", " + slow + " took too long, " + (Screen == null ? 0 : Screen.Left) + " not shown (behind " + behind + ", little sound " + thin + "), " + (showing * 1000 / Math.Max(1, step + free)).ToString("0.0") + " ms to show one, " + blocked + " over 4, sound ran dry " + speaker.Dry + " times, " + (given * Fps / Math.Max(1, Frames)).ToString("0") + " of " + Rate.ToString("0") + " samples a second, " + most + " at most, none in " + silent + " frames, " + Wide + " x " + High + (Hard ? " on the card" : "");
+            Pace = Fps.ToString("0.00") + " frames a second on " + hz.ToString("0.##") + " Hz: " + step + " in step, " + late + " of them late, " + free + " by the clock, " + (work * 1000 / Math.Max(1, step + free)).ToString("0.0") + " ms of work each, one in a hundred over " + Over(.01) + ", " + slow + " took too long, " + (Screen == null ? 0 : Screen.Left) + " not shown (behind " + behind + ", little sound " + thin + "), " + (showing * 1000 / Math.Max(1, step + free)).ToString("0.0") + " ms to show one, " + blocked + " over 4, helped " + easing + " times for " + eased + " pictures, sound ran dry " + speaker.Dry + " times, " + (given * Fps / Math.Max(1, Frames)).ToString("0") + " of " + Rate.ToString("0") + " samples a second, " + most + " at most, none in " + silent + " frames, " + Wide + " x " + High + (Hard ? " on the card" : "");
         }
 
         // ---- what the core says and asks, see native\core.c
@@ -254,7 +264,7 @@ namespace Lounge
             }
             catch (Exception e) { Store.Log("Core: " + e.Message); return 0; }
         }
-        void Values() { foreach (var c in Choices) { string want = Want == null ? null : Want(c.Key); Inside.co_set(Inside.Text(c.Key), Inside.Text(want != null && c.Values.Contains(want) ? want : c.Values[0])); } }
+        void Values() { foreach (var c in Choices) { string want = Want == null ? null : Want(c.Key); Inside.co_set(Inside.Text(c.Key), Inside.Text(want != null && c.Values.Contains(want) ? want : c.Values[0])); } if (Eased) Inside.co_set(Inside.Text(Skip), Inside.Text(Little)); }
 
         // ---- memory, for the achievements
         public IntPtr MemoryData { get { return At_("retro_get_memory_data"); } } public IntPtr MemorySize { get { return At_("retro_get_memory_size"); } }

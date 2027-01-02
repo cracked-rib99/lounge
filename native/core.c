@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "libretro.h"
+#include "vk.h"
 #include "hud.h"
 #undef OUT
 #define OUT __declspec(dllexport)
@@ -276,6 +277,116 @@ static void take_d12(unsigned w, unsigned h)
   go = (ID3D12CommandList *)list12; ID3D12CommandQueue_ExecuteCommandLists(queue12, 1, &go); way[n].n = ++reached; ID3D12CommandQueue_Signal(queue12, gate, reached); ID3D11DeviceContext4_Wait(ctx4, fence, reached);
   front = n; pic.hard = 1; pic.view = three[n].view; pic.wide = pic.tex_wide = (int)w; pic.high = pic.tex_high = (int)h; pic.flip = 0; pic.fresh++;
 }
+/* ---- Vulkan, for the exact renderer of the PS2 core where the card has it: a game that sends the card thousands of small jobs for one picture costs the processor much less there than with Direct3D 12.
+   The core makes its device through Lounge, and each finished picture is copied into one of the three textures that Direct3D 11 knows too. The card itself keeps the two in step, by a fence that both know. */
+#define VKF(X) X(DestroyInstance) X(EnumeratePhysicalDevices) X(GetPhysicalDeviceProperties2) X(EnumerateDeviceExtensionProperties) X(CreateDevice) X(GetDeviceProcAddr) X(GetPhysicalDeviceMemoryProperties)
+#define VKD(X) X(DestroyDevice) X(DeviceWaitIdle) X(CreateCommandPool) X(DestroyCommandPool) X(AllocateCommandBuffers) X(BeginCommandBuffer) X(EndCommandBuffer) X(CmdPipelineBarrier) X(CmdCopyImage) X(QueueSubmit) X(CreateFence) X(DestroyFence) X(WaitForFences) X(ResetFences) \
+  X(CreateSemaphore) X(DestroySemaphore) X(ImportSemaphoreWin32HandleKHR) X(CreateImage) X(DestroyImage) X(AllocateMemory) X(FreeMemory) X(BindImageMemory) X(GetImageMemoryRequirements) X(GetMemoryWin32HandlePropertiesKHR)
+#define VKP(n) static PFN_vk##n v##n;
+VKF(VKP) VKD(VKP)
+#undef VKP
+static struct retro_hw_render_interface_vulkan facevk; static struct retro_hw_render_context_negotiation_interface_vulkan talk; static int talks; static PFN_vkGetInstanceProcAddr vkfind; static PFN_vkCreateInstance vkmake; static VkInstance vki; static VkPhysicalDevice vkg; static VkDevice vkd; static VkQueue vkq; static uint32_t vkf;
+static VkCommandPool vkpool; static VkSemaphore vksem; static struct { VkCommandBuffer cmd; VkFence done; int used; VkImage img; VkDeviceMemory mem; } vkw[3]; static int vkat; static const struct retro_vulkan_image *vkgiven; static CRITICAL_SECTION vklock; static int vklocks; static volatile LONG vklost;
+static void vk_lock(void *h) { (void)h; EnterCriticalSection(&vklock); } static void vk_unlock(void *h) { (void)h; LeaveCriticalSection(&vklock); }
+static void vk_wait(int n) { if (vkw[n].used && vWaitForFences(vkd, 1, &vkw[n].done, VK_TRUE, 2000000000ull) == VK_ERROR_DEVICE_LOST) vklost = 1; }
+static void vk_forget(void)
+{
+  int i; if (!vkd) return; for (i = 0; i < 3; i++) { vk_wait(i); if (vkw[i].img) vDestroyImage(vkd, vkw[i].img, NULL); if (vkw[i].mem) vFreeMemory(vkd, vkw[i].mem, NULL); vkw[i].img = VK_NULL_HANDLE; vkw[i].mem = VK_NULL_HANDLE; DROP(three[i].view); DROP(three[i].tex); }
+  DROP(stage); shares = front = 0; memset(&texd, 0, sizeof texd); pic.view = NULL; pic.hard = 0;
+}
+static void vk_close(void)
+{
+  int i; if (vkd) { vk_lock(NULL); vDeviceWaitIdle(vkd); vk_unlock(NULL); vk_forget(); for (i = 0; i < 3; i++) if (vkw[i].done) vDestroyFence(vkd, vkw[i].done, NULL); if (vksem) vDestroySemaphore(vkd, vksem, NULL); if (vkpool) vDestroyCommandPool(vkd, vkpool, NULL); vDestroyDevice(vkd, NULL); }
+  if (vki) vDestroyInstance(vki, NULL); memset(vkw, 0, sizeof vkw); vksem = VK_NULL_HANDLE; vkpool = VK_NULL_HANDLE; vkd = NULL; vki = NULL; vkg = NULL; vkgiven = NULL; vkat = 0; vklost = 0; talks = 0; DROP(fence); DROP(ctx4); reached = 0;
+}
+/* The card that Direct3D draws with, if Vulkan knows it and can share with Direct3D. */
+static VkPhysicalDevice vk_same(VkInstance in)
+{
+  VkPhysicalDevice all[16], got = VK_NULL_HANDLE; uint32_t n = 16, i, k, m; IDXGIDevice *d = NULL; IDXGIAdapter *a = NULL; DXGI_ADAPTER_DESC s; int ok = 0;
+  if (SUCCEEDED(ID3D11Device_QueryInterface(dev, &IID_IDXGIDevice, (void **)&d)) && SUCCEEDED(IDXGIDevice_GetAdapter(d, &a)) && SUCCEEDED(IDXGIAdapter_GetDesc(a, &s))) ok = 1; DROP(a); DROP(d); if (!ok || vEnumeratePhysicalDevices(in, &n, all) < 0) return got;
+  for (i = 0; i < n && !got; i++)
+  {
+    VkPhysicalDeviceIDProperties id; VkPhysicalDeviceProperties2 p; VkExtensionProperties *e; int have = 0; memset(&id, 0, sizeof id); memset(&p, 0, sizeof p); id.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES; p.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2; p.pNext = &id; vGetPhysicalDeviceProperties2(all[i], &p);
+    if (!id.deviceLUIDValid || memcmp(id.deviceLUID, &s.AdapterLuid, 8) || p.properties.apiVersion < VK_API_VERSION_1_3) continue; m = 0; vEnumerateDeviceExtensionProperties(all[i], NULL, &m, NULL); e = (VkExtensionProperties *)malloc((m + 1) * sizeof *e); if (!e) continue; vEnumerateDeviceExtensionProperties(all[i], NULL, &m, e);
+    for (k = 0; k < m; k++) have |= !strcmp(e[k].extensionName, "VK_KHR_external_memory_win32") ? 1 : !strcmp(e[k].extensionName, "VK_KHR_external_semaphore_win32") ? 2 : 0; free(e); if (have == 3) got = all[i];
+  }
+  return got;
+}
+static int vk_first(VkInstance in)
+{
+#define VKP(n) if (!(v##n = (PFN_vk##n)(void *)vkfind(in, "vk" #n))) return 0;
+  VKF(VKP) return 1;
+#undef VKP
+}
+/* Asked before the core settles on Vulkan: later there is no way back to Direct3D 12. */
+static int vk_known;
+static int vk_can(void)
+{ VkApplicationInfo a; VkInstanceCreateInfo c; VkInstance in = NULL; HMODULE m; if (!card()) return 0; if (vk_known) return vk_known > 0; vk_known = -1; if (!(m = LoadLibraryW(L"vulkan-1.dll")) || !(vkfind = (PFN_vkGetInstanceProcAddr)(void *)GetProcAddress(m, "vkGetInstanceProcAddr")) || !(vkmake = (PFN_vkCreateInstance)(void *)vkfind(NULL, "vkCreateInstance"))) return 0;
+  memset(&a, 0, sizeof a); memset(&c, 0, sizeof c); a.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO; a.apiVersion = VK_API_VERSION_1_3; c.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO; c.pApplicationInfo = &a; if (vkmake(&c, NULL, &in) != VK_SUCCESS) return 0;
+  if (vk_first(in) && vk_same(in)) vk_known = 1; if (vDestroyInstance) vDestroyInstance(in, NULL); return vk_known > 0;
+}
+static VkInstance vk_instance(void *o, const VkInstanceCreateInfo *c) { VkInstance in = NULL; (void)o; return vkmake(c, NULL, &in) == VK_SUCCESS ? in : NULL; }
+static VkDevice vk_device(VkPhysicalDevice g, void *o, const VkDeviceCreateInfo *c)
+{
+  static const char *const more[2] = { "VK_KHR_external_memory_win32", "VK_KHR_external_semaphore_win32" }; VkDeviceCreateInfo d = *c; const char **names = (const char **)malloc((c->enabledExtensionCount + 2) * sizeof *names); uint32_t i, n = c->enabledExtensionCount; int k; VkDevice r = NULL; VkResult e; (void)o; if (!names) return NULL;
+  for (i = 0; i < n; i++) names[i] = c->ppEnabledExtensionNames[i]; for (k = 0; k < 2; k++) { for (i = 0; i < c->enabledExtensionCount && strcmp(names[i], more[k]); i++) { } if (i == c->enabledExtensionCount) names[n++] = more[k]; }
+  d.enabledExtensionCount = n; d.ppEnabledExtensionNames = names; e = vCreateDevice(g, &d, NULL, &r); free((void *)names); if (e != VK_SUCCESS) { note("Vulkan: no device (%d)", (int)e); return NULL; } return r;
+}
+static void vk_given(void *h, const struct retro_vulkan_image *i, uint32_t n, const VkSemaphore *s, uint32_t f) { (void)h; (void)n; (void)s; (void)f; vkgiven = i; }
+static uint32_t vk_index(void *h) { (void)h; return (uint32_t)vkat; } static uint32_t vk_mask(void *h) { (void)h; return 7; } static void vk_turn(void *h) { (void)h; vk_wait(vkat); }
+static void vk_cmds(void *h, uint32_t n, const VkCommandBuffer *c) { (void)h; (void)n; (void)c; } static void vk_signal(void *h, VkSemaphore s) { (void)h; (void)s; }
+static int vk_open(void)
+{
+  struct retro_vulkan_context c; ID3D11Device5 *d5 = NULL; HANDLE f = NULL; HRESULT e; int i; VkCommandPoolCreateInfo p; VkCommandBufferAllocateInfo a; VkFenceCreateInfo fc; VkSemaphoreCreateInfo s; VkImportSemaphoreWin32HandleInfoKHR im; VkResult r = VK_SUCCESS; const char *at = "instance"; if (!vklocks) { InitializeCriticalSection(&vklock); vklocks = 1; }
+  if (!talks || talk.interface_version < 2 || !talk.create_instance || !talk.create_device2) goto bad; vki = talk.create_instance(vkfind, talk.get_application_info ? talk.get_application_info() : NULL, vk_instance, NULL); if (!vki || !vk_first(vki)) goto bad;
+  at = "card"; if (!(vkg = vk_same(vki))) goto bad; at = "device"; memset(&c, 0, sizeof c); if (!talk.create_device2(&c, vki, vkg, VK_NULL_HANDLE, vkfind, vk_device, NULL)) goto bad; vkd = c.device; vkq = c.queue; vkf = c.queue_family_index;
+  at = "functions";
+#define VKP(n) if (!(v##n = (PFN_vk##n)(void *)vGetDeviceProcAddr(vkd, "vk" #n))) goto bad;
+  VKD(VKP)
+#undef VKP
+  at = "commands"; memset(&p, 0, sizeof p); p.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO; p.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT; p.queueFamilyIndex = vkf; if ((r = vCreateCommandPool(vkd, &p, NULL, &vkpool)) != VK_SUCCESS) goto bad; memset(&fc, 0, sizeof fc); fc.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+  memset(&a, 0, sizeof a); a.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO; a.commandPool = vkpool; a.commandBufferCount = 1; for (i = 0; i < 3; i++) if ((r = vAllocateCommandBuffers(vkd, &a, &vkw[i].cmd)) != VK_SUCCESS || (r = vCreateFence(vkd, &fc, NULL, &vkw[i].done)) != VK_SUCCESS) goto bad;
+  at = "shared fence"; if (FAILED(e = ID3D11Device_QueryInterface(dev, &IID_ID3D11Device5, (void **)&d5)) || FAILED(e = ID3D11DeviceContext_QueryInterface(ctx, &IID_ID3D11DeviceContext4, (void **)&ctx4)) || FAILED(e = ID3D11Device5_CreateFence(d5, 0, D3D11_FENCE_FLAG_SHARED, &IID_ID3D11Fence, (void **)&fence)) || FAILED(e = ID3D11Fence_CreateSharedHandle(fence, NULL, GENERIC_ALL, NULL, &f))) { r = (VkResult)e; goto bad; }
+  memset(&s, 0, sizeof s); s.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO; if ((r = vCreateSemaphore(vkd, &s, NULL, &vksem)) != VK_SUCCESS) goto bad; memset(&im, 0, sizeof im); im.sType = VK_STRUCTURE_TYPE_IMPORT_SEMAPHORE_WIN32_HANDLE_INFO_KHR; im.semaphore = vksem; im.handleType = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_D3D12_FENCE_BIT; im.handle = f; if ((r = vImportSemaphoreWin32HandleKHR(vkd, &im)) != VK_SUCCESS) goto bad; CloseHandle(f); DROP(d5);
+  memset(&facevk, 0, sizeof facevk); facevk.interface_type = RETRO_HW_RENDER_INTERFACE_VULKAN; facevk.interface_version = RETRO_HW_RENDER_INTERFACE_VULKAN_VERSION; facevk.handle = &facevk; facevk.instance = vki; facevk.gpu = c.gpu; facevk.device = vkd; facevk.get_device_proc_addr = vGetDeviceProcAddr; facevk.get_instance_proc_addr = vkfind; facevk.queue = vkq; facevk.queue_index = vkf;
+  facevk.set_image = vk_given; facevk.get_sync_index = vk_index; facevk.get_sync_index_mask = vk_mask; facevk.set_command_buffers = vk_cmds; facevk.wait_sync_index = vk_turn; facevk.lock_queue = vk_lock; facevk.unlock_queue = vk_unlock; facevk.set_signal_semaphore = vk_signal; note("Vulkan for the core"); return 1;
+bad: note("Vulkan: no %s (%d)", at, (int)r); vk_known = -1; DROP(d5); if (f) CloseHandle(f); vk_close(); return 0;
+}
+static int vk_size(unsigned w, unsigned h)
+{
+  int i; HRESULT e = S_OK; VkResult r = VK_SUCCESS; if (shares && texd.Width == w && texd.Height == h) return 1; vk_forget();
+  texd.Width = w; texd.Height = h; texd.MipLevels = texd.ArraySize = 1; texd.Format = DXGI_FORMAT_R8G8B8A8_UNORM; texd.SampleDesc.Count = 1; texd.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET; texd.MiscFlags = D3D11_RESOURCE_MISC_SHARED | D3D11_RESOURCE_MISC_SHARED_NTHANDLE;
+  for (i = 0; i < 3 && SUCCEEDED(e) && r == VK_SUCCESS; i++)
+  {
+    IDXGIResource1 *x = NULL; HANDLE m = NULL; VkExternalMemoryImageCreateInfo ex; VkImageCreateInfo c; VkMemoryRequirements q; VkMemoryWin32HandlePropertiesKHR hp; VkImportMemoryWin32HandleInfoKHR im; VkMemoryDedicatedAllocateInfo de; VkMemoryAllocateInfo al; VkPhysicalDeviceMemoryProperties mp; uint32_t t, bits, best = 99;
+    if (SUCCEEDED(e = ID3D11Device_CreateTexture2D(dev, &texd, NULL, &three[i].tex)) && SUCCEEDED(e = ID3D11Device_CreateShaderResourceView(dev, (ID3D11Resource *)three[i].tex, NULL, &three[i].view)) && SUCCEEDED(e = ID3D11Texture2D_QueryInterface(three[i].tex, &IID_IDXGIResource1, (void **)&x))) e = IDXGIResource1_CreateSharedHandle(x, NULL, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE, NULL, &m); DROP(x); if (FAILED(e)) break;
+    memset(&ex, 0, sizeof ex); ex.sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO; ex.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT; memset(&c, 0, sizeof c); c.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO; c.pNext = &ex; c.imageType = VK_IMAGE_TYPE_2D; c.format = VK_FORMAT_R8G8B8A8_UNORM; c.extent.width = w; c.extent.height = h; c.extent.depth = 1; c.mipLevels = c.arrayLayers = 1;
+    c.samples = VK_SAMPLE_COUNT_1_BIT; c.tiling = VK_IMAGE_TILING_OPTIMAL; c.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT; c.sharingMode = VK_SHARING_MODE_EXCLUSIVE; r = vCreateImage(vkd, &c, NULL, &vkw[i].img);
+    if (r == VK_SUCCESS)
+    {
+      vGetImageMemoryRequirements(vkd, vkw[i].img, &q); memset(&hp, 0, sizeof hp); hp.sType = VK_STRUCTURE_TYPE_MEMORY_WIN32_HANDLE_PROPERTIES_KHR; bits = q.memoryTypeBits; if (vGetMemoryWin32HandlePropertiesKHR(vkd, VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT, m, &hp) == VK_SUCCESS && (bits & hp.memoryTypeBits)) bits &= hp.memoryTypeBits;
+      vGetPhysicalDeviceMemoryProperties(vkg, &mp); for (t = 0; t < mp.memoryTypeCount; t++) if (bits >> t & 1) { if (best == 99) best = t; if (mp.memoryTypes[t].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) { best = t; break; } }
+      memset(&im, 0, sizeof im); im.sType = VK_STRUCTURE_TYPE_IMPORT_MEMORY_WIN32_HANDLE_INFO_KHR; im.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT; im.handle = m; memset(&de, 0, sizeof de); de.sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO; de.pNext = &im; de.image = vkw[i].img;
+      memset(&al, 0, sizeof al); al.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO; al.pNext = &de; al.allocationSize = q.size; al.memoryTypeIndex = best; r = best == 99 ? VK_ERROR_FEATURE_NOT_PRESENT : vAllocateMemory(vkd, &al, NULL, &vkw[i].mem); if (r == VK_SUCCESS) r = vBindImageMemory(vkd, vkw[i].img, vkw[i].mem, 0);
+    }
+    if (m) CloseHandle(m);
+  }
+  if (FAILED(e) || r != VK_SUCCESS) { note("Vulkan: no picture of %u x %u: 0x%08X, %d", w, h, (unsigned)e, (int)r); vk_forget(); return 0; } ID3D11DeviceContext_Flush(ctx); shares = 3; note("Vulkan: pictures of %u x %u", w, h); return 1;
+}
+static void take_vk(unsigned w, unsigned h)
+{
+  VkCommandBufferBeginInfo b; VkImageMemoryBarrier m[2]; VkImageCopy c; VkD3D12FenceSubmitInfoKHR v; VkSubmitInfo s; VkResult r; int n = vkat, i; uint64_t to; if (!vkgiven || !vkd || vklost || !vk_size(w, h)) return; vk_wait(n); vResetFences(vkd, 1, &vkw[n].done); vkw[n].used = 0;
+  memset(&b, 0, sizeof b); b.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO; b.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT; if (vBeginCommandBuffer(vkw[n].cmd, &b) != VK_SUCCESS) return; memset(m, 0, sizeof m);
+  for (i = 0; i < 2; i++) { m[i].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER; m[i].srcQueueFamilyIndex = m[i].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED; m[i].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; m[i].subresourceRange.levelCount = m[i].subresourceRange.layerCount = 1; }
+  m[0].image = vkgiven->create_info.image; m[0].oldLayout = vkgiven->image_layout; m[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL; m[0].srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT; m[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT; m[1].image = vkw[n].img; m[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED; m[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; m[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+  vCmdPipelineBarrier(vkw[n].cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 2, m); memset(&c, 0, sizeof c); c.srcSubresource.aspectMask = c.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; c.srcSubresource.layerCount = c.dstSubresource.layerCount = 1; c.extent.width = w; c.extent.height = h; c.extent.depth = 1;
+  vCmdCopyImage(vkw[n].cmd, m[0].image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, m[1].image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &c);
+  m[0].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL; m[0].newLayout = vkgiven->image_layout; m[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT; m[0].dstAccessMask = VK_ACCESS_MEMORY_READ_BIT; m[1].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL; m[1].newLayout = VK_IMAGE_LAYOUT_GENERAL; m[1].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT; m[1].dstAccessMask = 0; m[1].srcQueueFamilyIndex = vkf; m[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_EXTERNAL;
+  vCmdPipelineBarrier(vkw[n].cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, NULL, 0, NULL, 2, m); if (vEndCommandBuffer(vkw[n].cmd) != VK_SUCCESS) return;
+  to = reached + 1; memset(&v, 0, sizeof v); v.sType = VK_STRUCTURE_TYPE_D3D12_FENCE_SUBMIT_INFO_KHR; v.signalSemaphoreValuesCount = 1; v.pSignalSemaphoreValues = &to; memset(&s, 0, sizeof s); s.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO; s.pNext = &v; s.commandBufferCount = 1; s.pCommandBuffers = &vkw[n].cmd; s.signalSemaphoreCount = 1; s.pSignalSemaphores = &vksem;
+  vk_lock(NULL); r = vQueueSubmit(vkq, 1, &s, vkw[n].done); vk_unlock(NULL); if (r != VK_SUCCESS) { if (!vklost) note("Vulkan: a picture was not taken (%d)", (int)r); if (r == VK_ERROR_DEVICE_LOST) vklost = 1; return; } vkw[n].used = 1; reached = to; ID3D11DeviceContext4_Wait(ctx4, fence, reached);
+  front = n; vkat = (n + 1) % 3; pic.hard = 1; pic.view = three[n].view; pic.wide = pic.tex_wide = (int)w; pic.high = pic.tex_high = (int)h; pic.flip = 0; pic.fresh++;
+}
 static void keep_soft(const void *data, size_t n) { if (soft_size < n) { free(soft); soft = (unsigned char *)malloc(n); soft_size = soft ? n : 0; } if (soft && data) memcpy(soft, data, n); }
 static void take_gl(unsigned w, unsigned h)
 {
@@ -286,9 +397,12 @@ static void take_gl(unsigned w, unsigned h)
 }
 
 /* ---- what the core calls while it runs */
+static const char *value(const char *key);
+/* Only the exact renderer: other cores that offer Vulkan keep what they have. */
+static int vk_asks(void) { const char *r = value("pcsx2_renderer"); return r && !strcmp(r, "paraLLEl-GS") && !GetEnvironmentVariableA("LOUNGE_D3D12", NULL, 0); }
 static void video(const void *data, unsigned w, unsigned h, size_t pitch)
 {
-  if (!data || !w || !h) return; if (data == (const void *)-1) { if (hw_on == 1) take_d3d(w, h); else if (hw_on == 2) take_gl(w, h); else if (hw_on == 3) take_d12(w, h); return; }
+  if (!data || !w || !h) return; if (data == (const void *)-1) { if (hw_on == 1) take_d3d(w, h); else if (hw_on == 2) take_gl(w, h); else if (hw_on == 3) take_d12(w, h); else if (hw_on == 4) take_vk(w, h); return; }
   if (pitch > 65536 || h > 16384) return; keep_soft(NULL, pitch * h); if (!soft) return; memcpy(soft, data, pitch * (h - 1) + (size_t)w * (format == 1 ? 4 : 2)); pic.hard = 0; pic.data = soft; pic.wide = (int)w; pic.high = (int)h; pic.pitch = (int)pitch; pic.format = format; pic.fresh++;
 }
 /* Some cores send their sound from a thread of their own, also between two frames. */
@@ -323,9 +437,10 @@ static bool env(unsigned what, void *data)
     case 14:
     {
       struct hw *h = (struct hw *)data; if (!usual()) return false; if (hw_on) { note("The core wants another way of drawing in the middle of a game"); return false; } hw = *h;
-      if (h->type == 7) { if (!card()) return false; hw_on = 1; } else if (h->type == 1 || h->type == 3) { if (!gl_open()) return false; hw_on = 2; } else if (h->type == 9) { if (!d12_open()) return false; hw_on = 3; } else return false; h->framebuffer = framebuffer; h->proc = find; if (hw_on == 2 && hud_asks()) h->proc = find_hud; hw.framebuffer = framebuffer; hw.proc = h->proc; return true;
+      if (h->type == 7) { if (!card()) return false; hw_on = 1; } else if (h->type == 1 || h->type == 3) { if (!gl_open()) return false; hw_on = 2; } else if (h->type == 9) { if (!d12_open()) return false; hw_on = 3; } else if (h->type == 6) { if (!vk_asks() || !vk_can()) return false; hw_on = 4; } else return false; h->framebuffer = framebuffer; h->proc = find; if (hw_on == 2 && hud_asks()) h->proc = find_hud; hw.framebuffer = framebuffer; hw.proc = h->proc; return true;
     }
-    case 41: if (hw_on == 3) { *(const struct hw_d3d12 **)data = &face12; return true; } if (hw_on != 1) return false; *(const struct hw_d3d **)data = &face; return true;
+    case 43: { const struct retro_hw_render_context_negotiation_interface_vulkan *t = (const struct retro_hw_render_context_negotiation_interface_vulkan *)data; if (hw_on != 4 || !t || t->interface_type != RETRO_HW_RENDER_CONTEXT_NEGOTIATION_INTERFACE_VULKAN) return false; talk = *t; talks = 1; return true; }
+    case 41: if (hw_on == 4) { if (!vkd) return false; *(const struct retro_hw_render_interface_vulkan **)data = &facevk; return true; } if (hw_on == 3) { *(const struct hw_d3d12 **)data = &face12; return true; } if (hw_on != 1) return false; *(const struct hw_d3d **)data = &face; return true;
     case 15: { struct variable *v = (struct variable *)data; v->value = v->key ? value(v->key) : NULL; return v->value != NULL; }
     case 17: *(bool *)data = InterlockedExchange(&updated, 0) != 0; return true;
     case 23: *(void **)data = (void *)rumble; return true;
@@ -424,7 +539,7 @@ OUT void co_set(const char *key, const char *val)
   if (o) { was = (struct option *)calloc(1, sizeof *was); if (was) { was->value = o->value; was->next = old; old = was; } o->value = _strdup(val); } else { o = (struct option *)calloc(1, sizeof *o); if (!o) return; o->key = _strdup(key); o->value = _strdup(val); o->next = options; options = o; } InterlockedExchange(&updated, 1);
 }
 /* After retro_load_game: the largest picture, as retro_get_system_av_info gives it. */
-OUT int co_begin(const struct av *a) { av = *a; if (hw_on == 2 && !gl_size(max(a->shape.most_wide, a->shape.wide), max(a->shape.most_high, a->shape.high))) return 0; if (hw_on && hw.reset) hw.reset(); return hw_on; }
+OUT int co_begin(const struct av *a) { av = *a; if (hw_on == 4 && !vk_open()) { hw_on = 0; hw.destroy = NULL; return -1; } if (hw_on == 2 && !gl_size(max(a->shape.most_wide, a->shape.wide), max(a->shape.most_high, a->shape.high))) return 0; if (hw_on && hw.reset) hw.reset(); return hw_on; }
 OUT void co_run(void (*run)(void), int quick) { fast = quick; hud_start(); if (hw_on == 2) { gl_mine(); hud_bring(); } run(); hud_frame(); if (hw_on == 2) { gl_mine(); gl_done(); } }
 /* 0 nothing new, 1 rate and shape, 2 the shape alone */
 OUT int co_av(struct av *a) { int n = av_new; if (!n) return 0; av_new = 0; *a = av; if (hw_on == 2 && (n & 1)) gl_size(max(av.shape.most_wide, av.shape.wide), max(av.shape.most_high, av.shape.high)); return n & 1 ? 1 : 2; }
@@ -436,7 +551,7 @@ OUT int co_buzz(int port) { return buzz[port][0] | buzz[port][1] << 16; }
 OUT void co_card(void **d, void **c) { *d = hw_on ? dev : NULL; *c = hw_on ? ctx : NULL; }
 /* Lounge draws with settings of its own, so that the core finds everything as it left it. */
 OUT void co_ours(int on) { hud_quiet = on; if (!ours || !ctx1) return; if (on && !theirs) ID3D11DeviceContext1_SwapDeviceContextState(ctx1, ours, &theirs); else if (!on && theirs) { ID3D11DeviceContext1_SwapDeviceContextState(ctx1, theirs, NULL); DROP(theirs); } }
-OUT int co_lost(void) { return dev12 && hw_on == 3 && ID3D12Device_GetDeviceRemovedReason(dev12) != S_OK || dev && ID3D11Device_GetDeviceRemovedReason(dev) != S_OK; }
+OUT int co_lost(void) { return vklost || dev12 && hw_on == 3 && ID3D12Device_GetDeviceRemovedReason(dev12) != S_OK || dev && ID3D11Device_GetDeviceRemovedReason(dev) != S_OK; }
 OUT const struct retro_memory_map *co_map(void) { return map.num_descriptors ? &map : NULL; }
 OUT int co_discs(int *now) { *now = disc.index ? (int)disc.index() : 0; return disc.count ? (int)disc.count() : 0; }
 OUT int co_disc(int i) { return disc.eject && disc.set && disc.eject(true) && disc.set((unsigned)i) && disc.eject(false); }
@@ -455,6 +570,6 @@ OUT void co_end(void)
   if (hw_on && hw.destroy) hw.destroy(); hw.destroy = NULL; }
 OUT void co_close(void)
 {
-  struct option *o; hud_off(); if (hw_on == 2) gl_close(); if (hw_on == 3) d12_close(); forget(); if (ctx) { ID3D11DeviceContext_ClearState(ctx); ID3D11DeviceContext_Flush(ctx); } DROP(ours); DROP(theirs); DROP(ctx1); DROP(ctx); DROP(dev); hw_on = 0; memset(&pic, 0, sizeof pic); memory_map(NULL);
+  struct option *o; hud_off(); if (hw_on == 2) gl_close(); if (hw_on == 3) d12_close(); if (hw_on == 4) vk_close(); forget(); if (ctx) { ID3D11DeviceContext_ClearState(ctx); ID3D11DeviceContext_Flush(ctx); } DROP(ours); DROP(theirs); DROP(ctx1); DROP(ctx); DROP(dev); hw_on = 0; memset(&pic, 0, sizeof pic); memory_map(NULL);
   while ((o = options) != NULL) { options = o->next; free(o->key); free(o->value); free(o); } while ((o = old) != NULL) { old = o->next; free(o->value); free(o); } free(soft); soft = NULL; soft_size = 0;
 }
