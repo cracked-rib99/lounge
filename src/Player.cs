@@ -210,7 +210,7 @@ namespace Lounge
         // ready: null, or what went wrong. ended comes only after a start that went well.
         public void Start(Func<bool> go, Action<string> ready, Action<string> ended)
         {
-            core.Go = go; core.Ended = e => { if (Now == this) Now = null; if (!failed) ended(e); }; Now = this; core.Start(Game.Rom, Root(unit), Folder(unit.Platform), e => { failed = e != null; if (failed && Now == this) Now = null; ready(e); }, () => { string dir = Folder(unit.Platform), no = Bring.Ready(unit.Platform, Path.Combine(Cores, "system"), dir); if (no != null) throw new InvalidDataException(no); return Bring.List(Game.Rom, dir); });
+            var log = new GameLog(Game, string.Join("; ", unit.Main.Where(k => !k.Contains("bios")).Select(k => k + " = " + (Value(k, Game) ?? "usual")))); core.Tell = log.Add; core.Go = go; core.Ended = e => { if (Now == this) Now = null; if (!failed) ended(e); }; Now = this; core.Start(Game.Rom, Root(unit), Folder(unit.Platform), e => { failed = e != null; if (failed && Now == this) Now = null; ready(e); }, () => { string dir = Folder(unit.Platform), no = Bring.Ready(unit.Platform, Path.Combine(Cores, "system"), dir); if (no != null) throw new InvalidDataException(no); return Bring.List(Game.Rom, dir); });
         }
         // What was held when the game comes to the front was meant for the menu.
         public void Calm() { calm = true; }
@@ -244,7 +244,7 @@ namespace Lounge
         internal void Hold(int buttons, int ms) { pretend = buttons; Thread.Sleep(ms); pretend = -1; }       // tests
 
         // Lounge closes in the middle of a game: where it was is kept for the next time.
-        public void Close() { core.Keep(-1); core.Ended = null; core.Stop(3000); if (Now == this) Now = null; }
+        public void Close() { core.Keep(-1); core.Ended = null; core.Stop(3000); GameLog.Finish(); if (Now == this) Now = null; }
         // True when the game went on from there.
         public bool Missed;                                           // there was a place, but the core did not take it
         public bool GoOn() { string f = core.StateFile(-1); if (!File.Exists(f)) return false; bool ok = false; if (unit.File == "xemu") for (int n = 0; n < 10 && !ok && Now == this; n++) { core.RunFor(n == 0 ? 3500 : 700); ok = core.Fetch(-1); if (ok) core.RunFor(1); } else ok = core.Fetch(-1); Missed = !ok;      // the Xbox first has to be on for a while: in its first second the core crashes on a state, then it refuses one for a moment

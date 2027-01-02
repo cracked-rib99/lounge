@@ -49,7 +49,7 @@ namespace Lounge
         public Func<string, string> Want;                             // the chosen value of an option, or null
         public Action Poll; public Func<bool> Go; public Action<string> Ended;      // Ended: null, or what went wrong. On the core's thread
         public Action Loaded, Each, Rested, Leaving, Restarted; public Func<byte[]> Aside; public Func<byte[], bool> Ready, Quiet; public Action<byte[]> Astate; public int Port; public bool Stays, Ear;       // for the achievements: a game is there, after each frame, while it rests, before it goes; and what is kept beside a state. Port: the kind of controller. Stays: the core cannot be unloaded, it would wait for itself forever
-        public string Wipe; public bool Patient; public volatile bool Fast, Changed, BetterHud, Sharper, FarPlain, Cleaner; public int Watched; public double Aspect = 4 / 3.0; public double Fps; public long Frames; public double Rate, Fill;
+        public string Wipe; public bool Patient; public Action<string> Tell; public volatile bool Fast, Changed, BetterHud, Sharper, FarPlain, Cleaner; public int Watched; public double Aspect = 4 / 3.0; public double Fps; public long Frames; public double Rate, Fill;
         // The latest picture: in Picture, or on the graphics card when Hard. Then it is TexWide by TexHigh there, and Wide by High of it are used.
         public readonly object Gate = new object(); public byte[] Picture = new byte[0]; public int Wide, High, Pitch, Fresh; public PixelFormat Format = PixelFormats.Bgr555; public volatile bool Hard; public IntPtr View; public int TexWide, TexHigh; public bool Flip;
 
@@ -113,11 +113,11 @@ namespace Lounge
                 if (Before != null) Before(dll); if (!F<LoadCall>("retro_load_game")(ref g)) throw new InvalidDataException(bare ? "Protected disc: " + Path.GetFileNameWithoutExtension(path) + ".sbi is missing" : Name + " cannot play this file"); open = true;
                 var port = F<PortCall>("retro_set_controller_port_device"); if (Port != 0) { port(0, (uint)Port); port(1, (uint)Port); }
                 AvInfo av; F<AvCall>("retro_get_system_av_info")(out av); heavy = Inside.co_begin(ref av) != 0; New(av, true); if (Rate <= 0) Rate = 44100; run = At_("retro_run"); LoadSave();
-                Speaker.Mute = false; speaker = new Speaker((int)Math.Round(Rate), Silent, Patient); told = true; if (Loaded != null) Loaded(); ahead.Start(path); ready(null); Loop(); Flush(); Store.Log("Played " + Pace); return null;
+                Speaker.Mute = false; speaker = new Speaker((int)Math.Round(Rate), Silent, Patient); told = true; if (Loaded != null) Loaded(); ahead.Start(path); ready(null); Loop(); Flush(); Store.Log("Played " + Pace); if (Tell != null) Tell("Whole session: " + Pace); return null;
             }
             catch (Exception e)
             {
-                bool fine = e is InvalidDataException || e is IOException; Store.Log("Core " + Path.GetFileName(file) + ": " + e.GetType().Name + ": " + e.Message); string say = fine ? e.Message : (Name ?? "The player") + " stopped working"; if (!fine) { dll = IntPtr.Zero; Broken = true; }      // what is left of it cannot be trusted, so it stays where it is
+                bool fine = e is InvalidDataException || e is IOException; Store.Log("Core " + Path.GetFileName(file) + ": " + e.GetType().Name + ": " + e.Message); string say = fine ? e.Message : (Name ?? "The player") + " stopped working"; if (Tell != null) Tell("Stopped: " + e.GetType().Name + ": " + e.Message); if (!fine) { dll = IntPtr.Zero; Broken = true; }      // what is left of it cannot be trusted, so it stays where it is
                 if (!told) { ready(say); return say; } return say;
             }
             finally
@@ -181,6 +181,12 @@ namespace Lounge
         public Display Screen;                                        // draws in step with the screen; without it, whoever shows Picture keeps the time
         readonly int[] spread = new int[1000];                        // how many frames took how long, in tenths of a millisecond
         string Over(double part) { long all = spread.Sum(x => (long)x), n = 0; int i = spread.Length; while (i > 0 && n <= all * part) n += spread[--i]; return (i / 10.0).ToString("0.0"); }
+        int leftThen, dryThen;
+        void Half(double[] p, long all, bool end)
+        {
+            int left = Screen == null ? 0 : Screen.Left, dry = speaker.Dry; if (p[0] > 0 && Tell != null) { var at = TimeSpan.FromSeconds(all / Fps); Tell(((int)at.TotalMinutes + ":" + at.Seconds.ToString("00")).PadLeft(8) + p[0].ToString("0").PadLeft(10) + (p[1] * 1000 / p[0]).ToString("0.0").PadLeft(9) + (p[2] * 1000).ToString("0").PadLeft(9) + p[3].ToString("0").PadLeft(10) + (left - leftThen).ToString().PadLeft(10) + p[4].ToString("0").PadLeft(16) + (dry - dryThen).ToString().PadLeft(12)); }
+            leftThen = left; dryThen = dry; double keep = p[6]; Array.Clear(p, 0, p.Length); p[6] = keep;
+        }
         public string Pace = "";                                      // how it went, for the log
         // How long after its start a picture is shown: as long as nearly all of the last ones took, so that a quick game answers quickly. It grows to what is needed again and again and sinks slowly.
         // It may reach a little into the next turn, for that one is counted from when it was due and makes up for it.
@@ -196,6 +202,7 @@ namespace Lounge
         readonly Even even = new Even();
         void Loop()
         {
+            long behind = 0, thin = 0, blocked = 0; double showing = 0, seen = 0; var part = new double[7];      // part, of this half minute: pictures, work, the longest, too slow, late on the screen; and how many were left out before
             var clock = Stopwatch.StartNew(); double next = 0, tick = Stopwatch.Frequency, last = 0, apart = -1; long saved = 0, step = 0, late = 0, free = 0, slow = 0; bool ran = false; var gaps = new List<double>(); double hz = 0, work = 0; bool never = Ear; int ease = 0;
             while (!stop)
             {
@@ -220,16 +227,19 @@ namespace Lounge
                 // By the clock, a picture shown as soon as it is done comes early after little work and late after much: even at full speed that looks like stutter. So each waits until the same moment of its turn.
                 // The turn counts from when it was due, not from when it began: a game that needs much for one picture and little for the next makes up for the first with the second, and must not wait then.
                 if (!along && !Fast && !Ear && go) { double at = due + even.After(clock.ElapsedTicks / tick - due, 1 / Fps), t; while ((t = clock.ElapsedTicks / tick) < at && !stop) if (at - t > .002) Thread.Sleep(1); else Thread.SpinWait(40); }
-                if (Screen != null) Screen.Hurry = !along && go && Frames > 200 && (now - due > .007 || fill < speaker.Aim * .6);
+                if (Screen != null) Screen.Hurry = !along && go && Frames > 200 && (now - due > .012 || fill < .012); if (!along && go && Frames > 200) { if (now - due > .012) behind++; if (fill < .012) thin++; } double began = clock.ElapsedTicks / tick;
                 if (Screen != null && !Screen.Show(this, along ? every : 0)) { if (Inside.co_lost() != 0) throw new InvalidDataException("The graphics driver was restarted"); if (along) { apart = now + .2; gaps.Clear(); } } if (along) next = 0; else
                 {
                     // Ear: a turn of this core lasts until the game has drawn something, one to three pictures of the television. Only the sound that came with it tells how long that was.
-                    double turn = Ear && sounds > 0 ? sounds / 2.0 / Rate : 1 / Fps; next += turn * (1 + Math.Max(-.005, Math.Min(.005, (fill - Math.Max(speaker.Aim, turn + .02)) * .12)));
+                    double turn = Ear && sounds > 0 ? sounds / 2.0 / Rate : 1 / Fps; double over = fill - Math.Max(speaker.Aim, turn + .02); next += turn * (1 + Math.Max(-.02, Math.Min(.005, over * (over < 0 ? .4 : .12))));      // a low store of sound is filled up within seconds, or the next slow moment makes a gap
                 }
+                double drew = clock.ElapsedTicks / tick - began; showing += drew; if (drew > .004) blocked++; part[0]++; part[1] += took; if (took > part[2]) part[2] = took; if (took > times / Fps) part[3]++; int leftNow = Screen == null ? 0 : Screen.Left; if (leftNow == (int)part[6]) { double t = clock.ElapsedTicks / tick; if (seen > 0 && t - seen > 1.6 / Fps && !Fast) part[4]++; seen = t; }
+                part[6] = leftNow; if (part[0] >= Fps * 30) Half(part, step + free, false);
                 if (clock.ElapsedMilliseconds - saved > 5000) { saved = clock.ElapsedMilliseconds; Flush(); }
                 if (speaker.Fresh) { speaker.Fresh = false; next = last = 0; }      // opening the sound took a moment that need not be caught up
             }
-            Pace = Fps.ToString("0.00") + " frames a second on " + hz.ToString("0.##") + " Hz: " + step + " in step, " + late + " of them late, " + free + " by the clock, " + (work * 1000 / Math.Max(1, step + free)).ToString("0.0") + " ms of work each, one in a hundred over " + Over(.01) + ", " + slow + " took too long, " + (Screen == null ? 0 : Screen.Left) + " not shown, sound ran dry " + speaker.Dry + " times, " + (given * Fps / Math.Max(1, Frames)).ToString("0") + " of " + Rate.ToString("0") + " samples a second, " + most + " at most, none in " + silent + " frames, " + Wide + " x " + High + (Hard ? " on the card" : "");
+            Half(part, step + free, true);
+            Pace = Fps.ToString("0.00") + " frames a second on " + hz.ToString("0.##") + " Hz: " + step + " in step, " + late + " of them late, " + free + " by the clock, " + (work * 1000 / Math.Max(1, step + free)).ToString("0.0") + " ms of work each, one in a hundred over " + Over(.01) + ", " + slow + " took too long, " + (Screen == null ? 0 : Screen.Left) + " not shown (behind " + behind + ", little sound " + thin + "), " + (showing * 1000 / Math.Max(1, step + free)).ToString("0.0") + " ms to show one, " + blocked + " over 4, sound ran dry " + speaker.Dry + " times, " + (given * Fps / Math.Max(1, Frames)).ToString("0") + " of " + Rate.ToString("0") + " samples a second, " + most + " at most, none in " + silent + " frames, " + Wide + " x " + High + (Hard ? " on the card" : "");
         }
 
         // ---- what the core says and asks, see native\core.c
