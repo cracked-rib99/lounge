@@ -36,6 +36,20 @@ PlayStation 2	SLUS-20265 SLES-50539	own finest	Finer lines	Twice the detail from
 PlayStation 2	SLUS-21078 SLES-52807 SLES-52808 SLES-52809 SLES-52810	set pcsx2_renderer=paraLLEl-GS	Exact picture	No blur over everything and no pale streaks at the left edge
 PlayStation 2	SLUS-21078 SLES-52807 SLES-52808 SLES-52809 SLES-52810	set pcsx2_upscale_multiplier=2x	Full speed	2x resolution instead of 4x
 PlayStation 2	SLUS-21276 SLES-53698	set pcsx2_renderer=paraLLEl-GS	Exact picture	No double lines over everything
+PlayStation 2	SLUS-21426 SLES-54166 SLES-54167 SLES-54168	set pcsx2_renderer=paraLLEl-GS	Exact picture	No more white trees and tents in the distance
+PlayStation 2	SLUS-21426 SLES-54166 SLES-54167 SLES-54168	set pcsx2_ee_cycle_skip=Moderate Underclock	Full speed	Skips some of the processor's work
+PlayStation 2	SCUS-97584	set pcsx2_renderer=paraLLEl-GS	Exact picture	Clothes look right again
+PlayStation 2	SLUS-20857 SLES-52718 SLUS-29124	set pcsx2_renderer=paraLLEl-GS	Exact picture	No steps and double edges in the blur
+PlayStation 2	SLUS-21282 SLES-53553 SLED-53673 SLED-53681 SLUS-29167 SLUS-29168	set pcsx2_renderer=paraLLEl-GS	Exact picture	Light on the walls, no stray white dashes
+PlayStation 2	SLUS-21242 SLES-53506 SLES-53507 SLED-53512 SLED-53637 SLAJ-25066 SLUS-29153	set pcsx2_renderer=paraLLEl-GS	Exact picture	The sky has its colour and clouds again
+PlayStation 2	SLUS-20111 SLES-50804 SLES-50805 SLES-50806 SLES-50807 SLES-50808	set pcsx2_renderer=paraLLEl-GS	Exact picture	No more white floors and missing displays
+PlayStation 2	SCUS-97124 SCES-50361 SCES-50614 SCED-50614 SCPS-56003 SCUS-97170 SCUS-97171	set pcsx2_renderer=paraLLEl-GS	Exact picture	No stray lines behind Jak
+PlayStation 2	SCUS-97402 SCES-52004 SCES-52893	set pcsx2_renderer=paraLLEl-GS	Exact picture	No hard yellow patches in the clouds
+PlayStation 2	SLUS-21026 SLES-53729 SLES-53730 SLED-53731 SLUS-29117 SLUS-29152 SLUS-29172	set pcsx2_renderer=paraLLEl-GS	Exact picture	Weapon, snow and help texts are there
+PlayStation 2	SLUS-21026 SLES-53729 SLES-53730 SLED-53731 SLUS-29117 SLUS-29152 SLUS-29172	set pcsx2_ee_cycle_skip=Mild Underclock	Full speed	Skips a little of the processor's work
+PlayStation 2	SLUS-21240 SLES-53501 SLES-53502 SLES-53503 SLUS-29164	set pcsx2_ee_cycle_skip=Mild Underclock	Full speed	Skips a little of the processor's work
+PlayStation 2	SLUS-21240 SLES-53501 SLES-53502 SLES-53503 SLUS-29164	note	Dark band in the distance	The exact renderer cures it, but is far too slow here
+PlayStation 2	SCUS-21494 SLUS-21493 SLUS-21494 SLES-54321 SLES-54322 SLES-54323 SLES-54324 SLES-54402 SLES-54492 SLES-54493	note	Hard edges around neon arrows	The exact renderer cures it, but is too slow here
 PlayStation 2	SLUS-21613 SLES-54819	set pcsx2_renderer=paraLLEl-GS	Exact picture	Lights no longer shine through walls
 PlayStation 2	SLUS-21613 SLES-54819	set pcsx2_upscale_multiplier=2x	Full speed	2x resolution instead of 4x
 PlayStation 2	SLUS-21271 SLUS-21399 SLUS-29185 SLES-53556 SLES-54027 SLED-53954	set pcsx2_renderer=paraLLEl-GS	Exact picture	Lights no longer shine through walls
