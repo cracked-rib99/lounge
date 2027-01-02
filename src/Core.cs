@@ -227,7 +227,7 @@ namespace Lounge
                 // By the clock, a picture shown as soon as it is done comes early after little work and late after much: even at full speed that looks like stutter. So each waits until the same moment of its turn.
                 // The turn counts from when it was due, not from when it began: a game that needs much for one picture and little for the next makes up for the first with the second, and must not wait then.
                 if (!along && !Fast && !Ear && go) { double at = due + even.After(clock.ElapsedTicks / tick - due, 1 / Fps), t; while ((t = clock.ElapsedTicks / tick) < at && !stop) if (at - t > .002) Thread.Sleep(1); else Thread.SpinWait(40); }
-                if (Screen != null) Screen.Hurry = !along && go && Frames > 200 && (now - due > .012 || fill < .012); if (!along && go && Frames > 200) { if (now - due > .012) behind++; if (fill < .012) thin++; } double began = clock.ElapsedTicks / tick;
+                if (Screen != null) Screen.Hurry = !along && go && Frames > 200 && (now - due > .02 || fill < .012); if (!along && go && Frames > 200) { if (now - due > .02) behind++; if (fill < .012) thin++; } double began = clock.ElapsedTicks / tick;
                 if (Screen != null && !Screen.Show(this, along ? every : 0)) { if (Inside.co_lost() != 0) throw new InvalidDataException("The graphics driver was restarted"); if (along) { apart = now + .2; gaps.Clear(); } } if (along) next = 0; else
                 {
                     // Ear: a turn of this core lasts until the game has drawn something, one to three pictures of the television. Only the sound that came with it tells how long that was.
