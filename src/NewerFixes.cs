@@ -33,7 +33,7 @@ namespace Lounge
     // it: an entry with a word the core does not know stays as it was. The core reads the result from cores\system\pcsx2\resources\GameIndex.yaml.
     static class NewerFixes
     {
-        public const string Option = "pcsx2_use_external_gameindex"; const string Mark = "# Made by Lounge ", Less = " without "; const int Way = 14;
+        public const string Option = "pcsx2_use_external_gameindex"; const string Mark = "# Made by Lounge ", Less = " without "; const int Way = 15;
         static readonly object gate = new object(); static HashSet<string> newer; static DateTime read;
         public static string Raw { get { return Path.Combine(Store.DataDir, "GameIndex.yaml"); } }
         static string Made { get { return Path.Combine(Player.SystemDir, Ps2Core.Home, "resources", "GameIndex.yaml"); } }
