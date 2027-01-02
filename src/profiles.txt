@@ -32,6 +32,8 @@ PlayStation 2	SLUS-20622 SLES-51434	set pcsx2_renderer=paraLLEl-GS	Exact picture
 PlayStation 2	SLUS-20622 SLES-51434	own finest	Finer lines	Twice the detail from top to bottom
 PlayStation 2	SLUS-20265 SLES-50539	set pcsx2_renderer=paraLLEl-GS	Exact picture	As bright as on the console
 PlayStation 2	SLUS-20265 SLES-50539	own finest	Finer lines	Twice the detail from top to bottom
+PlayStation 2	SLUS-21078 SLES-52807 SLES-52808 SLES-52809 SLES-52810	set pcsx2_renderer=paraLLEl-GS	Exact picture	No blur over everything and no pale streaks at the left edge
+PlayStation 2	SLUS-21078 SLES-52807 SLES-52808 SLES-52809 SLES-52810	set pcsx2_upscale_multiplier=2x	Full speed	2x resolution instead of 4x
 PlayStation 2	SLUS-21613 SLES-54819	set pcsx2_renderer=paraLLEl-GS	Exact picture	Lights no longer shine through walls
 PlayStation 2	SLUS-21613 SLES-54819	set pcsx2_upscale_multiplier=2x	Full speed	2x resolution instead of 4x
 PlayStation 2	SLUS-21271 SLUS-21399 SLUS-29185 SLES-53556 SLES-54027 SLED-53954	set pcsx2_renderer=paraLLEl-GS	Exact picture	Lights no longer shine through walls
