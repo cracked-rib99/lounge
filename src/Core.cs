@@ -49,7 +49,7 @@ namespace Lounge
         public Func<string, string> Want;                             // the chosen value of an option, or null
         public Action Poll; public Func<bool> Go; public Action<string> Ended;      // Ended: null, or what went wrong. On the core's thread
         public Action Loaded, Each, Rested, Leaving, Restarted; public Func<byte[]> Aside; public Func<byte[], bool> Ready, Quiet; public Action<byte[]> Astate; public int Port; public bool Stays, Ear;       // for the achievements: a game is there, after each frame, while it rests, before it goes; and what is kept beside a state. Port: the kind of controller. Stays: the core cannot be unloaded, it would wait for itself forever
-        public string Wipe; public volatile bool Fast, Changed, BetterHud, Sharper, FarPlain, Cleaner; public int Watched; public double Aspect = 4 / 3.0; public double Fps; public long Frames; public double Rate, Fill;
+        public string Wipe; public bool Patient; public volatile bool Fast, Changed, BetterHud, Sharper, FarPlain, Cleaner; public int Watched; public double Aspect = 4 / 3.0; public double Fps; public long Frames; public double Rate, Fill;
         // The latest picture: in Picture, or on the graphics card when Hard. Then it is TexWide by TexHigh there, and Wide by High of it are used.
         public readonly object Gate = new object(); public byte[] Picture = new byte[0]; public int Wide, High, Pitch, Fresh; public PixelFormat Format = PixelFormats.Bgr555; public volatile bool Hard; public IntPtr View; public int TexWide, TexHigh; public bool Flip;
 
@@ -113,7 +113,7 @@ namespace Lounge
                 if (Before != null) Before(dll); if (!F<LoadCall>("retro_load_game")(ref g)) throw new InvalidDataException(bare ? "Protected disc: " + Path.GetFileNameWithoutExtension(path) + ".sbi is missing" : Name + " cannot play this file"); open = true;
                 var port = F<PortCall>("retro_set_controller_port_device"); if (Port != 0) { port(0, (uint)Port); port(1, (uint)Port); }
                 AvInfo av; F<AvCall>("retro_get_system_av_info")(out av); heavy = Inside.co_begin(ref av) != 0; New(av, true); if (Rate <= 0) Rate = 44100; run = At_("retro_run"); LoadSave();
-                Speaker.Mute = false; speaker = new Speaker((int)Math.Round(Rate), Silent); told = true; if (Loaded != null) Loaded(); ahead.Start(path); ready(null); Loop(); Flush(); Store.Log("Played " + Pace); return null;
+                Speaker.Mute = false; speaker = new Speaker((int)Math.Round(Rate), Silent, Patient); told = true; if (Loaded != null) Loaded(); ahead.Start(path); ready(null); Loop(); Flush(); Store.Log("Played " + Pace); return null;
             }
             catch (Exception e)
             {
@@ -133,7 +133,7 @@ namespace Lounge
         void New(AvInfo av, bool all)
         {
             shape = av.Shape; Aspect = Ratio(); if (!all) return; if (av.Fps > 10 && av.Fps < 300) Fps = av.Fps; else if (Fps == 0) Fps = 60;
-            if (av.Rate > 0 && speaker != null && Math.Abs(av.Rate - Rate) > 1) { speaker.Close(); speaker = new Speaker((int)Math.Round(av.Rate), Silent) { Age = speaker.Age }; } if (av.Rate > 0) Rate = av.Rate;
+            if (av.Rate > 0 && speaker != null && Math.Abs(av.Rate - Rate) > 1) { speaker.Close(); speaker = new Speaker((int)Math.Round(av.Rate), Silent, Patient) { Age = speaker.Age }; } if (av.Rate > 0) Rate = av.Rate;
         }
         // One frame of the game: its picture and its sound.
         void Frame()
@@ -205,7 +205,7 @@ namespace Lounge
                 double now = clock.ElapsedTicks / tick; hz = Screen == null || Screen.Failed ? 0 : Screen.Hertz(); int every = (int)Math.Round(hz / Fps);
                 // A screen that shows 60, 120, 180 or 240 pictures a second sets the pace, so each frame stays equally long. Any other gets each frame when it is due.
                 bool along = every >= 1 && every <= 4 && Math.Abs(hz / every / Fps - 1) < .012 && !Fast && !never && now > apart; double due = along ? last + .6 / Fps : next;
-                if (!along) { if (next == 0 || now - next > .1) due = next = now; }
+                if (!along) { if (next == 0 || now - next > (Patient ? .3 : .1)) due = next = now; }
                 while ((now = clock.ElapsedTicks / tick) < due) if (due - now > .002) Thread.Sleep(1); else Thread.SpinWait(40);
                 if (along && last > 0) { gaps.Add(now - last); if (now - last > (every + .5) / hz) late++; if (gaps.Count == 45)
                 {
@@ -295,8 +295,8 @@ namespace Lounge
         [StructLayout(LayoutKind.Sequential, Pack = 2)] struct Wave { public short Tag, Channels; public int Rate, Bytes; public short Block, Bits, Extra; }
 
         readonly int rate; readonly bool silent; IClient client; IRender render; string device; int room; bool going; readonly Stopwatch clock = Stopwatch.StartNew(); long looked = -5000; public string Bad; public bool Fresh;
-        const double Least = .045, Most = .085; public double Aim = Least;      // seconds of sound waiting: more for a game that runs dry again and again
-        public Speaker(int rate, bool silent) { this.rate = rate; this.silent = silent; }
+        readonly double Least = .045, Most = .085; public double Aim;      // seconds of sound waiting: more for a game that runs dry again and again, and from the start for one known to be uneven
+        public Speaker(int rate, bool silent, bool patient = false) { this.rate = rate; this.silent = silent; if (patient) { Least = .16; Most = .18; } Aim = Least; level = Least - .012; }
         static string Default(out IDevice d) { d = null; string id = null; var f = Devices.Finder(); if (((IFinder)f).Default(0, 0, out d) != 0 || d == null) return null; d.GetId(out id); return id; }
         void Look()
         {
@@ -304,7 +304,7 @@ namespace Lounge
             try
             {
                 string id = Default(out d); if (id == null) { Close(); return; } if (client != null && id == device) return; Close(); object o; var iid = typeof(IClient).GUID; if (d.Activate(ref iid, 23, IntPtr.Zero, out o) != 0) return; var c = (IClient)o;
-                var w = new Wave { Tag = 1, Channels = 2, Rate = rate, Bits = 16, Block = 4, Bytes = rate * 4 }; int e = c.Initialize(0, 0x88000000, 1200000, 0, ref w, IntPtr.Zero);           // Windows changes the rate where needed
+                var w = new Wave { Tag = 1, Channels = 2, Rate = rate, Bits = 16, Block = 4, Bytes = rate * 4 }; int e = c.Initialize(0, 0x88000000, Least > .1 ? 2500000 : 1200000, 0, ref w, IntPtr.Zero);           // Windows changes the rate where needed
                 if (e != 0) { if (Bad == null) Store.Log("Sound: 0x" + e.ToString("X8") + " at " + rate); Bad = "0x" + e.ToString("X8"); Marshal.ReleaseComObject(c); return; }
                 var r = typeof(IRender).GUID; c.GetBufferSize(out room); if (c.GetService(ref r, out o) != 0) return; client = c; render = (IRender)o; device = id; going = false;
             }
@@ -325,7 +325,7 @@ namespace Lounge
             if (still++ > 600) { still = 0; if (ran > 0) ran--; else if (Aim > Least) Aim = Math.Max(Least, Aim - .004); } if (!going || wait == 0) { still = 0; int gap = Math.Max(0, (int)(rate * Aim) - n); if (going) { Dry++; ran = Math.Min(ran + 1, 8); if (ran > 2 && !stretch) Aim = Math.Min(Most, Aim + .008); } Put(null, gap); wait += gap; level = Aim - .012; }
             n = Math.Min(n, room - wait); if (n > 0) Put(data, n); if (!going) { client.Start(); going = Fresh = true; } return (wait + n) / (double)rate;
         }
-        double slower; bool bent; int still; public int Dry; double level = Least - .012, phase; int ran; readonly double[] past = new double[6]; short[] longer = new short[8192];      // past: the last three samples, left and right
+        double slower; bool bent; int still; public int Dry; double level, phase; int ran; readonly double[] past = new double[6]; short[] longer = new short[8192];      // past: the last three samples, left and right
         internal short[] Stretch(short[] d, ref int count, double by)
         {
             int n = count / 2, o = 0; double step = 1 / by; if (longer.Length < (int)(count * by) + 16) longer = new short[(int)(count * by) + 1024]; if (n == 0) return d;
